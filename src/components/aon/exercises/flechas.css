@@ -1,0 +1,281 @@
+/* AON · Dirección con flechas (prefijo ax-flechas-). */
+
+.ax-flechas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.ax-flechas-caption {
+  font-family: var(--cx-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--cx-ink-3);
+}
+.ax-flechas-top {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.ax-flechas-dial {
+  position: relative;
+  width: clamp(150px, 42vw, 200px);
+  aspect-ratio: 1;
+}
+.ax-flechas-dial-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ax-flechas-dial-ring line {
+  stroke: rgba(95, 212, 230, 0.35);
+  stroke-width: 1;
+}
+.ax-flechas-dial-ring line.is-major {
+  stroke: rgba(95, 212, 230, 0.75);
+  stroke-width: 1.6;
+}
+.ax-flechas-dial-face {
+  fill: rgba(5, 20, 40, 0.75);
+  stroke: rgba(95, 212, 230, 0.25);
+  stroke-width: 6;
+}
+.ax-flechas-dial-glow {
+  fill: none;
+  stroke: #5fd4e6;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 4px rgba(95, 212, 230, 0.9));
+}
+.ax-flechas-dial-content {
+  position: absolute;
+  inset: 22%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ax-flechas-plane {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ax-flechas-plane-body {
+  fill: #e6edf7;
+  stroke: rgba(8, 26, 53, 0.6);
+  stroke-width: 1;
+  filter: drop-shadow(0 0 5px rgba(143, 211, 244, 0.55));
+}
+.ax-flechas-plane-nose {
+  fill: var(--cx-gold);
+}
+.ax-flechas-plane-cockpit {
+  fill: #0b2447;
+}
+.ax-flechas-plane.is-mini {
+  width: 42px;
+  height: 42px;
+}
+.ax-flechas-plane.is-step {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.ax-flechas-arrow {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ax-flechas-arrow-shape {
+  fill: rgba(95, 212, 230, 0.12);
+  stroke: #6fe6f5;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgba(95, 212, 230, 0.85));
+}
+.ax-flechas-arrow.is-big {
+  animation: ax-flechas-in 0.08s ease-out;
+}
+.ax-flechas-arrow.is-step {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+@keyframes ax-flechas-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ax-flechas-qmark {
+  font-family: "Instrument Serif", serif;
+  font-size: clamp(2.6rem, 9vw, 3.4rem);
+  color: rgba(95, 212, 230, 0.6);
+}
+.ax-flechas-ref {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: rgba(3, 10, 24, 0.5);
+  opacity: 0.75;
+}
+.ax-flechas-ref small {
+  font-family: var(--cx-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.14em;
+  color: var(--cx-ink-3);
+}
+.ax-flechas-seq {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ax-flechas-seq li {
+  width: clamp(38px, 11vw, 50px);
+  aspect-ratio: 1;
+  padding: 6px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 10px;
+  background: rgba(3, 10, 24, 0.55);
+}
+.ax-flechas-q {
+  margin: 4px 0 0;
+  font-size: 0.98rem;
+  color: var(--cx-ink);
+}
+.ax-flechas-timebar {
+  width: 100%;
+  max-width: 260px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.ax-flechas-timebar i {
+  display: block;
+  height: 100%;
+  background: var(--cx-gold);
+  transform-origin: left center;
+  animation-name: ax-flechas-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes ax-flechas-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.ax-flechas-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(64px, 96px));
+  grid-template-areas:
+    ". up ."
+    "left . right"
+    ". down .";
+  gap: 8px;
+}
+.ax-flechas-key {
+  min-height: 60px;
+  padding: 8px 6px;
+  gap: 4px;
+}
+.ax-flechas-key.is-up {
+  grid-area: up;
+}
+.ax-flechas-key.is-left {
+  grid-area: left;
+}
+.ax-flechas-key.is-right {
+  grid-area: right;
+}
+.ax-flechas-key.is-down {
+  grid-area: down;
+}
+.ax-flechas-key span {
+  font-family: var(--cx-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cx-ink-2);
+}
+.ax-flechas-key-icon {
+  width: 22px;
+  height: 22px;
+}
+.ax-flechas-key.is-selected {
+  border-color: var(--cx-gold);
+  background: linear-gradient(180deg, rgba(227, 201, 138, 0.22), rgba(5, 15, 34, 0.85));
+  box-shadow: 0 0 20px rgba(227, 201, 138, 0.35);
+}
+.ax-flechas .cx-feedback {
+  width: 100%;
+  max-width: 560px;
+}
+.ax-flechas-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ax-flechas-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.45);
+  font-family: var(--cx-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--cx-ink);
+}
+.ax-flechas-steps li span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.ax-flechas-steps small {
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--cx-ink-3);
+}
+
+@media (max-width: 480px) {
+  .ax-flechas-ref {
+    padding: 6px;
+  }
+  .ax-flechas-plane.is-mini {
+    width: 32px;
+    height: 32px;
+  }
+  .ax-flechas-pad {
+    grid-template-columns: repeat(3, minmax(60px, 84px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ax-flechas-arrow.is-big {
+    animation: none;
+  }
+}

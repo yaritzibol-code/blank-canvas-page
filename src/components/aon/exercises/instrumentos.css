@@ -1,0 +1,393 @@
+/* AON · Instrumentos y posición — prefijo ax-instrumentos- */
+
+.ax-instrumentos {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ax-instrumentos-prompt {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(0.92rem, 2.2vw, 1.05rem);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--cx-ink);
+}
+
+/* ── Instrumentos ─────────────────────────────────────────────────────── */
+.ax-instrumentos-panel {
+  display: flex;
+  justify-content: center;
+  gap: clamp(10px, 3vw, 22px);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: clamp(8px, 2vw, 14px) clamp(10px, 3vw, 20px);
+  border: 1px solid rgba(95, 212, 230, 0.22);
+  border-radius: 12px;
+  background: rgba(3, 10, 24, 0.55);
+}
+.ax-instrumentos-panel figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ax-instrumentos-panel figcaption {
+  font-family: var(--cx-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--cx-ink-3);
+}
+.ax-instrumentos-dial {
+  display: block;
+  width: clamp(124px, 34vw, 172px);
+  height: auto;
+}
+.ax-instrumentos-bezel {
+  fill: #0b1426;
+  stroke: rgba(184, 197, 218, 0.45);
+  stroke-width: 2;
+}
+.ax-instrumentos-face {
+  fill: #050b16;
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 1;
+}
+.ax-instrumentos-index {
+  stroke: rgba(244, 246, 250, 0.7);
+  stroke-width: 2;
+}
+.ax-instrumentos-ticks line {
+  stroke: rgba(244, 246, 250, 0.62);
+  stroke-width: 1.1;
+}
+.ax-instrumentos-ticks line.is-major {
+  stroke: #f4f6fa;
+  stroke-width: 2;
+}
+.ax-instrumentos-labels text {
+  fill: #f4f6fa;
+  font-family: var(--cx-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.ax-instrumentos-labels text.is-cardinal {
+  fill: var(--cx-gold);
+  font-size: 15px;
+}
+.ax-instrumentos-lubber {
+  fill: var(--cx-gold);
+}
+.ax-instrumentos-symbol path {
+  fill: var(--cx-gold);
+  stroke: #050b16;
+  stroke-width: 2;
+}
+.ax-instrumentos-symbol.is-faint path {
+  fill: rgba(184, 197, 218, 0.35);
+}
+.ax-instrumentos-needle line {
+  stroke: var(--cx-amber);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.ax-instrumentos-needle polygon {
+  fill: var(--cx-amber);
+}
+.ax-instrumentos-hub {
+  fill: #1a2438;
+  stroke: var(--cx-amber);
+  stroke-width: 2;
+}
+
+/* ── Zona de trabajo: cuadrícula + aviones ────────────────────────────── */
+.ax-instrumentos-work {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vw, 40px);
+}
+.ax-instrumentos-gridwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.ax-instrumentos-north {
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: rgba(95, 212, 230, 0.85);
+  color: #04121f;
+  font-family: var(--cx-mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.ax-instrumentos-grid {
+  --ax-instr-cell: clamp(54px, 15vw, 72px);
+  display: grid;
+  grid-template-columns: repeat(3, var(--ax-instr-cell));
+  grid-auto-rows: var(--ax-instr-cell);
+  border: 1px solid rgba(143, 163, 194, 0.35);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(3, 10, 24, 0.55);
+}
+.ax-instrumentos-zone,
+.ax-instrumentos-ndb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-right: 1px solid rgba(143, 163, 194, 0.25);
+  border-bottom: 1px solid rgba(143, 163, 194, 0.25);
+  background: transparent;
+  color: var(--cx-ink);
+}
+.ax-instrumentos-grid > :nth-child(3n) {
+  border-right: 0;
+}
+.ax-instrumentos-grid > :nth-child(n + 7) {
+  border-bottom: 0;
+}
+.ax-instrumentos-zone {
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ax-instrumentos-zone:not(:disabled):hover,
+.ax-instrumentos-zone.is-over {
+  background: rgba(227, 201, 138, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(227, 201, 138, 0.6);
+}
+.fd-shell .ax-instrumentos-zone:disabled,
+.ax-instrumentos-zone:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.ax-instrumentos-zone:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: -3px;
+}
+.ax-instrumentos-zone-n {
+  font-family: var(--cx-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--cx-ink-2);
+}
+.ax-instrumentos-zone.has-plane .ax-instrumentos-zone-n,
+.ax-instrumentos-zone.is-correct .ax-instrumentos-zone-n {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 0.68rem;
+}
+.ax-instrumentos-placed,
+.ax-instrumentos-answer {
+  position: absolute;
+  inset: 12%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.ax-instrumentos-placed svg,
+.ax-instrumentos-answer svg {
+  width: 100%;
+  height: 100%;
+}
+.ax-instrumentos-placed path {
+  fill: var(--cx-gold);
+}
+.ax-instrumentos-placed {
+  cursor: grab;
+}
+.ax-instrumentos-answer {
+  pointer-events: none;
+}
+.ax-instrumentos-answer path {
+  fill: rgba(127, 214, 164, 0.85);
+}
+.ax-instrumentos-zone.is-correct {
+  background: rgba(127, 214, 164, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(127, 214, 164, 0.7);
+}
+.ax-instrumentos-zone.is-correct .ax-instrumentos-placed path {
+  fill: var(--cx-green);
+}
+.ax-instrumentos-zone.is-partial {
+  background: rgba(243, 201, 105, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(243, 201, 105, 0.7);
+}
+.ax-instrumentos-zone.is-partial .ax-instrumentos-placed {
+  opacity: 0.35;
+}
+.ax-instrumentos-zone.is-wrong {
+  background: rgba(240, 130, 110, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(240, 130, 110, 0.7);
+}
+.ax-instrumentos-zone.is-wrong .ax-instrumentos-placed path {
+  fill: var(--cx-red);
+}
+
+/* Estación NDB con anillos concéntricos. */
+.ax-instrumentos-ndb i {
+  position: absolute;
+  width: 62%;
+  height: 62%;
+  border: 1.5px solid rgba(95, 212, 230, 0.75);
+  border-radius: 50%;
+  animation: ax-instrumentos-ring 2.4s ease-out infinite;
+}
+.ax-instrumentos-ndb i:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.ax-instrumentos-ndb i:nth-child(3) {
+  animation-delay: 1.6s;
+}
+.ax-instrumentos-ndb b {
+  width: 22%;
+  height: 22%;
+  border-radius: 50%;
+  background: var(--ax-cyan, #5fd4e6);
+  box-shadow: 0 0 14px var(--ax-cyan, #5fd4e6);
+}
+@keyframes ax-instrumentos-ring {
+  from {
+    transform: scale(0.35);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+/* Bandeja de siluetas. */
+.ax-instrumentos-tray {
+  --ax-instr-plane: clamp(64px, 18vw, 84px);
+  display: grid;
+  grid-template-columns: repeat(2, var(--ax-instr-plane));
+  grid-auto-rows: var(--ax-instr-plane);
+  gap: 10px;
+}
+.cx-key.ax-instrumentos-plane {
+  min-height: 0;
+  padding: 10px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.cx-key.ax-instrumentos-plane svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cx-key.ax-instrumentos-plane path {
+  fill: #dfe6f2;
+}
+.cx-key.ax-instrumentos-plane.is-selected {
+  border-color: var(--cx-gold);
+  box-shadow:
+    0 0 0 1px var(--cx-gold),
+    0 0 22px rgba(227, 201, 138, 0.35);
+}
+.cx-key.ax-instrumentos-plane.is-selected path {
+  fill: var(--cx-gold);
+}
+.cx-key.ax-instrumentos-plane.is-dragging {
+  opacity: 0.45;
+}
+.cx-key.ax-instrumentos-plane.is-correct path {
+  fill: var(--cx-green);
+}
+.cx-key.ax-instrumentos-plane.is-wrong path {
+  fill: var(--cx-red);
+}
+
+/* Fantasma de arrastre (portal en <body>). */
+.ax-instrumentos-ghost {
+  position: fixed;
+  z-index: 1000;
+  width: 68px;
+  height: 68px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(227, 201, 138, 0.75));
+}
+.ax-instrumentos-ghost svg {
+  width: 100%;
+  height: 100%;
+}
+.ax-instrumentos-ghost path {
+  fill: #e3c98a;
+}
+
+/* ── Pie: estado, tiempo y Siguiente ─────────────────────────────────── */
+.ax-instrumentos-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
+}
+.ax-instrumentos-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--cx-ink-3);
+}
+.ax-instrumentos-timer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 110px;
+  height: 22px;
+  border: 1px solid rgba(227, 201, 138, 0.35);
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(3, 10, 24, 0.6);
+}
+.ax-instrumentos-timer i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(227, 201, 138, 0.28);
+  transition: width 0.2s linear;
+}
+.ax-instrumentos-timer b {
+  position: relative;
+  width: 100%;
+  font-family: var(--cx-mono);
+  font-size: 11px;
+  text-align: center;
+  color: var(--cx-gold);
+}
+.ax-instrumentos-timer.is-low {
+  border-color: rgba(240, 130, 110, 0.6);
+}
+.ax-instrumentos-timer.is-low i {
+  background: rgba(240, 130, 110, 0.35);
+}
+.ax-instrumentos .ax-feedback-body p {
+  margin: 0 0 6px;
+}
+.ax-instrumentos .ax-feedback-body p:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-instrumentos-ndb i {
+    animation: none;
+    transform: scale(0.9);
+  }
+}
