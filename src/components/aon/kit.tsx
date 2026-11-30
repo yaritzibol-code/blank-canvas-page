@@ -213,7 +213,8 @@ export function useKeys(handler: (e: KeyboardEvent) => void, enabled = true) {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
-      if (t instanceof Element && t.closest("input,textarea,select,[contenteditable='true']")) return;
+      if (t instanceof Element && t.closest("input,textarea,select,[contenteditable='true']"))
+        return;
       cb.current(e);
     };
     window.addEventListener("keydown", onKey);
