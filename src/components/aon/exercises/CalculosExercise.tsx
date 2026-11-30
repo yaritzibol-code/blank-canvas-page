@@ -132,7 +132,7 @@ export function CalculosExercise(props: AonRunProps) {
 
   useKeys((e) => {
     if (finished.current || e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
+    const target = e.target instanceof HTMLElement ? e.target : null;
     // El diálogo de salida del marco maneja su propio teclado.
     if (target?.closest(".cx-overlay")) return;
     const onOption = target?.dataset.calcOption !== undefined;

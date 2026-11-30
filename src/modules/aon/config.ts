@@ -431,7 +431,7 @@ export const AON_EXERCISE_MAP = Object.fromEntries(AON_EXERCISES.map((e) => [e.i
 /** Duración mostrada en la tarjeta para cada modalidad. */
 export function aonDurationLabel(def: AonExerciseDef, mode: AonMode): string {
   if (mode === "exam") return `${Math.round(def.examSec / 60)}′`;
-  if (def.practiceItems > 0) return `${def.practiceItems} reactivos`;
+  if (def.practiceItems > 0) return `${def.practiceItems} ítems`;
   return `${Math.round(def.practiceSec)} s`;
 }
 

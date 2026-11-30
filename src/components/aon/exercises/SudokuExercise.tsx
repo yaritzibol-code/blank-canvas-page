@@ -159,7 +159,7 @@ export function SudokuExercise(props: AonRunProps) {
 
   useKeys((e) => {
     if (finished.current || e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
+    const target = e.target instanceof HTMLElement ? e.target : null;
     if (target?.closest(".cx-overlay")) return;
     const onOption = target?.dataset.sudokuOption !== undefined;
     const onOtherButton = !onOption && !!target?.closest("button");

@@ -732,3 +732,6 @@
   line-height: 1.6;
   color: var(--cx-ink-2);
 }
+.ax-card .cx-mcard-actions .cx-btn small {
+  white-space: nowrap;
+}
