@@ -59,6 +59,7 @@ import { Route as CheckoutReturnRouteImport } from './routes/checkout.return'
 import { Route as CiaacMateriaRouteImport } from './routes/ciaac_.$materia'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAnalisisRouteImport } from './routes/dashboard/analisis'
+import { Route as DashboardAonRouteImport } from './routes/dashboard/aon'
 import { Route as DashboardBancoRouteImport } from './routes/dashboard/banco'
 import { Route as DashboardBibliotecaRouteImport } from './routes/dashboard/biblioteca'
 import { Route as DashboardBitacoraRouteImport } from './routes/dashboard/bitacora'
@@ -356,6 +357,11 @@ const DashboardAnalisisRoute = DashboardAnalisisRouteImport.update({
   path: '/analisis',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardAonRoute = DashboardAonRouteImport.update({
+  id: '/aon',
+  path: '/aon',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardBancoRoute = DashboardBancoRouteImport.update({
   id: '/banco',
   path: '/banco',
@@ -635,6 +641,7 @@ export interface FileRoutesByFullPath {
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac/$materia': typeof CiaacMateriaRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
+  '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
   '/dashboard/biblioteca': typeof DashboardBibliotecaRoute
   '/dashboard/bitacora': typeof DashboardBitacoraRoute
@@ -730,6 +737,7 @@ export interface FileRoutesByTo {
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac/$materia': typeof CiaacMateriaRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
+  '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
   '/dashboard/biblioteca': typeof DashboardBibliotecaRoute
   '/dashboard/bitacora': typeof DashboardBitacoraRoute
@@ -826,6 +834,7 @@ export interface FileRoutesById {
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac_/$materia': typeof CiaacMateriaRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
+  '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
   '/dashboard/biblioteca': typeof DashboardBibliotecaRoute
   '/dashboard/bitacora': typeof DashboardBitacoraRoute
@@ -924,6 +933,7 @@ export interface FileRouteTypes {
     | '/checkout/return'
     | '/ciaac/$materia'
     | '/dashboard/analisis'
+    | '/dashboard/aon'
     | '/dashboard/banco'
     | '/dashboard/biblioteca'
     | '/dashboard/bitacora'
@@ -1019,6 +1029,7 @@ export interface FileRouteTypes {
     | '/checkout/return'
     | '/ciaac/$materia'
     | '/dashboard/analisis'
+    | '/dashboard/aon'
     | '/dashboard/banco'
     | '/dashboard/biblioteca'
     | '/dashboard/bitacora'
@@ -1114,6 +1125,7 @@ export interface FileRouteTypes {
     | '/checkout/return'
     | '/ciaac_/$materia'
     | '/dashboard/analisis'
+    | '/dashboard/aon'
     | '/dashboard/banco'
     | '/dashboard/biblioteca'
     | '/dashboard/bitacora'
@@ -1585,6 +1597,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAnalisisRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/aon': {
+      id: '/dashboard/aon'
+      path: '/aon'
+      fullPath: '/dashboard/aon'
+      preLoaderRoute: typeof DashboardAonRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/banco': {
       id: '/dashboard/banco'
       path: '/banco'
@@ -1921,6 +1940,7 @@ const DashboardRutasRouteWithChildren = DashboardRutasRoute._addFileChildren(
 
 interface DashboardRouteChildren {
   DashboardAnalisisRoute: typeof DashboardAnalisisRoute
+  DashboardAonRoute: typeof DashboardAonRoute
   DashboardBancoRoute: typeof DashboardBancoRoute
   DashboardBibliotecaRoute: typeof DashboardBibliotecaRoute
   DashboardBitacoraRoute: typeof DashboardBitacoraRoute
@@ -1945,6 +1965,7 @@ interface DashboardRouteChildren {
 
 const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAnalisisRoute: DashboardAnalisisRoute,
+  DashboardAonRoute: DashboardAonRoute,
   DashboardBancoRoute: DashboardBancoRoute,
   DashboardBibliotecaRoute: DashboardBibliotecaRoute,
   DashboardBitacoraRoute: DashboardBitacoraRoute,

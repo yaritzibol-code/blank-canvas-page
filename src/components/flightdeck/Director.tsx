@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, CaretRight, Moon, AirplaneTakeoff, Sun, X } from "@phosphor-icons/react";
 import {
+  aonOverview,
   getSimAttempts,
   materiaPerformance,
   studentStats,
@@ -35,8 +36,16 @@ function ticketMetric(index: number, stats: StudentStats | null) {
   if (index === 1) return stats?.avgScore === null || stats?.avgScore === undefined ? "—" : `${stats.avgScore}%`;
   return ["", "", "68%", "40%", `#${Math.max(1, stats?.streak ?? 1)}`][index];
 }
-function sectionMetric(index: number) {
+function sectionMetric(index: number, path?: string, aonLabel?: string) {
+  // AON tiene su propio indicador de progreso (ejercicios distintos entrenados).
+  if (path === "/dashboard/aon" && aonLabel) return aonLabel;
   return ["68% del temario", "32 para hoy", "Racha de 3", "12 pendientes"][index] ?? "Abrir ruta";
+}
+/** Progreso independiente de AON para su tarjeta de submódulo. */
+function useAonMetricLabel() {
+  const user = useSessionUser();
+  const o = useStore(() => (user ? aonOverview(user.id) : null));
+  return o ? `${o.exercisesTried}/${o.totalExercises} ejercicios` : undefined;
 }
 function Arrival({
   destination,
@@ -47,6 +56,7 @@ function Arrival({
   onClose: () => void;
   reduced: boolean;
 }) {
+  const aonLabel = useAonMetricLabel();
   const dialog = useRef<HTMLDialogElement>(null),
     video = useRef<HTMLVideoElement>(null);
   const [landed, setLanded] = useState(reduced),
@@ -131,7 +141,7 @@ function Arrival({
                   <strong>{s.label}</strong>
                   <small>{s.description}</small>
                 </span>
-                <em>{sectionMetric(index)} ›</em>
+                <em>{sectionMetric(index, s.path, aonLabel)} ›</em>
               </Link>
             ))}
           </div>
@@ -183,6 +193,7 @@ export function Director() {
     [reduced, setReduced] = useState(false);
   const [details, setDetails] = useState(false);
   const stats = useStore(() => (user ? studentStats(user.id) : null));
+  const aonLabel = useAonMetricLabel();
   const performance = useStore(() => (user ? materiaPerformance(user.id, "todo") : []));
   const lastSim = useStore(() =>
     user ? getSimAttempts(user.id).sort((a, b) => b.date.localeCompare(a.date))[0] : undefined,
@@ -315,7 +326,7 @@ export function Director() {
                 <strong>{s.label}</strong>
                 <small>{s.description}</small>
               </span>
-              <em>{sectionMetric(index)} ›</em>
+              <em>{sectionMetric(index, s.path, aonLabel)} ›</em>
             </Link>
           ))}
         </div>

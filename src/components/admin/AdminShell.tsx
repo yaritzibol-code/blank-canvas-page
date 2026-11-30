@@ -863,6 +863,11 @@ export function activityVisual(kind: string): { icon: FPIconName; bg: string } {
       return { icon: "library", bg: "rgba(61,93,145,.08)" };
     case "compass":
       return { icon: "compass", bg: "rgba(108,8,32,.08)" };
+    case "aon":
+      return { icon: "brain", bg: "rgba(108,8,32,.08)" };
+    case "ingles":
+    case "rtari":
+      return { icon: "radio", bg: "rgba(61,93,145,.08)" };
     case "pathy_session":
     case "yaris":
       return { icon: "chat", bg: "rgba(108,8,32,.08)" };

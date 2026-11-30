@@ -9,6 +9,7 @@ import {
   Notebook,
   Person,
   PlayCircle,
+  PuzzlePiece,
   Radio,
   Sparkle,
   Target,
@@ -117,9 +118,9 @@ export const DESTINATIONS: Destination[] = [
     icon: Brain,
     sections: [
       {
-        label: "RTARI",
+        label: "INGLÉS",
         path: "/dashboard/rtari",
-        description: "Inglés aeronáutico y entrevista por voz",
+        description: "Entrevista por voz y ejercicios de inglés",
         icon: Radio,
       },
       {
@@ -127,6 +128,12 @@ export const DESTINATIONS: Destination[] = [
         path: "/dashboard/compass",
         description: "Entrenamiento de aptitudes de piloto",
         icon: Brain,
+      },
+      {
+        label: "AON",
+        path: "/dashboard/aon",
+        description: "Pruebas cognitivas y aptitudes de selección",
+        icon: PuzzlePiece,
       },
     ],
   },
