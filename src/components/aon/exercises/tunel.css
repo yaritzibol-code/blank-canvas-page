@@ -1,0 +1,63 @@
+/*
+ * AON · Túnel 3D — lienzo del túnel y HUD mínimo. Prefijo ax-tunel-.
+ */
+
+.ax-tunel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ax-tunel-hud {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ax-tunel-hud strong {
+  margin-left: 6px;
+  color: var(--ax-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.ax-tunel-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.ax-tunel-canvas {
+  display: block;
+  max-width: 100%;
+  border: 1px solid rgba(95, 212, 230, 0.25);
+  border-radius: 14px;
+  background: #02070f;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 40px rgba(22, 61, 112, 0.35);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ax-tunel-pause {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--cx-ink);
+}
+.ax-tunel-pause-text {
+  margin: 0;
+  color: var(--cx-ink-2);
+  font-size: 0.86rem;
+}
+.ax-tunel-resume {
+  flex: 0 0 auto;
+  padding: 10px 26px;
+}

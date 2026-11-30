@@ -1,0 +1,234 @@
+/*
+ * AON · Multitarea — tres paneles en columna (OPERACIÓN · FIGURAS · VUELO).
+ * Prefijo ax-multitarea-.
+ */
+
+.ax-multitarea {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.ax-multitarea-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border: 1px solid rgba(95, 212, 230, 0.22);
+  border-radius: 12px;
+  background: rgba(3, 10, 24, 0.55);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.ax-multitarea-panel[data-flash="ok"] {
+  border-color: rgba(127, 214, 164, 0.85);
+  box-shadow:
+    0 0 0 1px rgba(127, 214, 164, 0.3),
+    0 0 22px -6px rgba(127, 214, 164, 0.6);
+}
+.ax-multitarea-panel[data-flash="bad"] {
+  border-color: rgba(240, 130, 110, 0.85);
+  box-shadow:
+    0 0 0 1px rgba(240, 130, 110, 0.3),
+    0 0 22px -6px rgba(240, 130, 110, 0.6);
+}
+.ax-multitarea-panel[data-flash="miss"] {
+  border-color: rgba(243, 201, 105, 0.8);
+}
+.ax-multitarea-panel[data-flash="ack"] {
+  border-color: rgba(227, 201, 138, 0.55);
+}
+
+.ax-multitarea-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--ax-cyan);
+  color: var(--ax-cyan);
+  font-family: var(--cx-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ax-multitarea-count {
+  color: var(--cx-ink-3);
+  letter-spacing: 0.08em;
+}
+
+.ax-multitarea-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  color: var(--cx-ink);
+  font-family: var(--cx-mono);
+  font-size: clamp(1.15rem, 4.6vw, 1.7rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-align: center;
+  word-spacing: 0.08em;
+}
+.ax-multitarea-wait {
+  color: rgba(143, 163, 194, 0.45);
+  font-family: var(--cx-mono);
+  font-size: 1.1rem;
+  letter-spacing: 0.3em;
+}
+
+.ax-multitarea-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.6vw, 12px);
+  min-height: 48px;
+}
+.ax-multitarea-glyph {
+  width: clamp(30px, 8vw, 40px);
+  height: clamp(30px, 8vw, 40px);
+}
+
+.ax-multitarea-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.ax-multitarea-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ax-cyan), var(--cx-gold));
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.ax-multitarea-bar i[data-urgent="true"] {
+  background: var(--cx-amber);
+}
+
+.ax-multitarea-actions,
+.ax-multitarea-steer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ax-multitarea-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid rgba(227, 201, 138, 0.3);
+  border-radius: 9px;
+  background: rgba(8, 26, 53, 0.7);
+  color: var(--cx-ink);
+  font-family: var(--cx-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    border-color 0.12s,
+    background 0.12s,
+    transform 0.08s;
+}
+.ax-multitarea-btn:hover {
+  border-color: rgba(227, 201, 138, 0.6);
+}
+.ax-multitarea-btn:active {
+  transform: translateY(1px);
+  background: rgba(227, 201, 138, 0.14);
+}
+.ax-multitarea-btn:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: 2px;
+}
+.ax-multitarea-btn kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(143, 163, 194, 0.35);
+  border-radius: 4px;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.ax-multitarea-btn.is-steer {
+  min-height: 46px;
+  font-size: 15px;
+  touch-action: none;
+}
+
+.ax-multitarea-fb {
+  min-height: 1.1em;
+  margin: 0;
+  color: var(--cx-ink-2);
+  font-family: var(--cx-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+.ax-multitarea-panel[data-flash="ok"] .ax-multitarea-fb {
+  color: var(--cx-green);
+}
+.ax-multitarea-panel[data-flash="bad"] .ax-multitarea-fb {
+  color: var(--cx-red);
+}
+.ax-multitarea-panel[data-flash="miss"] .ax-multitarea-fb {
+  color: var(--cx-amber);
+}
+
+.ax-multitarea-map {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.ax-multitarea-canvas {
+  display: block;
+  max-width: 100%;
+  border: 1px solid rgba(95, 212, 230, 0.2);
+  border-radius: 10px;
+  background: #040c1a;
+  touch-action: none;
+}
+
+.ax-multitarea-pause {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--cx-ink);
+}
+.ax-multitarea-pause-text {
+  margin: 0;
+  color: var(--cx-ink-2);
+  font-size: 0.86rem;
+}
+.ax-multitarea-resume {
+  flex: 0 0 auto;
+  padding: 10px 26px;
+}
+
+@media (max-width: 420px) {
+  .ax-multitarea-panel {
+    padding: 10px 10px 8px;
+  }
+  .ax-multitarea-btn {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  .ax-multitarea-btn kbd {
+    display: none;
+  }
+}

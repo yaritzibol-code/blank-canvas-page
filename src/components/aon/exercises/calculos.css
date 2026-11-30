@@ -1,0 +1,79 @@
+/*
+ * AON · Cálculos — complementos al marco ax-* (prefijo ax-calc-).
+ */
+
+.ax-calc {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.ax-calc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* El chip del marco se oculta en móvil: aquí se repite el avance. */
+.ax-calc-count {
+  display: none;
+  color: var(--ax-cyan);
+}
+@media (max-width: 560px) {
+  .ax-calc-count {
+    display: inline;
+  }
+}
+
+.ax-calc-question {
+  overflow-wrap: anywhere;
+}
+.ax-calc-question:focus {
+  outline: none;
+}
+
+.ax-calc .ax-option-text {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ax-calc-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ax-calc-skip {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ax-calc-skip:hover {
+  color: var(--cx-ink);
+  border-color: var(--cx-line-strong);
+}
+.ax-calc-skip:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: 2px;
+}
+
+.ax-calc-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  font-variant-numeric: tabular-nums;
+}
