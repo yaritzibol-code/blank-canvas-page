@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import "@/components/compass/compass-game.css";
 import "./aon.css";
+import { AON_STAGE_ART } from "./art";
 import type { AonRunMode } from "@/modules/aon/types";
 
 export {
@@ -87,7 +88,12 @@ export function AonFrame({
       ? Math.max(0, Math.min(1, remainingSec / totalSec))
       : null;
   return (
-    <section className={`cx-stage ax-stage${wide ? " is-wide" : ""}`} data-mode={mode}>
+    <section
+      className={`cx-stage ax-stage${wide ? " is-wide" : ""}`}
+      data-mode={mode}
+      data-art=""
+      style={{ "--cx-art": `url("${AON_STAGE_ART}")` } as React.CSSProperties}
+    >
       <div className="cx-corners" aria-hidden="true">
         <i />
         <i />

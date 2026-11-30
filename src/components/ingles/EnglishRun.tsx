@@ -25,6 +25,7 @@ import { storeEnglishExam, type EnglishAnswerRecord, type EnglishExamState } fro
 import "@/components/compass/compass-game.css";
 import "@/components/aon/aon.css";
 import "./english.css";
+import { ENGLISH_STAGE_ART } from "@/components/aon/art";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -216,7 +217,12 @@ export function EnglishRun({
   const ok = revealed && selected === item.answer;
 
   return (
-    <section className="cx-stage ax-stage ex-stage" data-mode={mode}>
+    <section
+      className="cx-stage ax-stage ex-stage"
+      data-mode={mode}
+      data-art=""
+      style={{ "--cx-art": `url("${ENGLISH_STAGE_ART}")` } as React.CSSProperties}
+    >
       <div className="cx-corners" aria-hidden="true">
         <i />
         <i />

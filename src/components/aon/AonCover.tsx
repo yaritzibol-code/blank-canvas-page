@@ -5,6 +5,7 @@
 import { useId, type ReactNode } from "react";
 import type { AonExerciseId } from "@/modules/aon/types";
 import { AVION_PATH } from "@/components/compass/sprites";
+import { AON_COVER_ART } from "./art";
 
 const W = 320;
 const H = 170;
@@ -15,8 +16,12 @@ const RED = "#F0826E";
 const MONO = "'Geist Mono', 'JetBrains Mono', monospace";
 const SERIF = "'Instrument Serif', serif";
 
-export function AonCover({ id }: { id: AonExerciseId }) {
+export function AonCover({ id, vector = false }: { id: AonExerciseId; vector?: boolean }) {
   const uid = `axc${useId().replace(/[^\w-]/g, "")}`;
+  const art = AON_COVER_ART[id];
+  if (art && !vector) {
+    return <img className="cx-cover" src={art} alt="" loading="lazy" decoding="async" />;
+  }
   return (
     <svg
       className="cx-cover"

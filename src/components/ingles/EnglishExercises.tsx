@@ -33,6 +33,7 @@ import { examPlan, mockPlan, practicePlan, type PlanItem } from "@/modules/engli
 import type { EnglishExerciseId, EnglishMode } from "@/modules/english/types";
 import { newSeed } from "@/modules/compass/rng";
 import { CButton, CCard, Eyebrow } from "@/components/aon/kit";
+import { ENGLISH_COVER_ART } from "@/components/aon/art";
 import { EnglishRun } from "./EnglishRun";
 import { EnglishReport, englishSessionName } from "./EnglishReport";
 import "@/components/compass/compass-game.css";
@@ -266,6 +267,18 @@ function Hub({
           <ExerciseCard key={def.id} def={def} sessions={sessions} onOpen={onOpen} />
         ))}
         <article className="cx-mcard ax-card en-mock">
+          <div className="cx-mcard-cover">
+            <img
+              className="cx-cover"
+              src={ENGLISH_COVER_ART.mock}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+            <span className="cx-mcard-icon">
+              <Icon n="timer" size={17} />
+            </span>
+          </div>
           <div className="cx-mcard-body">
             <span className="cx-mcard-apt">
               All five exercises · ~{Math.round(ENGLISH_MOCK.totalSec / 60)} min
@@ -385,24 +398,24 @@ function ExerciseCard({
   const examItems = def.examPerLevel.reduce((a, b) => a + b, 0);
   return (
     <article className="cx-mcard ax-card">
-      <div className="cx-mcard-body">
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-          }}
-        >
-          <span className="cx-mcard-icon en-icon">
-            <Icon n={def.icon} size={17} />
+      <div className="cx-mcard-cover">
+        <img
+          className="cx-cover"
+          src={ENGLISH_COVER_ART[def.id]}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+        <span className="cx-mcard-icon">
+          <Icon n={def.icon} size={17} />
+        </span>
+        {lastExam && (
+          <span className="cx-mcard-score" title="Last exam score">
+            {lastExam.score}
           </span>
-          {lastExam && (
-            <span className="en-last" title="Last exam score">
-              {lastExam.score}
-            </span>
-          )}
-        </div>
+        )}
+      </div>
+      <div className="cx-mcard-body">
         <h3 className="cx-mcard-title">{def.name}</h3>
         <div className="cx-mcard-apt">{def.skill}</div>
         <p className="cx-mcard-desc">{def.description}</p>
