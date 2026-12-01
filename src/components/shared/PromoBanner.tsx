@@ -2,9 +2,12 @@
  * Banner de la promoción "FlightPath sin costo de inscripción" (Black Friday ·
  * Cyber Monday · nueva convocatoria de Aeroméxico) y su modal «Ver detalles».
  *
- * Sólo aparece mientras `isEnrollmentWaived()` es verdadero: al apagar el
- * interruptor de `@/lib/pricing` desaparece de todas las pantallas. Los textos
- * salen de `ENROLLMENT_PROMO` para que banner, modal y precios digan lo mismo.
+ * Sólo aparece mientras la promoción está vigente (`isEnrollmentWaived()`).
+ * Muestra una cuenta regresiva hasta `ENROLLMENT_WAIVER_UNTIL` (12 de
+ * diciembre, 23:59:59 CDMX) y se oculta sola al llegar a cero, sin recargar.
+ * El contador se pinta con un marcador fijo en el servidor y empieza a correr
+ * tras hidratar. Los textos salen de `ENROLLMENT_PROMO` para que banner, modal
+ * y precios digan lo mismo.
  *
  * Se puede cerrar por sesión (mismo patrón que `DataSyncBanner`), con el
  * almacenamiento siempre dentro de try/catch. El modal usa el Dialog de Radix:
@@ -19,11 +22,16 @@ import {
   PRO_ANNUAL_FALLBACK,
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
+  enrollmentWaiverEndMs,
   formatPriceWithInterval,
-  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
 import { isPaid, useSessionUser } from "@/lib/store";
+import {
+  useCountdown,
+  useEnrollmentWaived,
+  type CountdownParts,
+} from "@/lib/use-enrollment-waiver";
 
 const FONT = "'Manrope', system-ui, sans-serif";
 const DISPLAY = "'Bricolage Grotesque', 'Manrope', sans-serif";
@@ -51,6 +59,76 @@ function guardarCerrado() {
 }
 
 const mxn = (n: number) => `$${n.toLocaleString("es-MX")}`;
+const dos = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Cuenta regresiva (días · horas · min · seg). Sin `parts` (SSR y primer
+ * render del cliente) pinta guiones con el mismo ancho: no hay salto ni
+ * diferencia de hidratación.
+ */
+function Countdown({ parts, size = "sm" }: { parts: CountdownParts | null; size?: "sm" | "lg" }) {
+  const lg = size === "lg";
+  const celdas: Array<[string, string]> = [
+    [parts ? String(parts.dias) : "--", lg ? "días" : "d"],
+    [parts ? dos(parts.horas) : "--", lg ? "horas" : "h"],
+    [parts ? dos(parts.minutos) : "--", "min"],
+    [parts ? dos(parts.segundos) : "--", lg ? "seg" : "s"],
+  ];
+  const texto = parts
+    ? `${parts.dias} días, ${parts.horas} horas, ${parts.minutos} minutos`
+    : "calculando";
+  return (
+    <span
+      className={`fp-cd fp-cd--${size}`}
+      role="timer"
+      aria-label={`${ENROLLMENT_PROMO.countdownLabel} ${texto}`}
+      style={{ display: "inline-flex", alignItems: "stretch", gap: lg ? 8 : 4 }}
+    >
+      {celdas.map(([n, u], i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          style={{
+            display: "inline-flex",
+            flexDirection: lg ? "column" : "row",
+            alignItems: lg ? "center" : "baseline",
+            justifyContent: "center",
+            gap: lg ? 2 : 2,
+            minWidth: lg ? 62 : 38,
+            padding: lg ? "8px 6px" : "3px 6px",
+            borderRadius: lg ? 10 : 6,
+            background: "rgba(255,255,255,.08)",
+            border: "1px solid rgba(199,160,82,.35)",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          <b
+            style={{
+              fontFamily: DISPLAY,
+              fontSize: lg ? "1.5rem" : 13,
+              fontWeight: 800,
+              color: "#fff",
+              lineHeight: 1.1,
+            }}
+          >
+            {n}
+          </b>
+          <small
+            style={{
+              fontSize: lg ? 10.5 : 10,
+              fontWeight: 700,
+              color: GOLD_SOFT,
+              textTransform: lg ? "uppercase" : "none",
+              letterSpacing: lg ? ".08em" : 0,
+            }}
+          >
+            {u}
+          </small>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export interface PromoPrices {
   monthly?: PlanPrice;
@@ -74,23 +152,32 @@ export function PromoBanner({
   prices,
   onCta,
   dismissible = true,
+  belowFixedNav = false,
   style,
 }: {
   variant?: "strip" | "card";
   prices?: PromoPrices;
   onCta?: () => void;
   dismissible?: boolean;
+  /**
+   * Para páginas cuyo `Nav` es fijo (el home): la tira se coloca justo debajo
+   * de la barra en vez de taparla.
+   */
+  belowFixedNav?: boolean;
   style?: CSSProperties;
 }) {
   const [cerrado, setCerrado] = useState(false);
   const [abierto, setAbierto] = useState(false);
+  const vigente = useEnrollmentWaived();
+  const cuenta = useCountdown(enrollmentWaiverEndMs());
 
   // Se lee tras hidratar: sessionStorage no existe durante el SSR.
   useEffect(() => {
     if (dismissible && leerCerrado()) setCerrado(true);
   }, [dismissible]);
 
-  if (!isEnrollmentWaived() || cerrado) return null;
+  // Al llegar a cero se oculta solo (el hook de vigencia cambia en vivo).
+  if (!vigente || cerrado || (cuenta && cuenta.ms <= 0)) return null;
 
   const strip = variant === "strip";
 
@@ -103,7 +190,7 @@ export function PromoBanner({
     <>
       <style>{PROMO_CSS}</style>
       <aside
-        className={`fp-promo fp-promo--${variant}`}
+        className={`fp-promo fp-promo--${variant}${belowFixedNav ? " fp-promo--below-nav" : ""}`}
         aria-label={`${ENROLLMENT_PROMO.eyebrow}: ${ENROLLMENT_PROMO.title}`}
         style={{
           position: "relative",
@@ -115,7 +202,8 @@ export function PromoBanner({
           borderRadius: strip ? 0 : "var(--fd-radius, 14px)",
           boxShadow: strip ? undefined : "0 10px 28px rgba(8,26,53,.16)",
           overflow: "hidden",
-          zIndex: strip ? 41 : undefined,
+          // Debajo de un Nav fijo la tira no debe taparlo al hacer scroll.
+          zIndex: belowFixedNav ? 0 : strip ? 41 : undefined,
           ...style,
         }}
       >
@@ -130,12 +218,13 @@ export function PromoBanner({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: "6px 14px",
+            gap: "6px 12px",
             flexWrap: "wrap",
             minHeight: 44,
           }}
         >
           <span
+            className="fp-promo-pill"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -154,7 +243,16 @@ export function PromoBanner({
             <Icon n="star" size={12} sw={2.2} />
             {ENROLLMENT_PROMO.eyebrow}
           </span>
-          <span className="fp-promo-motivos" style={{ fontSize: 12.5, color: GOLD_SOFT, fontWeight: 600 }}>
+          <span
+            className="fp-promo-motivos"
+            style={{ fontSize: 12.5, color: GOLD_SOFT, fontWeight: 600 }}
+          >
+            <span
+              className="fp-promo-eyebrow-m"
+              style={{ display: "none", fontWeight: 800, color: GOLD }}
+            >
+              {ENROLLMENT_PROMO.eyebrow} ·{" "}
+            </span>
             {ENROLLMENT_PROMO.motivos.join(" · ")}
           </span>
           <strong style={{ fontSize: 14, fontWeight: 800, letterSpacing: ".01em" }}>
@@ -163,6 +261,20 @@ export function PromoBanner({
             </span>
             {ENROLLMENT_PROMO.title}
           </strong>
+          {enrollmentWaiverEndMs() !== null && (
+            <span
+              className="fp-promo-timer"
+              style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+            >
+              <span
+                className="fp-promo-timer-label"
+                style={{ fontSize: 11.5, fontWeight: 700, color: GOLD_SOFT, whiteSpace: "nowrap" }}
+              >
+                {ENROLLMENT_PROMO.countdownLabel}
+              </span>
+              <Countdown parts={cuenta} />
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setAbierto(true)}
@@ -213,25 +325,34 @@ export function PromoBanner({
           </button>
         )}
       </aside>
-      <PromoDetailsModal open={abierto} onOpenChange={setAbierto} prices={prices} onCta={onCta} />
+      <PromoDetailsModal
+        open={abierto}
+        onOpenChange={setAbierto}
+        prices={prices}
+        onCta={onCta}
+        countdown={cuenta}
+      />
     </>
   );
 }
 
 /**
- * Modal «Ver detalles»: el mensaje de agradecimiento del equipo y el precio
- * claro (inscripción $0, regularmente tachada, más la mensualidad o el anual).
+ * Modal «Ver detalles»: el mensaje de agradecimiento del equipo, el precio
+ * claro (inscripción $0 con la anterior tachada, más la mensualidad o el
+ * anual) y la cuenta regresiva al 12 de diciembre.
  */
 export function PromoDetailsModal({
   open,
   onOpenChange,
   prices,
   onCta,
+  countdown,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   prices?: PromoPrices;
   onCta?: () => void;
+  countdown?: CountdownParts | null;
 }) {
   const navigate = useNavigate();
   const user = useSessionUser();
@@ -357,7 +478,12 @@ export function PromoDetailsModal({
               {ENROLLMENT_PROMO.details.body.map((p) => (
                 <p
                   key={p}
-                  style={{ margin: 0, fontSize: ".95rem", lineHeight: 1.6, color: "rgba(255,255,255,.78)" }}
+                  style={{
+                    margin: 0,
+                    fontSize: ".95rem",
+                    lineHeight: 1.6,
+                    color: "rgba(255,255,255,.78)",
+                  }}
                 >
                   {p}
                 </p>
@@ -365,7 +491,18 @@ export function PromoDetailsModal({
             </div>
           </DialogPrimitive.Description>
 
-          {/* Precio claro: inscripción $0 (regular tachada) + suscripción */}
+          {enrollmentWaiverEndMs() !== null && (
+            <div style={{ marginTop: 18, textAlign: "center" }}>
+              <div
+                style={{ fontSize: ".8rem", fontWeight: 800, color: GOLD_SOFT, marginBottom: 8 }}
+              >
+                {ENROLLMENT_PROMO.endsLabel}
+              </div>
+              <Countdown parts={countdown ?? null} size="lg" />
+            </div>
+          )}
+
+          {/* Precio claro: inscripción $0 (la anterior tachada) + suscripción */}
           <div
             style={{
               marginTop: 18,
@@ -381,11 +518,13 @@ export function PromoDetailsModal({
               <span style={etiqueta}>Inscripción</span>
               <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8 }}>
                 <s style={{ color: "rgba(255,255,255,.45)", fontSize: ".95rem" }}>
-                  <span className="sr-only">Precio regular: </span>
+                  <span className="sr-only">Antes: </span>
                   {mxn(setup.amount)}
                 </s>
                 <strong style={{ fontFamily: DISPLAY, fontSize: "1.6rem", color: GOLD }}>$0</strong>
-                <span style={{ fontSize: ".75rem", color: "rgba(255,255,255,.55)" }}>{setup.currency}</span>
+                <span style={{ fontSize: ".75rem", color: "rgba(255,255,255,.55)" }}>
+                  {setup.currency}
+                </span>
               </span>
             </div>
             <div style={{ height: 1, background: "rgba(255,255,255,.08)" }} />
@@ -402,9 +541,16 @@ export function PromoDetailsModal({
 
           {yaEsPro ? (
             <>
-              <p style={{ margin: "16px 0 0", fontSize: ".85rem", color: "rgba(255,255,255,.65)", textAlign: "center" }}>
-                Ya tienes FlightPath Pro. Si conoces a alguien que se está preparando, cuéntale de la
-                promoción.
+              <p
+                style={{
+                  margin: "16px 0 0",
+                  fontSize: ".85rem",
+                  color: "rgba(255,255,255,.65)",
+                  textAlign: "center",
+                }}
+              >
+                Ya tienes FlightPath Pro. Si conoces a alguien que se está preparando, cuéntale de
+                la promoción.
               </p>
               <DialogPrimitive.Close
                 style={{
@@ -451,12 +597,27 @@ export function PromoDetailsModal({
                 {ENROLLMENT_PROMO.details.cta}
                 <Icon n="arrow" size={16} sw={2.2} />
               </button>
-              <p style={{ margin: "10px 0 0", fontSize: ".75rem", color: "rgba(255,255,255,.45)", textAlign: "center" }}>
+              <p
+                style={{
+                  margin: "10px 0 0",
+                  fontSize: ".75rem",
+                  color: "rgba(255,255,255,.45)",
+                  textAlign: "center",
+                }}
+              >
                 Pago seguro con Stripe · cancela cuando quieras
               </p>
             </>
           )}
-          <p style={{ margin: "12px 0 0", fontSize: ".7rem", lineHeight: 1.5, color: "rgba(255,255,255,.38)", textAlign: "center" }}>
+          <p
+            style={{
+              margin: "12px 0 0",
+              fontSize: ".7rem",
+              lineHeight: 1.5,
+              color: "rgba(255,255,255,.38)",
+              textAlign: "center",
+            }}
+          >
             {ENROLLMENT_PROMO.details.aviso}
           </p>
         </DialogPrimitive.Content>
@@ -474,9 +635,19 @@ const PROMO_CSS = `
 @media (prefers-reduced-motion: reduce){.fp-promo-shine{animation:none;display:none}}
 .fp-promo-cta:hover{filter:brightness(1.1)}
 .fp-promo-cta:focus-visible,.fp-promo button:focus-visible,.fp-promo-modal button:focus-visible{outline:2px solid #F0DCAE;outline-offset:2px}
-@media (max-width: 640px){
-  .fp-promo-motivos{flex-basis:100%;text-align:center;font-size:11.5px!important}
+.fp-promo--below-nav{margin-top:72px}
+@media (min-width: 1024px){.fp-promo--below-nav{margin-top:84px}}
+@media (max-width: 1439px){.fp-promo--strip .fp-promo-timer-label{display:none}}
+@media (max-width: 1279px){.fp-promo--strip .fp-promo-in{gap:6px 10px!important}}
+@media (max-width: 760px){
+  .fp-promo--strip .fp-promo-timer-label{display:inline}
+  .fp-promo-motivos{flex-basis:100%;text-align:center;font-size:11.5px!important;order:-1}
+  .fp-promo-pill{display:none!important}
+  .fp-promo-eyebrow-m{display:inline!important}
   .fp-promo-dash{display:none}
   .fp-promo-in{gap:6px 10px!important}
+}
+@media (max-width: 420px){
+  .fp-cd--lg > span{min-width:54px!important}
 }
 `;

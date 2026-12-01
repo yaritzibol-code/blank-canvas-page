@@ -46,6 +46,7 @@ import "@/components/landing/reference-home.css";
 import "@/components/landing/landing-motion.css";
 import { useSessionUser } from "@/lib/store";
 import { PromoBanner } from "@/components/shared/PromoBanner";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 import { SIM_TOTAL_QS } from "@/lib/store/materias";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
@@ -62,7 +63,7 @@ import {
   ENROLLMENT_PROMO,
   enrollmentFaq,
   formatPrice,
-  isEnrollmentWaived,
+  displaySetup,
   type PlanPrice,
 } from "@/lib/pricing";
 
@@ -403,7 +404,6 @@ function LandingPage() {
   return (
     <div ref={root} className="flightpath-redesign">
       <header className={`lp-header${scrolled ? " is-scrolled" : ""}`}>
-        <PromoBanner prices={{ monthly, annual, setup }} />
         <div className="lp-header-in">
           <span className="lp-brand">
             <img src="/redesign/3585687c1b6a244a.png" alt="" width={32} height={32} />
@@ -986,6 +986,9 @@ function Oferta({
     doceMeses > 0 ? Math.max(0, Math.round(((doceMeses - annual.amount) / doceMeses) * 100)) : 0;
   const precio = anual ? annual : monthly;
   const equivalente = Math.round(annual.amount / 12);
+  // Promoción sin inscripción hasta el 12 de diciembre; después, $2,000.
+  const sinInscripcion = useEnrollmentWaived();
+  const setupHoy = displaySetup(setup);
 
   // Píldora del selector: se desliza hasta el botón activo.
   const group = useRef<HTMLDivElement>(null);
@@ -999,6 +1002,13 @@ function Oferta({
     <section className="lp-offer" id="oferta">
       <canvas className="rd-64" aria-hidden="true" data-tone="dark" data-motion="planes"></canvas>
       <div className="lp-wrap">
+        {/* El header de esta landing es fijo y transparente sobre el hero: la
+            promoción va aquí, junto al precio, para no tapar el titular. */}
+        <PromoBanner
+          variant="card"
+          prices={{ monthly, annual, setup }}
+          style={{ position: "relative", zIndex: 2, marginBottom: 28 }}
+        />
         <div className="lp-head lp-reveal">
           <div className="lp-kicker is-light">
             <span className="rd-5"></span>
@@ -1068,7 +1078,7 @@ function Oferta({
                 )}
               </p>
 
-              {isEnrollmentWaived() ? (
+              {sinInscripcion ? (
                 <div className="lp-setup">
                   <div className="lp-setup-k">Inscripción</div>
                   <div className="lp-setup-v">
@@ -1081,27 +1091,31 @@ function Oferta({
                   </div>
                   <p>
                     Oferta especial por Black Friday, Cyber Monday y la nueva convocatoria de
-                    Aeroméxico: solo pagas ${precio.amount.toLocaleString("es-MX")} {precio.currency}
+                    Aeroméxico: solo pagas ${precio.amount.toLocaleString("es-MX")}{" "}
+                    {precio.currency}
                     {anual ? "/año" : "/mes"}.
                   </p>
                 </div>
               ) : (
-              <div className="lp-setup">
-                <div className="lp-setup-k">Inscripción · pago único</div>
-                <div className="lp-setup-v">
-                  <strong>{formatPrice(setup)}</strong>
-                  {setup.amount < PRO_SETUP_LIST_PRICE && (
-                    <>
-                      <s>${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}</s>
-                      <em>Precio de promoción</em>
-                    </>
-                  )}
+                <div className="lp-setup">
+                  <div className="lp-setup-k">Inscripción · pago único</div>
+                  <div className="lp-setup-v">
+                    <strong>{formatPrice(setupHoy)}</strong>
+                    {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
+                      <>
+                        <s>
+                          <span className="sr-only">Precio regular: </span>$
+                          {PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                        </s>
+                        <em>Precio de promoción</em>
+                      </>
+                    )}
+                  </div>
+                  <p>
+                    Se cobra una sola vez junto con tu primer periodo y activa tu acceso al material
+                    del curso.
+                  </p>
                 </div>
-                <p>
-                  Se cobra una sola vez junto con tu primer periodo y activa tu acceso al material
-                  del curso.
-                </p>
-              </div>
               )}
 
               <BuyLink buy={buy} className="btn btn-gold rd-10 lp-shine">

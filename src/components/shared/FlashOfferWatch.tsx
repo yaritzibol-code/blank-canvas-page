@@ -1,20 +1,23 @@
 /**
  * Oferta relámpago por pago abandonado.
  *
- * Cuando alguien abre el checkout y se sale sin pagar, se arranca (una única
- * vez) una ventana de 30 minutos con la inscripción a $1,500. Aquí vive la
+ * Cuando alguien abre el checkout y se sale sin pagar (o rechaza el popup de
+ * $1,000), se arranca una única vez la última oportunidad: inscripción a $500
+ * por 10 minutos (importes en `@/lib/pricing`). Aquí vive la
  * parte visible: un popup grande la primera vez y, después, un contador fijo
  * que acompaña al usuario por toda la app y regresa al pago con un toque.
  */
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  FLASH_DURATION_MIN,
   FLASH_SETUP_PRICE,
   formatLeft,
   markFlashSeen,
   useFlashOffer,
 } from "@/lib/flash-offer";
-import { BENEFICIOS_PRO, isEnrollmentWaived } from "@/lib/pricing";
+import { BENEFICIOS_PRO, ENROLLMENT_FEE_AFTER_PROMO } from "@/lib/pricing";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 import { isPaid, useSessionUser } from "@/lib/store";
 import { Confetti } from "@/components/shared/Confetti";
 import { Icon } from "@/components/ui/fp-icon";
@@ -22,13 +25,18 @@ import { Icon } from "@/components/ui/fp-icon";
 const BRAND = "#7A5C1E";
 const FONT = "'Manrope', sans-serif";
 const DISPLAY = "'Bricolage Grotesque', 'Manrope', sans-serif";
-const SETUP_LIST = 3000;
+/** Precio normal de la inscripción después de la promoción (el que se tacha). */
+const SETUP_LIST = ENROLLMENT_FEE_AFTER_PROMO;
+const mxn = (n: number) => `$${n.toLocaleString("es-MX")}`;
+/** «Última oportunidad: inscripción $500 por 10 minutos» */
+const TITULO_OFERTA = `Última oportunidad: inscripción ${mxn(FLASH_SETUP_PRICE)} por ${FLASH_DURATION_MIN} minutos`;
 
 export function FlashOfferWatch() {
   const navigate = useNavigate();
   const user = useSessionUser();
   const { state, left, active } = useFlashOffer();
   const [popup, setPopup] = useState(false);
+  const sinInscripcion = useEnrollmentWaived();
 
   // El popup grande sólo la primera vez que arranca la oferta.
   useEffect(() => {
@@ -38,7 +46,7 @@ export function FlashOfferWatch() {
   // La oferta descuenta la inscripción: con la promoción "sin costo de
   // inscripción" no hay nada que descontar, así que no se muestra (vuelve sola
   // cuando el interruptor de `@/lib/pricing` se apaga).
-  if (!active || (user && isPaid(user)) || isEnrollmentWaived()) return null;
+  if (!active || (user && isPaid(user)) || sinInscripcion) return null;
 
   const irAlPago = () => {
     markFlashSeen();
@@ -56,7 +64,7 @@ export function FlashOfferWatch() {
       {/* Contador siempre visible mientras corre la oferta */}
       <button
         onClick={irAlPago}
-        aria-label={`Oferta especial: inscripción a $${FLASH_SETUP_PRICE}. Quedan ${formatLeft(left)}. Retomar el pago.`}
+        aria-label={`${TITULO_OFERTA}. Quedan ${formatLeft(left)}. Retomar el pago.`}
         style={{
           position: "fixed",
           top: 0,
@@ -85,7 +93,7 @@ export function FlashOfferWatch() {
           <Icon n="timer" size={15} />
         </span>
         <span>
-          Oferta especial: inscripción ${FLASH_SETUP_PRICE.toLocaleString("es-MX")} MXN
+          {TITULO_OFERTA}
         </span>
         <span
           style={{
@@ -107,7 +115,7 @@ export function FlashOfferWatch() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Oferta especial por tiempo limitado"
+            aria-label={TITULO_OFERTA}
             style={{
               position: "fixed",
               inset: 0,
@@ -135,14 +143,15 @@ export function FlashOfferWatch() {
             >
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: "0.7rem", fontWeight: 800, letterSpacing: "1.4px", color: "#C7A052", textTransform: "uppercase" }}>
-                  Oferta Especial solo para ti
+                  Última oportunidad · solo {FLASH_DURATION_MIN} minutos
                 </div>
                 <h2 style={{ fontFamily: DISPLAY, fontSize: "1.7rem", margin: "10px 0 6px", lineHeight: 1.15 }}>
                   No queremos que te vayas sin estar preparado
                 </h2>
                 <p style={{ margin: "0 0 14px", color: "rgba(255,255,255,0.6)", fontSize: "0.9rem" }}>
-                  Te apartamos la inscripción a mitad de precio. Cuando el reloj llegue a
-                  cero vuelve a su precio normal y esta oferta no se repite.
+                  Te dejamos la inscripción en {mxn(FLASH_SETUP_PRICE)} MXN por {FLASH_DURATION_MIN}{" "}
+                  minutos. Cuando el reloj llegue a cero vuelve a su precio normal y esta oferta
+                  no se repite.
                 </p>
               </div>
 
@@ -160,7 +169,8 @@ export function FlashOfferWatch() {
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: "1.05rem", color: "rgba(255,255,255,0.45)", textDecoration: "line-through" }}>
-                    ${SETUP_LIST.toLocaleString("es-MX")}
+                    <span className="sr-only">Precio regular: </span>
+                    {mxn(SETUP_LIST)}
                   </span>
                   <span style={{ fontFamily: DISPLAY, fontSize: "2.6rem", fontWeight: 700, color: "#fff", lineHeight: 1 }}>
                     ${FLASH_SETUP_PRICE.toLocaleString("es-MX")}
@@ -176,7 +186,7 @@ export function FlashOfferWatch() {
                       fontWeight: 800,
                     }}
                   >
-                    50% menos
+                    Última oportunidad
                   </span>
                 </div>
                 <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0", display: "grid", gap: 9 }}>

@@ -4,7 +4,8 @@
  * sigue el flujo normal con el mensual.
  */
 import { useEffect, useState } from "react";
-import { ENROLLMENT_PROMO, isEnrollmentWaived, type PlanPrice } from "@/lib/pricing";
+import { ENROLLMENT_PROMO, displaySetup, type PlanPrice } from "@/lib/pricing";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 
 const FONT = "'Manrope', sans-serif";
 const DISPLAY = "'Bricolage Grotesque', 'Manrope', sans-serif";
@@ -24,6 +25,7 @@ export function AnnualUpsellModal({
   onDecline: () => void;
 }) {
   const [shown, setShown] = useState(false);
+  const sinInscripcion = useEnrollmentWaived();
   useEffect(() => {
     const id = requestAnimationFrame(() => setShown(true));
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDecline();
@@ -97,9 +99,9 @@ export function AnnualUpsellModal({
           </div>
         )}
         <div style={{ textAlign: "center", marginTop: 4, fontSize: "0.75rem", color: "rgba(255,255,255,0.45)" }}>
-          {isEnrollmentWaived()
+          {sinInscripcion
             ? `${ENROLLMENT_PROMO.badge} en ambos planes.`
-            : `La inscripción de ${mxn(setup.amount)} es igual en ambos planes.`}
+            : `La inscripción de ${mxn(displaySetup(setup).amount)} es igual en ambos planes.`}
         </div>
 
         <button

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { MATERIAS_DEF, SIM_TOTAL_QS } from "@/lib/store/materias";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatPrice } from "@/lib/pricing";
+import { proMensualConInscripcion } from "@/lib/pricing";
 import {
   AeroBackdrop,
   Btn,
@@ -39,7 +39,10 @@ const FICHA: { label: string; valor: string }[] = [
   { label: "Tutores IA", valor: "Yaris (tutora académica) y Pathy (constancia y recordatorios)" },
   {
     label: "Precios",
-    valor: `Básico gratis · Pro ${formatPrice(PRO_MONTHLY_FALLBACK)}/mes + ${formatPrice(PRO_SETUP_FALLBACK)} de inscripción única`,
+    // Getter: refleja la promoción de inscripción vigente al leerse.
+    get valor() {
+      return `Básico gratis · Pro ${proMensualConInscripcion()}`;
+    },
   },
   { label: "Contacto", valor: "contacto@flightpath.mx" },
 ];

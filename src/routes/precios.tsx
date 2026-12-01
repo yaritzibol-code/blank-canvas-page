@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { Nav, Footer, SectionHead, Btn, Pill, Icon, PlaneField } from "@/components/landing/shared";
 import { useSessionUser } from "@/lib/store";
 import { PromoBanner } from "@/components/shared/PromoBanner";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
   getPublicPricing,
@@ -29,7 +30,7 @@ import {
   ENROLLMENT_PROMO,
   enrollmentFaq,
   formatPrice,
-  isEnrollmentWaived,
+  displaySetup,
   type PlanPrice,
 } from "@/lib/pricing";
 
@@ -140,7 +141,10 @@ function PreciosPage() {
   const precioPro = anual ? annual : monthly;
   const periodo = anual ? "/ año" : "/ mes";
   const equivalente = anual ? Math.round(annual.amount / 12) : monthly.amount;
-  const sinInscripcion = isEnrollmentWaived();
+  // Cambia en vivo al terminar la promoción (12 de diciembre).
+  const sinInscripcion = useEnrollmentWaived();
+  // Inscripción que se cobra después de la promoción: $2,000 (o Stripe si es menor).
+  const setupHoy = displaySetup(setup);
 
   /** A dónde manda el botón de compra según haya sesión o no, conservando el
    *  ciclo elegido para que el checkout abra exactamente el plan mostrado. */
@@ -315,23 +319,28 @@ function PreciosPage() {
                     </p>
                   </div>
                 ) : (
-                <div className="mt-5 rounded-2xl border border-white/12 bg-white/5 p-4">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
-                    Inscripción · pago único
-                  </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
-                    <span className="font-display text-2xl text-white">{formatPrice(setup)}</span>
-                    {setup.amount < PRO_SETUP_LIST_PRICE && (
-                      <span className="text-[13px] text-white/40 line-through">
-                        ${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                  <div className="mt-5 rounded-2xl border border-white/12 bg-white/5 p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
+                      Inscripción · pago único
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2">
+                      <span className="font-display text-2xl text-white">
+                        {formatPrice(setupHoy)}
                       </span>
-                    )}
+                      {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
+                        <span className="text-[13px] text-white/40">
+                          precio regular{" "}
+                          <span className="line-through">
+                            ${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/55">
+                      Se cobra una sola vez junto con tu primer periodo y activa tu acceso al
+                      material del curso.
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/55">
-                    Se cobra una sola vez junto con tu primer periodo y activa tu acceso al material
-                    del curso.
-                  </p>
-                </div>
                 )}
 
                 <Btn

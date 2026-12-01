@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatPrice } from "@/lib/pricing";
+import { proMensualConInscripcion } from "@/lib/pricing";
+import { PromoBanner } from "@/components/shared/PromoBanner";
 import {
   AeroBackdrop,
   Btn,
@@ -62,7 +63,10 @@ const CRITERIOS: { icon: IconName; titulo: string; detalle: string; flightpath: 
     titulo: "Independencia y transparencia",
     detalle:
       "Nadie puede venderte legítimamente 'las preguntas del examen'. Busca bancos propios, desarrollados de forma independiente sobre el temario publicado, y desconfía de lo contrario.",
-    flightpath: `Banco propio e independiente · Básico gratis · Pro ${formatPrice(PRO_MONTHLY_FALLBACK)}/mes + ${formatPrice(PRO_SETUP_FALLBACK)} inscripción única`,
+    // Getter: refleja la promoción de inscripción vigente al leerse.
+    get flightpath() {
+      return `Banco propio e independiente · Básico gratis · Pro ${proMensualConInscripcion()}`;
+    },
   },
 ];
 
@@ -272,6 +276,7 @@ function MejorPlataformaConvocatoriaPage() {
   return (
     <div className="sky-base min-h-screen">
       <AeroBackdrop />
+      <PromoBanner />
       <Nav />
       <main>
         <section className="relative">

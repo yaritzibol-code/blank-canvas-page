@@ -140,7 +140,7 @@ function LandingPage() {
 
   return (
     <>
-      <PromoBanner />
+      <PromoBanner belowFixedNav />
       <ReferenceHome
         showcase={
           <Suspense fallback={<div className="h-[600px] bg-white/5 animate-pulse rounded-[28px]" />}>

@@ -1,9 +1,10 @@
 /**
  * Popup de conversión para alumnos en plan gratis (reglas en `@/lib/oferta-pro`).
  *
- * Una vez al día pregunta al servidor si toca el popup del 20%. Si lo rechaza
- * la primera vez, abre la oferta relámpago de siempre (50%, 10 minutos); si lo
- * rechaza la segunda, pregunta brevemente por qué no quiere Pro. Espera a que
+ * Una vez al día pregunta al servidor si toca el popup (inscripción a $1,000).
+ * Si lo rechaza la primera vez, abre la última oportunidad (inscripción a $500
+ * por 10 minutos); si lo rechaza la segunda, pregunta brevemente por qué no
+ * quiere Pro. No aparece mientras dura la promoción sin costo de inscripción. Espera a que
  * no haya otro diálogo abierto y no interrumpe pagos, COMPASS ni la RTARI.
  */
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -13,9 +14,7 @@ import { trackMilestone } from "@/lib/activity-tracker";
 import { adoptFlashOffer } from "@/lib/flash-offer";
 import {
   MOTIVOS_RECHAZO,
-  OFERTA_PRO_PCT,
   diaLocal,
-  precioConOferta,
   type IntentoOferta,
   type MotivoRechazo,
 } from "@/lib/oferta-pro";
@@ -29,12 +28,13 @@ import {
   BENEFICIOS_PRO,
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
+  displaySetup,
   formatPriceWithInterval,
-  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
 import { generoDe, isPaid, listo, useSessionUser } from "@/lib/store";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 
 const BRAND = "#7A5C1E";
 const GOLD = "#C7A052";
@@ -90,9 +90,10 @@ export function OfertaProWatcher() {
   const revisando = useRef(false);
   const ctaRef = useRef<HTMLButtonElement>(null);
 
-  // El 20% es sobre la inscripción: mientras la promoción "sin costo de
+  // El popup baja la inscripción: mientras la promoción "sin costo de
   // inscripción" está vigente no hay popup (el servidor tampoco lo ofrece).
-  const candidato = !!user && user.role !== "admin" && !isPaid(user) && !isEnrollmentWaived();
+  const sinInscripcion = useEnrollmentWaived();
+  const candidato = !!user && user.role !== "admin" && !isPaid(user) && !sinInscripcion;
   const rutaLibre = !RUTAS_SIN_POPUP.test(pathname);
   const userId = user?.id;
 
@@ -182,12 +183,12 @@ export function OfertaProWatcher() {
     }
     cerrar();
     setOcupado(false);
-    // Primer rechazo: la oferta relámpago de siempre (50%), sólo 10 minutos.
+    // Primer rechazo: la última oportunidad, inscripción a $500 por 10 minutos.
     try {
       const r = await startFlashOffer({ data: { origen: "rechazo_oferta" } });
       if ("expiresAt" in r) adoptFlashOffer(r.expiresAt);
     } catch {
-      /* sin relámpago: la oferta del 20% sigue vigente desde planes */
+      /* sin relámpago: el precio del popup sigue vigente desde planes */
     }
   }
 
@@ -215,10 +216,12 @@ export function OfertaProWatcher() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  if (!visible) return null;
+  if (!visible || sinInscripcion) return null;
 
   const nombre = user?.nombre?.trim().split(/\s+/)[0] ?? "";
-  const conDescuento = precioConOferta(setup.amount);
+  // Precio normal de después de la promoción ($2,000) y el del popup ($1,000).
+  const regular = displaySetup(setup).amount;
+  const conDescuento = displaySetup(setup, { offer: "popup" }).amount;
 
   return (
     <div
@@ -297,8 +300,8 @@ export function OfertaProWatcher() {
                   lineHeight: 1.12,
                 }}
               >
-                {nombre ? `${nombre}, desbloquea` : "Desbloquea"} todo FlightPath Pro con{" "}
-                {OFERTA_PRO_PCT}% de descuento
+                {nombre ? `${nombre}, desbloquea` : "Desbloquea"} todo FlightPath Pro con la
+                inscripción a {mxn(conDescuento)}
               </h2>
               <p
                 style={{
@@ -348,7 +351,8 @@ export function OfertaProWatcher() {
                     textDecoration: "line-through",
                   }}
                 >
-                  {mxn(setup.amount)}
+                  <span className="sr-only">Precio regular: </span>
+                  {mxn(regular)}
                 </span>
                 <span
                   style={{
@@ -373,7 +377,7 @@ export function OfertaProWatcher() {
                     fontWeight: 800,
                   }}
                 >
-                  {OFERTA_PRO_PCT}% menos
+                  Oferta Pro
                 </span>
               </div>
               <div style={{ marginTop: 6, fontSize: "0.8rem", color: "rgba(255,255,255,0.55)" }}>
@@ -423,7 +427,7 @@ export function OfertaProWatcher() {
               }}
             >
               <Icon n="timer" size={14} />
-              Tu descuento es válido por 24 horas
+              Tu precio es válido por 24 horas
             </div>
 
             <button
@@ -442,7 +446,7 @@ export function OfertaProWatcher() {
                 cursor: ocupado ? "wait" : "pointer",
               }}
             >
-              Quiero mi {OFERTA_PRO_PCT}% de descuento
+              Quiero mi inscripción a {mxn(conDescuento)}
             </button>
             <button
               onClick={() => void rechazar()}
