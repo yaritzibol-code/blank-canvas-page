@@ -482,6 +482,11 @@ function Brief({
                   <li>ATC: listen first — the options stay hidden. Use the play counter wisely.</li>
                   <li>Press CONTINUE to see four similar transmissions; pick the one you heard.</li>
                   <li>Once the options appear, the audio is gone and you can’t go back.</li>
+                  <li>
+                    From Level 3 you’ll hear real recordings of U.S. controllers (courtesy of the
+                    FAA, public domain) mixed with AI voices with different accents — some with
+                    radio static, just like on frequency.
+                  </li>
                 </>
               ) : (
                 <li>{def?.instruction} Four options, only one is correct.</li>

@@ -359,6 +359,346 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-5-58", level: 5, seed: 847104901 },
   { id: "atc-5-59", level: 5, seed: 1185439086 },
   { id: "atc-5-60", level: 5, seed: 1533900646 },
+  // Grabaciones reales de controladores de la FAA (obra del gobierno federal
+  // de EE. UU., dominio público). Sólo la voz del controlador; sin
+  // emergencias. No se degradan al reproducir.
+  {
+    id: "atc-3-r01",
+    level: 3,
+    kind: "real",
+    transcript: "Virgin 1 heavy, turn right heading 140, descend and maintain 4,000.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-01",
+  },
+  {
+    id: "atc-3-r02",
+    level: 3,
+    kind: "real",
+    transcript:
+      "FedEx 367 heavy, Bradley Tower, good evening, wind 210 at 5, runway 24, cleared to land.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-06",
+  },
+  {
+    id: "atc-3-r03",
+    level: 3,
+    kind: "real",
+    transcript: "Virgin 1 Kilo heavy, turn right heading 210, intercept the localizer.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-08",
+  },
+  {
+    id: "atc-3-r04",
+    level: 3,
+    kind: "real",
+    transcript: "Cactus 1776, cross runway 15R.",
+    source:
+      "FAA public-domain ATC recording · Boston Logan (BOS) Tower, ground control, 2010-11-15 · origin bos-gnd-01",
+  },
+  {
+    id: "atc-3-r05",
+    level: 3,
+    kind: "real",
+    transcript: "Northwest 180, L.A. Tower, runway 24L, cleared for takeoff, wind 230 at 6.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles (LAX) Tower, local control, 2007-08-16 · origin lax-twr-04",
+  },
+  {
+    id: "atc-3-r06",
+    level: 3,
+    kind: "real",
+    transcript: "FedEx 785 heavy, descend and maintain 4,000.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) approach, north departure radar, 2013-11-12 · origin rdu-app-01",
+  },
+  {
+    id: "atc-3-r07",
+    level: 3,
+    kind: "real",
+    transcript: "FedEx 785 heavy, turn left heading 090, join the 5L localizer.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) approach, north departure radar, 2013-11-12 · origin rdu-app-02",
+  },
+  {
+    id: "atc-3-r08",
+    level: 3,
+    kind: "real",
+    transcript: "SkyWest 5226, reduce speed to 200 knots.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) approach, north departure radar, 2013-11-12 · origin rdu-app-04",
+  },
+  {
+    id: "atc-3-r09",
+    level: 3,
+    kind: "real",
+    transcript:
+      "Flexjet 264, Raleigh Tower, turn left heading 035, runway 5L, cleared for takeoff.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-01",
+  },
+  {
+    id: "atc-3-r10",
+    level: 3,
+    kind: "real",
+    transcript: "United 1161, Raleigh Tower, runway 5L, line up and wait.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-02",
+  },
+  {
+    id: "atc-3-r11",
+    level: 3,
+    kind: "real",
+    transcript: "Flexjet 264, heading 035, contact departure, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-03",
+  },
+  {
+    id: "atc-3-r12",
+    level: 3,
+    kind: "real",
+    transcript: "United 1161, heading 035, contact departure, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-04",
+  },
+  {
+    id: "atc-3-r13",
+    level: 3,
+    kind: "real",
+    transcript: "November 497EC, Raleigh Tower, runway 5R, cleared to land.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-05",
+  },
+  {
+    id: "atc-3-r14",
+    level: 3,
+    kind: "real",
+    transcript:
+      "November 7EC, continue down the runway, turn left at taxiway Charlie, contact ground point niner, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-06",
+    distractors: [
+      "November 7EC, continue down the runway, turn right at taxiway Charlie, contact ground point niner, good day.",
+      "November 7EC, continue down the runway, turn left at taxiway Delta, contact ground point niner, good day.",
+      "November 7EC, continue down the runway, turn left at taxiway Charlie, contact ground point five, good day.",
+    ],
+  },
+  {
+    id: "atc-3-r15",
+    level: 3,
+    kind: "real",
+    transcript: "JetBlue 1423, contact Los Angeles Center 132.6.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-02",
+  },
+  {
+    id: "atc-3-r16",
+    level: 3,
+    kind: "real",
+    transcript: "Southwest 2546, descend and maintain flight level 370.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-03",
+  },
+  {
+    id: "atc-3-r17",
+    level: 3,
+    kind: "real",
+    transcript: "JetBlue 1423, descend and maintain flight level 200.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-04",
+  },
+  {
+    id: "atc-3-r18",
+    level: 3,
+    kind: "real",
+    transcript: "Options 827, descend and maintain flight level 200.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-07",
+  },
+  {
+    id: "atc-3-r19",
+    level: 3,
+    kind: "real",
+    transcript: "Southwest 1445, contact SoCal Approach 124.5, good day.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-09",
+  },
+  {
+    id: "atc-3-r20",
+    level: 3,
+    kind: "real",
+    transcript: "Virgin 21, contact New York Center 132.1.",
+    source:
+      "FAA public-domain ATC recording · New York ARTCC (ZNY), sector R42, 2010-06-22 · origin zny-01",
+  },
+  {
+    id: "atc-4-r01",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Virgin 1 Kilo heavy, Bradley Tower, good evening, wind 200 at 5, traffic short final runway 33, runway 24, cleared to land.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-03",
+  },
+  {
+    id: "atc-4-r02",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Brickyard 3370, Bradley Tower, good evening, caution wake turbulence, heavy Airbus 340 short final, wind 200 at 5, runway 24, cleared to land.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-04",
+  },
+  {
+    id: "atc-4-r03",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Virgin 1 Kilo heavy, turn left at taxiway Sierra, then right onto taxiway Charlie, contact ground 121.9 and he'll give you progressive to parking, we'll see you later.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-05",
+  },
+  {
+    id: "atc-4-r04",
+    level: 4,
+    kind: "real",
+    transcript: "Okay, 3370, reduce speed now to 170, then descend and maintain 4,000.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-09",
+  },
+  {
+    id: "atc-4-r05",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Virgin 1 Kilo heavy, you're 4 miles from the final approach fix, maintain 2,500 until you're established on the localizer, cleared ILS runway 24 approach.",
+    source: "FAA public-domain ATC recording · Bradley (BDL) ATCT/TRACON · origin bdl-10",
+  },
+  {
+    id: "atc-4-r06",
+    level: 4,
+    kind: "real",
+    transcript:
+      "American 1191, cross runway 4L, traffic will line up, and then contact ground point eight.",
+    source:
+      "FAA public-domain ATC recording · Newark (EWR) Tower, local control, 2017-07-30 · origin ewr-twr-01",
+  },
+  {
+    id: "atc-4-r07",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Brickyard 3758, caution wake turbulence, runway 4L, wind 050 at 5, cleared for takeoff.",
+    source:
+      "FAA public-domain ATC recording · Newark (EWR) Tower, local control, 2017-07-30 · origin ewr-twr-02",
+  },
+  {
+    id: "atc-4-r08",
+    level: 4,
+    kind: "real",
+    transcript: "Cactus 104, cross runway 24L, contact ground point 65.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles (LAX) Tower, local control, 2007-08-16 · origin lax-twr-02",
+  },
+  {
+    id: "atc-4-r09",
+    level: 4,
+    kind: "real",
+    transcript: "WestJet 900, cross 24L, ground point 65.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles (LAX) Tower, local control, 2007-08-16 · origin lax-twr-03",
+  },
+  {
+    id: "atc-4-r10",
+    level: 4,
+    kind: "real",
+    transcript: "5226, contact tower 127.45.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) approach, north departure radar, 2013-11-12 · origin rdu-app-05",
+  },
+  {
+    id: "atc-4-r11",
+    level: 4,
+    kind: "real",
+    transcript: "FedEx 785 heavy, right turn there, contact ground point niner, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-07",
+  },
+  {
+    id: "atc-4-r12",
+    level: 4,
+    kind: "real",
+    transcript: "Southwest 3426, turn left when able, taxi via Alpha, monitor ground point niner.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-08",
+  },
+  {
+    id: "atc-4-r13",
+    level: 4,
+    kind: "real",
+    transcript:
+      "Flagship 2933, Raleigh Tower, wind 040 at 10, gust 15, runway 5R, cleared to land.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-09",
+  },
+  {
+    id: "atc-4-r14",
+    level: 4,
+    kind: "real",
+    transcript:
+      "American 1079, Raleigh Tower, good evening, wind 040 at 9, gust 15, runway 5L, cleared to land.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-10",
+  },
+  {
+    id: "atc-4-r15",
+    level: 4,
+    kind: "real",
+    transcript: "SkyWest 5226, turn right when able, contact ground point niner, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-11",
+  },
+  {
+    id: "atc-4-r16",
+    level: 4,
+    kind: "real",
+    transcript: "Flagship 2933, turn left when able, contact ground point niner, good day.",
+    source:
+      "FAA public-domain ATC recording · Raleigh-Durham (RDU) Tower, local control, 2013-11-12 · origin rdu-twr-12",
+  },
+  {
+    id: "atc-4-r17",
+    level: 4,
+    kind: "real",
+    transcript: "WestJet 1422, contact SoCal Approach 132, make that Los Angeles Center 132.6.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-01",
+  },
+  {
+    id: "atc-4-r18",
+    level: 4,
+    kind: "real",
+    transcript: "Options 827, descend and maintain flight level 210.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-06",
+  },
+  {
+    id: "atc-4-r19",
+    level: 4,
+    kind: "real",
+    transcript: "Options 827, contact SoCal Approach 127.4, good day.",
+    source:
+      "FAA public-domain ATC recording · Los Angeles ARTCC (ZLA), sectors 26/13, 2010-10-20 · origin zla-08",
+  },
+  {
+    id: "atc-4-r20",
+    level: 4,
+    kind: "real",
+    transcript: "128 Alpha Bravo, reset transponder, squawk 4627.",
+    source:
+      "FAA public-domain ATC recording · New York ARTCC (ZNY), sector R26, 2010-06-23 · origin zny-02",
+  },
+  {
+    id: "atc-5-r01",
+    level: 5,
+    kind: "real",
+    transcript:
+      "47 Charlie, once you get on taxiway Lima, I want you to make a left turn on Tango 5, that's about 3,000 feet down, left at T5 and cross 31.",
+    source:
+      "FAA public-domain ATC recording · Nashville (BNA) Tower, ground control, 2015-12-15 · origin bna-gnd-01",
+  },
 ];
 
 export function atcAudioUrl(id: string): string {

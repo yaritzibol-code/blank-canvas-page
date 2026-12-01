@@ -499,12 +499,29 @@ function mutateLiteral(t: string, rng: Rng): { instr: AtcInstruction; note: stri
       slots.push({ at: from + m[0].indexOf(m[group]), old: m[group], gen: () => gen(m) });
     }
   };
+  // El tipo de aeronave ("heavy Airbus 340") no es un dato de la autorización:
+  // se reserva su tramo para que ninguna regla lo cambie a un tipo inexistente.
+  add(/\b(?:Airbus|Boeing|Embraer|Airbus A|Boeing B)\s?\d{3}\b/g, () => null);
+  // Pista: "runway 5L", "runway 24", "cross 24L", "the 5L localizer". Siempre
+  // 1-36; se respeta el formato de un dígito ("5L" → "4L", no "05L").
+  const runwayGen = (num: string, side: string) => {
+    if (side && rng() < 0.5) return num + (side === "L" ? "R" : side === "R" ? "L" : "R");
+    const n = ((Number(num) - 1 + pick(rng, [1, -1, 2, -2, 3, -3]) + 36) % 36) + 1;
+    return (num.length === 2 && n < 10 ? String(n).padStart(2, "0") : String(n)) + side;
+  };
+  add(/\brunway ((\d{1,2})([LRC]?))\b/g, (m) => runwayGen(m[2], m[3]), 1);
+  add(/\b((\d{1,2})([LRC]))\b/g, (m) => runwayGen(m[2], m[3]), 1);
+  // Altitud en miles ("4,000", "9,500"): cambian los miles, no los ceros.
+  add(/\b(\d{1,2}),(\d{3})\b/g, (m) => {
+    const th = Number(m[1]) + pick(rng, [1, -1, 2, -2]);
+    return th > 0 ? `${th.toLocaleString("en-US")},${m[2]}` : null;
+  });
+  // Ráfagas: de 5 en 5 nudos, siempre por encima del viento medio.
   add(
-    /runway ((\d{2})([LRC]?))\b/g,
+    /\bgust (\d{2})\b/g,
     (m) => {
-      if (m[3] && rng() < 0.5) return m[2] + (m[3] === "L" ? "R" : "L");
-      const n = ((Number(m[2]) - 1 + pick(rng, [1, -1, 3, -3, 9, -9]) + 36) % 36) + 1;
-      return String(n).padStart(2, "0") + m[3];
+      const g = Number(m[1]) + pick(rng, [5, -5, 10]);
+      return g >= 10 ? String(g) : null;
     },
     1,
   );

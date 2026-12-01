@@ -79,9 +79,15 @@ for (let level = 1; level <= 5; level++) {
     for (const p of S.practicePlan("atc", level, seed * 31 + level)) {
       const it = S.resolveItem(p);
       const d = it.atc.degrade ?? 0;
+      // Las grabaciones reales nunca se degradan; las de IA siguen el calendario.
+      const entry = B.ATC_BANK.find((b) => b.id === p.itemId);
+      const kind = entry && B.isRealAtc(entry) ? "real" : "ai";
       if (level <= 2 || !p.recorded) assert.equal(d, 0, `${p.itemId} no debe degradarse`);
-      else assert.equal(d, B.atcDegrade(p.itemId, level), `${p.itemId}: degradación del banco`);
-      assert.equal(it.atc.kind, "ai");
+      else {
+        if (kind === "real") assert.equal(d, 0, `${p.itemId}: real sin degradación`);
+        assert.equal(d, B.atcDegrade(p.itemId, level, kind), `${p.itemId}: degradación del banco`);
+      }
+      assert.equal(it.atc.kind, kind);
       assert.equal(S.resolveItem(p).atc.degradeSeed, it.atc.degradeSeed, "semilla estable");
     }
   }
