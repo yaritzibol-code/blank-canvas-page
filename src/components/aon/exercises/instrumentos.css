@@ -586,3 +586,10 @@
     transform: none;
   }
 }
+
+/* Teléfonos muy angostos (320 px): las dos carátulas caben en la pantalla. */
+@media (max-width: 420px) {
+  .ax-instrumentos-case {
+    width: clamp(104px, calc(50vw - 56px), 200px);
+  }
+}

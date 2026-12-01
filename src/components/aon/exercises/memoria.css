@@ -511,3 +511,23 @@
     transform: none;
   }
 }
+
+/* Teléfonos angostos: sólo la fase actual muestra su nombre (el resto queda
+   accesible para lectores de pantalla). */
+@media (max-width: 420px) {
+  .ax-memoria-steps {
+    max-width: 100%;
+  }
+  .ax-memoria-steps li:not(.is-now) {
+    position: relative;
+    padding: 4px;
+  }
+  .ax-memoria-steps li:not(.is-now) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

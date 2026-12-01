@@ -420,3 +420,10 @@
     transform: none;
   }
 }
+
+/* Pantallas táctiles: «Saltar» con la misma altura táctil que «Responder». */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .ax-sudoku-skip {
+    min-height: 44px;
+  }
+}
