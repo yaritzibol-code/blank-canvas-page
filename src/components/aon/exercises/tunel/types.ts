@@ -13,13 +13,18 @@ export const VIEW_DEPTH = 16;
 
 /** Estado que la simulación entrega en cada frame (mutable, reutilizado). */
 export interface TunelFrame {
-  /** Tiempo simulado (s): el mismo reloj con el que se evalúan los choques. */
+  /** Tiempo simulado (s): reloj de los efectos (choque, paso). */
   t: number;
+  /**
+   * Reloj de rotación: los sectores se dibujan con `sectorCenterAt(sec, rotT)`,
+   * el mismo valor con el que la simulación evalúa los choques.
+   */
+  rotT: number;
   /** Posición de la nave en la pista. */
   sPos: number;
-  /** Velocidad de avance actual (unidades / s), incluida la frenada por choque. */
+  /** Velocidad de avance real (unidades / s, ≥ 0): 0 durante el rebote. */
   speed: number;
-  /** Velocidad base del nivel (sin penalización), para normalizar efectos. */
+  /** Velocidad nominal (la de la barra SPEED), para normalizar efectos. */
   baseSpeed: number;
   /** Centro de la nave en el disco unidad (y hacia arriba). Autoritativo. */
   x: number;
@@ -41,17 +46,11 @@ export interface TunelRenderer {
   /** Tamaño CSS del lienzo. */
   resize(w: number, h: number): void;
   render(frame: TunelFrame): void;
-  /**
-   * Puntero normalizado (−1…1, y hacia arriba) → posición objetivo de la nave
-   * en el plano de cruce (sin limitar). Invierte la cámara en reposo para que
-   * la nave quede bajo el cursor.
-   */
-  pointerToShip(nx: number, ny: number): { x: number; y: number };
   /** Centro de la nave en píxeles CSS relativos al lienzo. */
   shipScreen(): { x: number; y: number };
   /** Paso limpio por la compuerta (efecto neutro, permitido en Examen). */
   gatePassed(ob: TunelObstacle, x: number, y: number): void;
-  /** Choque con la compuerta. */
+  /** Choque con la compuerta: retroceso de cámara (sin sacudida con movimiento reducido). */
   gateHit(ob: TunelObstacle, x: number, y: number): void;
   dispose(): void;
 }

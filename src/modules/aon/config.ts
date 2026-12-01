@@ -10,7 +10,7 @@
 import type { FPIconName } from "@/components/ui/fp-icon";
 import type { AonExerciseId, AonMode } from "./types";
 
-export const AON_ENGINE_VERSION = 2;
+export const AON_ENGINE_VERSION = 3;
 
 export interface AonTutorialDef {
   /** Pantalla 1 — qué habilidad evalúa y qué debe conseguir el usuario. */
@@ -316,39 +316,51 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     name: "Túnel 3D",
     skill: "Coordinación mano-ojo en 3D",
     description:
-      "Controla tu nave dentro de un túnel en movimiento y atraviesa aberturas y estructuras giratorias sin colisionar.",
+      "Pilota tu nave por un túnel con el mouse, sin cursor: la cámara te sigue. Cada compuerta superada te acelera; si chocas, rebotas y repites la misma compuerta.",
     icon: "rocket",
     practiceItems: 0,
     practiceSec: 75,
     examSec: 3 * 60,
     examItems: 0,
     levelNotes: [
-      "Aberturas grandes (≈180°) y obstáculos sencillos. Avance lento.",
-      "Aberturas algo menores y obstáculos más frecuentes. Más velocidad.",
-      "Obstáculos en distintas posiciones y algunas estructuras en rotación.",
-      "Aberturas reducidas, obstáculos consecutivos y rotaciones más rápidas.",
-      "Aberturas pequeñas (≈90°), estructuras complejas y alta velocidad.",
+      "Aberturas grandes (≈180°), aros amplios y tres huecos entre los que elegir. 160 → 240 kt.",
+      "Aberturas algo menores, compuertas más juntas y más cambio de posición. 190 → 290 kt.",
+      "Primeras compuertas giratorias y algunas en secuencia. 220 → 340 kt.",
+      "Aberturas reducidas, hélices, más secuencias y giros más rápidos. 250 → 390 kt.",
+      "Aberturas pequeñas (≈90°), huecos pequeños, giros rápidos y compuertas muy juntas. 280 → 440 kt.",
     ],
-    examFinal: "Algo más de velocidad y menos margen de corrección que el nivel 5.",
+    examFinal:
+      "Velocidad base y tope más altos (310 → 480 kt), aberturas mínimas y compuertas casi seguidas.",
     tips: [
-      "Mira la siguiente abertura, no la nave.",
-      "Anticipa las rotaciones: colócate donde estará el hueco.",
-      "Movimientos cortos y suaves: corregir de más también choca.",
+      "Mira la siguiente abertura, no la nave: la cámara ya te sigue.",
+      "Movimientos cortos y suaves del mouse; usa el minimapa si pierdes la referencia.",
+      "Anticipa las rotaciones: a más velocidad, las compuertas giran más rápido.",
+      "Un choque cuesta tiempo y velocidad: mejor pasar limpio que arriesgar.",
     ],
     tutorial: {
       objective:
         "Evalúa coordinación visomotora, percepción espacial, anticipación y control de movimientos.",
-      goal: "Mueve la nave para pasar por las aberturas de cada compuerta sin tocar las paredes.",
+      goal: "Supera el mayor número de compuertas en el tiempo: pasa por sus aberturas sin tocar las paredes.",
       controls: [
-        { keys: "Mouse / dedo", action: "La nave sigue al puntero dentro del túnel." },
-        { keys: "Flechas o WASD", action: "Alternativa con teclado." },
+        {
+          keys: "Clic en el túnel",
+          action: "Toma el control: el cursor desaparece. Esc lo suelta.",
+        },
+        {
+          keys: "Mouse",
+          action:
+            "Movimiento relativo: la nave se desplaza y la cámara la sigue (la pantalla se mueve contigo).",
+        },
+        { keys: "Minimapa", action: "Abajo a la izquierda: tu posición en la sección del túnel." },
+        { keys: "Dedo / Flechas o WASD", action: "Alternativas: arrastre táctil o teclado." },
       ],
       demoIntro:
-        "Atraviesa unas compuertas lentas. Si chocas, la pantalla parpadea y la colisión se registra, pero sigues avanzando.",
+        "Haz clic en el túnel para tomar el control (Esc para soltar) y atraviesa unas compuertas lentas: verás cómo te sigue la cámara, cómo sube la velocidad y qué pasa al chocar.",
       rules: [
-        "Mantén la nave alineada con la abertura cuando la compuerta llegue a tu posición.",
-        "Algunas estructuras giran: anticipa dónde quedará el hueco.",
-        "Las colisiones se registran; el recorrido no se detiene.",
+        "La velocidad es automática: sube con cada paso limpio y baja al chocar.",
+        "Si chocas, la nave rebota y repite la MISMA compuerta: no se puede saltar. El tiempo perdido es la penalización.",
+        "Algunas compuertas giran, y más deprisa cuanto más rápido vuelas: anticipa el hueco.",
+        "Puntúan las compuertas superadas en el tiempo, descontando los choques.",
       ],
     },
   },

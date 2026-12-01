@@ -1,5 +1,7 @@
 /*
- * AON · Túnel 3D — visor del túnel (WebGL o Canvas 2D) y HUD superpuesto.
+ * AON · Túnel 3D — visor del túnel (WebGL o Canvas 2D) y HUD superpuesto:
+ * nivel y contadores (arriba), progreso (borde superior), minimapa (abajo a
+ * la izquierda), barra SPEED (abajo a la derecha) y aviso de control.
  * Prefijo ax-tunel-.
  */
 
@@ -30,15 +32,21 @@
     0 18px 50px rgba(0, 0, 0, 0.45),
     0 0 60px rgba(22, 61, 112, 0.38);
   isolation: isolate;
-  cursor: crosshair;
+  cursor: pointer;
   touch-action: none;
+}
+/* Control tomado (Pointer Lock o respaldo relativo): sin cursor visible. */
+.ax-tunel-view.is-locked,
+.ax-tunel-view.is-locked *,
+.ax-tunel-view.is-free,
+.ax-tunel-view.is-free * {
+  cursor: none;
 }
 
 .ax-tunel-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -59,13 +67,18 @@
 
 .ax-tunel-hud {
   position: absolute;
-  top: 10px;
-  left: 50%;
+  top: 12px;
+  left: 10px;
+  right: 10px;
   z-index: 2;
   display: flex;
+  align-items: center;
   gap: 8px;
-  transform: translateX(-50%);
   pointer-events: none;
+}
+.ax-tunel-hud-gap {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .ax-tunel-stat {
@@ -102,11 +115,266 @@
   color: var(--cx-gold, #e3c98a);
   text-shadow: 0 0 10px rgba(227, 201, 138, 0.45);
 }
+.ax-tunel-stat.is-level {
+  min-width: 0;
+  overflow: hidden;
+}
+.ax-tunel-stat.is-level strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cx-ink, #f4f6fa);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-align: left;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+/* Progreso: tiempo transcurrido (examen) o avance de la sesión (práctica). */
+.ax-tunel-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 3px;
+  background: rgba(95, 212, 230, 0.12);
+  pointer-events: none;
+}
+.ax-tunel-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(95, 212, 230, 0.55), var(--ax-cyan, #5fd4e6));
+  box-shadow: 0 0 8px rgba(95, 212, 230, 0.6);
+  transition: width 0.3s linear;
+}
+
+/* Minimapa: sección del túnel vista de frente. */
+.ax-tunel-map {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  width: 78px;
+  height: 78px;
+  padding: 4px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 50%;
+  background: rgba(3, 10, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.ax-tunel-map svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ax-tunel-map-wall {
+  fill: rgba(95, 212, 230, 0.05);
+  stroke: rgba(95, 212, 230, 0.55);
+  stroke-width: 0.05;
+}
+.ax-tunel-map-gate {
+  fill: rgba(95, 212, 230, 0.16);
+  stroke: rgba(95, 212, 230, 0.32);
+  stroke-width: 0.025;
+}
+.ax-tunel-map-axis {
+  fill: rgba(95, 212, 230, 0.45);
+}
+.ax-tunel-map-ship {
+  fill: #f4f6fa;
+  stroke: var(--ax-cyan, #5fd4e6);
+  stroke-width: 0.04;
+  filter: drop-shadow(0 0 0.08px #5fd4e6);
+}
+
+/* Barra SPEED con número (nudos de pantalla). */
+.ax-tunel-speed {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 132px;
+  padding: 6px 11px 8px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 14px;
+  background: rgba(3, 10, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.ax-tunel-speed-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ax-tunel-speed small {
+  flex: 1 1 auto;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ax-tunel-speed strong {
+  color: var(--ax-cyan);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgba(95, 212, 230, 0.55);
+}
+.ax-tunel-speed em {
+  font-size: 9.5px;
+  font-style: normal;
+  letter-spacing: 0.1em;
+}
+.ax-tunel-speed-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(95, 212, 230, 0.12);
+}
+.ax-tunel-speed-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3fc1b0, var(--ax-cyan, #5fd4e6) 60%, #e3c98a);
+  box-shadow: 0 0 8px rgba(95, 212, 230, 0.55);
+  transition: width 0.25s ease-out;
+}
+/* Marca del tope de velocidad del nivel. */
+.ax-tunel-speed-bar b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: rgba(244, 246, 250, 0.7);
+}
+.ax-tunel-speed.is-stalled strong {
+  color: var(--cx-gold, #e3c98a);
+  text-shadow: 0 0 10px rgba(227, 201, 138, 0.5);
+}
+.ax-tunel-speed.is-stalled .ax-tunel-speed-bar i {
+  opacity: 0.45;
+}
+
+/* Tutorial: indicación contextual. */
+.ax-tunel-coach {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 3;
+  width: min(440px, calc(100% - 250px));
+  margin: 0;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(95, 212, 230, 0.32);
+  border-radius: 12px;
+  background: rgba(3, 10, 24, 0.74);
+  color: var(--cx-ink, #f4f6fa);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+.ax-tunel-coach.is-hit {
+  border-color: rgba(227, 201, 138, 0.55);
+  color: var(--cx-gold, #e3c98a);
+}
+
+/* Aviso de control: tomar el control / continuar tras perder el bloqueo. */
+.ax-tunel-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(2, 7, 15, 0.62);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  text-align: center;
+  cursor: pointer;
+}
+.ax-tunel-gate-title {
+  max-width: 420px;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--cx-ink);
+}
+.ax-tunel-gate-text {
+  max-width: 420px;
+  margin: 0;
+  color: var(--cx-ink-2);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.ax-tunel-gate-warn {
+  margin: 0;
+  color: var(--cx-gold, #e3c98a);
+  font-size: 0.8rem;
+}
+.ax-tunel-gate-btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 10px 30px;
+  letter-spacing: 0.12em;
+}
 
 @media (max-width: 480px) {
   .ax-tunel-hud {
-    top: 7px;
-    gap: 6px;
+    top: 9px;
+    left: 7px;
+    right: 7px;
+    gap: 5px;
+  }
+  .ax-tunel-stat.is-level strong {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+  }
+  .ax-tunel-level-sub {
+    display: none;
+  }
+  .ax-tunel-map {
+    left: 7px;
+    bottom: 7px;
+    width: 62px;
+    height: 62px;
+  }
+  .ax-tunel-speed {
+    right: 7px;
+    bottom: 7px;
+    width: 112px;
+    padding: 5px 9px 7px;
+  }
+  .ax-tunel-speed strong {
+    font-size: 15px;
+  }
+  .ax-tunel-coach {
+    bottom: 80px;
+    width: calc(100% - 20px);
+    font-size: 11.5px;
+  }
+  .ax-tunel-gate-title {
+    font-size: 1.25rem;
   }
   .ax-tunel-stat {
     gap: 6px;
@@ -119,21 +387,4 @@
   .ax-tunel-stat strong {
     font-size: 13px;
   }
-}
-
-.ax-tunel-pause {
-  font-family: "Instrument Serif", serif;
-  font-size: 1.6rem;
-  font-style: italic;
-  font-weight: 400;
-  color: var(--cx-ink);
-}
-.ax-tunel-pause-text {
-  margin: 0;
-  color: var(--cx-ink-2);
-  font-size: 0.86rem;
-}
-.ax-tunel-resume {
-  flex: 0 0 auto;
-  padding: 10px 26px;
 }

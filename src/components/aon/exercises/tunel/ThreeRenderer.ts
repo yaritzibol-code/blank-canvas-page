@@ -6,10 +6,13 @@
  *  - La nave se dibuja EXACTAMENTE en (x, y) del plano de cruce (z = 0); sólo
  *    la actitud (alabeo/cabeceo) y la cámara se suavizan.
  *  - Las compuertas se construyen con los mismos datos que `passesObstacle`
- *    (ver gates.ts) y giran con `sectorCenterAt(sector, t)` usando el mismo
- *    reloj simulado `t`.
- *  - La cámara mira siempre paralela al eje: el puntero se invierte de forma
- *    analítica (cámara en reposo) y la nave queda bajo el cursor.
+ *    (ver gates.ts) y giran con `sectorCenterAt(sector, rotT)` usando el mismo
+ *    reloj de rotación `rotT` que la simulación.
+ *  - La cámara mira siempre paralela al eje y sigue a la nave casi por
+ *    completo (control «mouse-look»): la nave queda cerca del centro y son el
+ *    túnel y las compuertas los que se desplazan en pantalla al maniobrar.
+ *  - Choque: retroceso de cámara (y sacudida salvo movimiento reducido); el
+ *    rebote en sí (la nave retrocede por la pista) lo decide la simulación.
  *
  * Mundo: radio de juego = 1 (unidades de la lógica), x a la derecha, y arriba,
  * la pista avanza hacia −Z. Un obstáculo en la pista `s` está en z = −(s − sPos).
@@ -55,16 +58,19 @@ export interface ThreeRendererAssets {
 /* ── Cámara ─────────────────────────────────────────────────────────── */
 /** Distancia de la cámara por detrás del plano de cruce. */
 const CAM_D = 0.85;
-/** Fracción de la posición de la nave que sigue la cámara (parallax). */
-const CAM_FOLLOW = 0.48;
+/** Fracción de la posición de la nave que sigue la cámara («la pantalla se mueve contigo»). */
+const CAM_FOLLOW = 0.94;
 /** Semialtura visible (dimensión menor) en el plano de cruce, en reposo. */
 const VIEW_HALF = 0.6;
 /** Apertura extra del campo de visión a velocidad máxima. */
 const FOV_KICK = 0.1;
-const CAM_TAU = 0.12;
-/** Rango de velocidades de avance para normalizar efectos (tutorial · reto final). */
-const SPEED_LO = 2;
-const SPEED_HI = 7.8;
+const CAM_TAU = 0.07;
+/** Retroceso de cámara al chocar (unidades) y su duración (s). */
+const RECOIL_Z = 0.34;
+const RECOIL_SEC = 0.6;
+/** Rango de velocidades de avance para normalizar efectos (tutorial · tope del reto final). */
+const SPEED_LO = 2.5;
+const SPEED_HI = 9.6;
 
 /* ── Pista ──────────────────────────────────────────────────────────── */
 const TUNNEL_NEAR = CAM_D + 2;
@@ -630,6 +636,7 @@ export function createThreeRenderer(
   let pitch = 0;
   let yaw = 0;
   let shakeT = -10;
+  let recoilT = -10;
   let shipHitAt = -10;
   let perfAcc = 0;
   let perfFrames = 0;
@@ -721,7 +728,7 @@ export function createThreeRenderer(
         continue;
       }
       g.group.position.z = -d;
-      if (g.geo.hasSectors) g.rotor.rotation.z = sectorCenterAt(g.ob.sectors[0], f.t);
+      if (g.geo.hasSectors) g.rotor.rotation.z = sectorCenterAt(g.ob.sectors[0], f.rotT);
       const fadeIn = clamp((VIEW_DEPTH - d) / 3, 0, 1);
       const fadeOut = d < 0 ? clamp(1 + d / (CAM_D * 0.85), 0, 1) : 1;
       const k = fadeIn * fadeOut;
@@ -837,8 +844,15 @@ export function createThreeRenderer(
       sx = (Math.random() * 2 - 1) * amp;
       sy = (Math.random() * 2 - 1) * amp;
     }
-    camera.position.set(camX + sx, camY + sy, CAM_D);
-    camera.rotation.set(0, 0, reduced ? 0 : bank * 0.12);
+    // Retroceso: la cámara se aparta de golpe y vuelve (reducido sin sacudida).
+    const ra = clock - recoilT;
+    let recoil = 0;
+    if (ra >= 0 && ra < RECOIL_SEC) {
+      const env = ra < 0.08 ? ra / 0.08 : Math.pow(1 - (ra - 0.08) / (RECOIL_SEC - 0.08), 2);
+      recoil = RECOIL_Z * env * (reduced ? 0.3 : 1);
+    }
+    camera.position.set(camX + sx, camY + sy, CAM_D + recoil);
+    camera.rotation.set(reduced ? 0 : recoil * 0.25, 0, reduced ? 0 : bank * 0.12);
 
     firstFrame = false;
     if (composer && quality === 2) composer.render(dt);
@@ -856,13 +870,6 @@ export function createThreeRenderer(
       updateProjection();
     },
     render,
-    pointerToShip(nx, ny) {
-      // Inversa de la proyección con la cámara en reposo (centrada en
-      // CAM_FOLLOW·nave y paralela al eje): la nave queda bajo el puntero.
-      const halfH = CAM_D * Math.tan((camera.fov * Math.PI) / 360);
-      const halfW = halfH * camera.aspect;
-      return { x: (nx * halfW) / (1 - CAM_FOLLOW), y: (ny * halfH) / (1 - CAM_FOLLOW) };
-    },
     shipScreen() {
       tmpV.copy(shipRoot.position).project(camera);
       return { x: ((tmpV.x + 1) / 2) * w, y: ((1 - tmpV.y) / 2) * h };
@@ -874,6 +881,7 @@ export function createThreeRenderer(
       const g = gates.get(ob.id);
       if (g) g.hitAt = clock;
       shakeT = clock;
+      recoilT = clock;
       shipHitAt = clock;
       spawnBurst(ob.s, x, y, RED);
     },
