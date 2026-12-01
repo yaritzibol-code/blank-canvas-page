@@ -13,7 +13,13 @@ import { PathyBubble } from "@/components/landing/shared";
 import { trackPurchase } from "@/lib/ads";
 import { metaTrackSubscription } from "@/lib/meta";
 import { oaiqTrackSubscription } from "@/lib/oaiq";
-import { PRO_ANNUAL_FALLBACK, PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK } from "@/lib/pricing";
+import {
+  ENROLLMENT_PROMO,
+  PRO_ANNUAL_FALLBACK,
+  PRO_MONTHLY_FALLBACK,
+  PRO_SETUP_FALLBACK,
+  displaySetup,
+} from "@/lib/pricing";
 
 export const Route = createFileRoute("/gracias")({
   validateSearch: (
@@ -72,7 +78,9 @@ function GraciasPage() {
   const { plan, session_id } = Route.useSearch();
   const anual = plan === "anual";
   const recurrente = anual ? PRO_ANNUAL_FALLBACK : PRO_MONTHLY_FALLBACK;
-  const valor = recurrente.amount + PRO_SETUP_FALLBACK.amount;
+  // Inscripción de hoy: $0 durante la promoción, $2,000 después.
+  const inscripcion = displaySetup(PRO_SETUP_FALLBACK);
+  const valor = recurrente.amount + inscripcion.amount;
 
   useEffect(() => {
     trackPurchase({ value: valor, currency: recurrente.currency, transactionId: session_id });
@@ -240,7 +248,11 @@ function GraciasPage() {
           />
           <Dato
             etiqueta="Inscripción (única)"
-            valor={`$${PRO_SETUP_FALLBACK.amount.toLocaleString("es-MX")} ${PRO_SETUP_FALLBACK.currency}`}
+            valor={
+              inscripcion.amount === 0
+                ? ENROLLMENT_PROMO.badge
+                : `$${inscripcion.amount.toLocaleString("es-MX")} ${inscripcion.currency}`
+            }
           />
           <Dato etiqueta="Estado" valor="Activo" tono="#1F7A4D" />
         </section>

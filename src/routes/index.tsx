@@ -9,6 +9,7 @@ import {
   mesesAhorrados,
 } from "@/lib/pricing";
 import { SIM_TOTAL_QS } from "@/lib/store/materias";
+import { PromoBanner } from "@/components/shared/PromoBanner";
 
 // Re-export shared landing components
 export * from "@/components/landing/shared";
@@ -139,6 +140,7 @@ function LandingPage() {
 
   return (
     <>
+      <PromoBanner belowFixedNav />
       <ReferenceHome
         showcase={
           <Suspense fallback={<div className="h-[600px] bg-white/5 animate-pulse rounded-[28px]" />}>

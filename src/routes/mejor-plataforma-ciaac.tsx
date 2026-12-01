@@ -1,7 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { MATERIAS_DEF, SIM_TOTAL_QS } from "@/lib/store/materias";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatPrice } from "@/lib/pricing";
+import {
+  PRO_MONTHLY_FALLBACK,
+  PRO_SETUP_FALLBACK,
+  formatPrice,
+  inscripcionFrase,
+  isEnrollmentWaived,
+  proMensualConInscripcion,
+} from "@/lib/pricing";
 import {
   AeroBackdrop,
   Btn,
@@ -65,7 +72,10 @@ const CRITERIOS: { icon: IconName; titulo: string; detalle: string; flightpath: 
     titulo: "Precio sostenible y sin candados",
     detalle:
       "La preparación toma semanas o meses: importa poder empezar gratis, pagar mes a mes y cancelar sin penalización.",
-    flightpath: `Básico gratis · Pro ${formatPrice(PRO_MONTHLY_FALLBACK)}/mes + ${formatPrice(PRO_SETUP_FALLBACK)} de inscripción única`,
+    // Getter: refleja la promoción de inscripción vigente al leerse.
+    get flightpath() {
+      return `Básico gratis · Pro ${proMensualConInscripcion()}`;
+    },
   },
 ];
 
@@ -145,7 +155,12 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Qué incluye FlightPath exactamente?",
-    a: `Banco propio de 2,800+ preguntas con explicación y fuente, simulador de ${SIM_TOTAL_QS} preguntas con el reparto por materia del examen, análisis de desempeño por materia y tema, biblioteca con más de 100 manuales, y tutores con IA (Yaris y Pathy). Básico es gratis; Pro cuesta ${formatPrice(PRO_MONTHLY_FALLBACK)} al mes más ${formatPrice(PRO_SETUP_FALLBACK)} de inscripción única.`,
+    get a() {
+      const precio = isEnrollmentWaived()
+        ? `${formatPrice(PRO_MONTHLY_FALLBACK)} al mes, ${inscripcionFrase(PRO_SETUP_FALLBACK)}`
+        : `${formatPrice(PRO_MONTHLY_FALLBACK)} al mes más ${inscripcionFrase(PRO_SETUP_FALLBACK)}`;
+      return `Banco propio de 2,800+ preguntas con explicación y fuente, simulador de ${SIM_TOTAL_QS} preguntas con el reparto por materia del examen, análisis de desempeño por materia y tema, biblioteca con más de 100 manuales, y tutores con IA (Yaris y Pathy). Básico es gratis; Pro cuesta ${precio}.`;
+    },
   },
   {
     q: "¿Puedo combinar escuela y plataforma?",

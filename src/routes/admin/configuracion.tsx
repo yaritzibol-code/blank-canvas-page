@@ -16,12 +16,39 @@ import { cloudEnabled, getConfig, saveConfig, type InternalConfig } from "@/lib/
 import { getPublicPricing, getPublicSetupPricing } from "@/lib/payments.functions";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
+  ENROLLMENT_FEE_AFTER_PROMO,
+  ENROLLMENT_FEE_FLASH,
+  ENROLLMENT_FEE_POPUP,
+  ENROLLMENT_FLASH_MINUTES,
+  ENROLLMENT_WAIVER_UNTIL,
   PRO_MONTHLY_LOOKUP_KEY,
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
+  PRO_SETUP_LIST_PRICE,
+  PRO_SETUP_LOOKUP_KEY,
+  enrollmentWaiverEndMs,
+  formatPrice,
   formatProTotal,
   type PlanPrice,
 } from "@/lib/pricing";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
+
+const mxnAdmin = (n: number) => `$${n.toLocaleString("es-MX")}`;
+
+/** Fecha de fin de la promoción en hora de la Ciudad de México. */
+function finPromocionCdmx(): string {
+  const end = enrollmentWaiverEndMs();
+  if (end === null) return "sin fecha de fin";
+  return new Date(end).toLocaleString("es-MX", {
+    timeZone: "America/Mexico_City",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
 export const Route = createFileRoute("/admin/configuracion")({
   component: AdminConfiguracionPage,
@@ -33,6 +60,7 @@ function AdminConfiguracionPage() {
 
   const [proPrice, setProPrice] = useState<PlanPrice | null>(null);
   const [setupPrice, setSetupPrice] = useState<PlanPrice | null>(null);
+  const promoActiva = useEnrollmentWaived();
 
   // Recarga la configuración persistida al montar en cliente (post-seed).
   useEffect(() => {
@@ -92,6 +120,49 @@ function AdminConfiguracionPage() {
           ) : (
             <span>Modo local: los datos viven en este navegador. En el sitio publicado con Lovable Cloud la sincronización se activa automáticamente.</span>
           )}
+        </div>
+      </div>
+
+      {/* Promoción de inscripción (sólo lectura: se cambia en src/lib/pricing.ts) */}
+      <div style={{ ...cardStyle, marginBottom: 18 }}>
+        <div style={cardHeadStyle}><Icon n="calendar" size={15} /> Promoción de inscripción</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: ".85rem", marginBottom: 12 }}>
+          <span style={{ width: 10, height: 10, borderRadius: "50%", background: promoActiva ? "#2ecc71" : "#93A4BF", flexShrink: 0 }} />
+          {promoActiva ? (
+            <span>
+              <strong>Activa: sin costo de inscripción.</strong> El checkout de Pro (mensual y anual) no
+              agrega la inscripción; el alumno sólo paga su suscripción. Quien se suscribe ahora queda
+              con la inscripción cubierta para siempre.
+            </span>
+          ) : (
+            <span>
+              <strong>Terminó.</strong> La inscripción se cobra con la escalera de abajo.
+            </span>
+          )}
+        </div>
+        <ol style={{ margin: 0, paddingLeft: 18, fontSize: ".83rem", lineHeight: 1.75, color: "#B8C5DA" }}>
+          <li>
+            Hasta el <strong>{finPromocionCdmx()}</strong> (hora CDMX
+            {ENROLLMENT_WAIVER_UNTIL ? <> · <code>{ENROLLMENT_WAIVER_UNTIL}</code></> : null}): inscripción
+            {" "}<strong>$0</strong>, sin popup ni oferta relámpago.
+          </li>
+          <li>
+            Después: inscripción <strong>{mxnAdmin(ENROLLMENT_FEE_AFTER_PROMO)}</strong> (precio regular{" "}
+            {mxnAdmin(PRO_SETUP_LIST_PRICE)}).
+          </li>
+          <li>
+            Popup de conversión: inscripción <strong>{mxnAdmin(ENROLLMENT_FEE_POPUP)}</strong> (24 h).
+          </li>
+          <li>
+            Si vuelve a abandonar el pago: inscripción <strong>{mxnAdmin(ENROLLMENT_FEE_FLASH)}</strong> por{" "}
+            {ENROLLMENT_FLASH_MINUTES} minutos.
+          </li>
+        </ol>
+        <div style={{ fontSize: ".72rem", color: "#93A4BF", marginTop: 10, lineHeight: 1.5 }}>
+          Precio de la inscripción en Stripe (<code>{PRO_SETUP_LOOKUP_KEY}</code>):{" "}
+          {formatPrice(setupPrice ?? PRO_SETUP_FALLBACK)}
+          {setupPrice ? "" : " (respaldo)"}. El checkout aplica solo un cupón por la diferencia, así que no
+          hay que editar Stripe. La fecha y los importes viven en <code>src/lib/pricing.ts</code>.
         </div>
       </div>
 

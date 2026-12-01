@@ -11,13 +11,24 @@ import {
   PRO_ANNUAL_LOOKUP_KEY,
   PRO_MONTHLY_LOOKUP_KEY,
   PRO_SETUP_LOOKUP_KEY,
+  ENROLLMENT_FEE_AFTER_PROMO,
+  PRO_SETUP_LIST_PRICE,
+  enrollmentCouponAmountOff,
+  enrollmentTarget,
+  isEnrollmentWaived,
+  type EnrollmentOffer,
   type PlanPrice,
 } from "@/lib/pricing";
+import {
+  FLASH_WINDOW_MS,
+  enrollmentWaiverMetadata,
+  flashWindowLive,
+  pickEnrollmentOffer,
+  shouldChargeEnrollment,
+} from "@/lib/enrollment-waiver";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import type { Attribution } from "@/lib/meta";
 import {
-  FLASH_RECHAZO_MIN,
-  OFERTA_PRO_PCT,
   OFERTA_PRO_VIGENCIA_MS,
   oferta20Vigente,
   type OfertaProEstado,
@@ -172,11 +183,6 @@ async function resolveOrCreateCustomer(
 }
 
 
-/** Importe promocional de la inscripción durante la oferta relámpago (MXN). */
-const FLASH_SETUP_AMOUNT_MXN = 1500;
-/** Duración de la oferta relámpago por checkout abandonado. */
-const FLASH_DURATION_MS = 30 * 60_000;
-
 interface FlashOfferRow {
   startedAt?: number;
   expiresAt?: number;
@@ -184,10 +190,10 @@ interface FlashOfferRow {
 }
 
 /**
- * Arranca (una única vez por cuenta) la oferta relámpago por pago abandonado.
- * El servidor guarda la ventana para que el descuento no pueda falsificarse
- * desde el navegador. Si se dispara por rechazar el popup del 20%
- * (`origen: "rechazo_oferta"`) la ventana dura sólo 10 minutos.
+ * Arranca (una única vez por cuenta) la oferta relámpago: inscripción a $500
+ * por 10 minutos, al abandonar el pago o al rechazar el popup de $1,000
+ * (`origen: "rechazo_oferta"`). El servidor guarda la ventana para que el
+ * descuento no pueda falsificarse desde el navegador.
  */
 export const startFlashOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -195,6 +201,9 @@ export const startFlashOffer = createServerFn({ method: "POST" })
     origen: data?.origen === "rechazo_oferta" ? ("rechazo_oferta" as const) : ("checkout" as const),
   }))
   .handler(async ({ data, context }): Promise<{ expiresAt: number } | { none: true }> => {
+    // Sin inscripción que descontar (promoción vigente) no se arranca: así la
+    // oferta no se gasta y vuelve a estar disponible cuando termine.
+    if (isEnrollmentWaived()) return { none: true };
     const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("profiles")
@@ -210,10 +219,10 @@ export const startFlashOffer = createServerFn({ method: "POST" })
       }
       return { none: true };
     }
+    // Misma ventana venga de donde venga (`data.origen`): 10 minutos,
+    // `ENROLLMENT_FLASH_MINUTES` en `@/lib/pricing`.
     const startedAt = Date.now();
-    const duracion =
-      data.origen === "rechazo_oferta" ? FLASH_RECHAZO_MIN * 60_000 : FLASH_DURATION_MS;
-    const expiresAt = startedAt + duracion;
+    const expiresAt = startedAt + FLASH_WINDOW_MS;
     await supabase
       .from("profiles")
       .update({ data: { ...perfil, flashOffer: { startedAt, expiresAt } } as never })
@@ -221,51 +230,69 @@ export const startFlashOffer = createServerFn({ method: "POST" })
     return { expiresAt };
   });
 
-/**
- * Cupón temporal que deja la inscripción en $1,500 mientras corre la oferta.
- * Se restringe al producto de la inscripción para que la mensualidad no se
- * descuente por accidente.
- */
-async function flashSetupCoupon(
-  stripe: Stripe,
-  setupPriceId: string,
-): Promise<string | null> {
-  const price = await stripe.prices.retrieve(setupPriceId);
-  const unit = price.unit_amount ?? 0;
-  const off = unit - FLASH_SETUP_AMOUNT_MXN * 100;
-  if (off <= 0) return null;
-  const productId = typeof price.product === "string" ? price.product : price.product.id;
-  const coupon = await stripe.coupons.create({
-    amount_off: off,
-    currency: price.currency,
-    duration: "once",
-    name: "Oferta relámpago · inscripción $1,500",
-    applies_to: { products: [productId] },
-    max_redemptions: 1,
-    redeem_by: Math.floor((Date.now() + FLASH_DURATION_MS) / 1000),
-  });
-  return coupon.id;
-}
+const mxnCupon = (n: number) => `$${n.toLocaleString("es-MX")}`;
+
+/** Nombre visible del cupón en el checkout de Stripe. */
+const NOMBRE_CUPON: Record<EnrollmentOffer, (target: number) => string> = {
+  none: (t) => `Inscripción ${mxnCupon(t)} (precio regular ${mxnCupon(PRO_SETUP_LIST_PRICE)})`,
+  popup: (t) => `Oferta Pro · inscripción ${mxnCupon(t)}`,
+  flash: (t) => `Última oportunidad · inscripción ${mxnCupon(t)}`,
+};
 
 /**
- * Cupón del popup de conversión: 20% sobre la inscripción, de un solo uso y
- * sólo mientras sigue vigente la oferta que vio el alumno.
+ * Cupón que deja la línea de inscripción exactamente en el objetivo de la
+ * oferta (`enrollmentTarget`): $2,000 sin oferta, $1,000 con el popup y $500
+ * con la relámpago. `amount_off` = precio de Stripe − objetivo, restringido al
+ * producto de la inscripción para que la suscripción nunca se descuente. Si
+ * el precio de Stripe ya es igual o menor que el objetivo, no hay cupón.
+ *
+ * - `"none"` usa un cupón fijo y reutilizable (id determinista), creado la
+ *   primera vez: es el precio normal de después de la promoción.
+ * - `"popup"` y `"flash"` crean un cupón de un solo uso por sesión, que vence
+ *   al terminar la ventana validada (y al menos en una hora, para que quien
+ *   abre el pago al final de la ventana alcance a pagar).
  */
-async function ofertaProCoupon(
+async function enrollmentCoupon(
   stripe: Stripe,
   setupPriceId: string,
-  venceEn: number,
-): Promise<string> {
+  offer: EnrollmentOffer,
+  opts: { now: number; venceEn?: number },
+): Promise<string | null> {
   const price = await stripe.prices.retrieve(setupPriceId);
+  const target = enrollmentTarget({ now: opts.now, offer });
+  const off = enrollmentCouponAmountOff(price.unit_amount ?? 0, target);
+  if (!off) return null;
   const productId = typeof price.product === "string" ? price.product : price.product.id;
-  const coupon = await stripe.coupons.create({
-    percent_off: OFERTA_PRO_PCT,
-    duration: "once",
-    name: `Oferta Pro · ${OFERTA_PRO_PCT}% en la inscripción`,
+  const base = {
+    amount_off: off,
+    currency: price.currency,
+    duration: "once" as const,
+    name: NOMBRE_CUPON[offer](target),
     applies_to: { products: [productId] },
+  };
+
+  if (offer === "none") {
+    const id = `fp_inscripcion_${ENROLLMENT_FEE_AFTER_PROMO}_${price.currency}_${off}`;
+    try {
+      await stripe.coupons.retrieve(id);
+      return id;
+    } catch {
+      try {
+        const coupon = await stripe.coupons.create({ ...base, id });
+        return coupon.id;
+      } catch {
+        // Otra petición lo creó al mismo tiempo: ya existe.
+        await stripe.coupons.retrieve(id);
+        return id;
+      }
+    }
+  }
+
+  const venceEn = opts.venceEn ?? opts.now + FLASH_WINDOW_MS;
+  const coupon = await stripe.coupons.create({
+    ...base,
     max_redemptions: 1,
-    // Al menos una hora: quien abre el pago al final de la ventana alcanza a pagar.
-    redeem_by: Math.floor(Math.max(venceEn, Date.now() + 60 * 60_000) / 1000),
+    redeem_by: Math.floor(Math.max(venceEn, opts.now + 60 * 60_000) / 1000),
   });
   return coupon.id;
 }
@@ -358,8 +385,13 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       // Pro se cobra como inscripción única + mensualidad: en la suscripción
       // mensual se añade el pago único como segunda línea del mismo checkout.
       // Si el usuario ya pagó la inscripción antes, no se vuelve a cobrar.
+      // Con la promoción "sin costo de inscripción" (`@/lib/pricing`) la línea
+      // nunca se agrega: lo decide el servidor, no el navegador.
+      const isProRecurring =
+        isRecurring && (data.priceId === PRO_MONTHLY_LOOKUP_KEY || data.priceId === PRO_ANNUAL_LOOKUP_KEY);
+      const enrollmentWaived = isProRecurring && isEnrollmentWaived();
       let setupPriceId: string | null = null;
-      if (isRecurring && (data.priceId === PRO_MONTHLY_LOOKUP_KEY || data.priceId === PRO_ANNUAL_LOOKUP_KEY)) {
+      if (shouldChargeEnrollment({ waived: enrollmentWaived, alreadyPaid: false, isProRecurring })) {
         const setup = await stripe.prices.list({ lookup_keys: [PRO_SETUP_LOOKUP_KEY] });
         setupPriceId = setup.data[0]?.id ?? null;
       }
@@ -383,7 +415,16 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         .maybeSingle();
       const perfilData = (perfilPrevio?.data ?? {}) as Record<string, unknown>;
 
-      if (setupPriceId && perfilData.inscripcionPagada === true) setupPriceId = null;
+      if (
+        setupPriceId &&
+        !shouldChargeEnrollment({
+          waived: enrollmentWaived,
+          alreadyPaid: perfilData.inscripcionPagada === true,
+          isProRecurring,
+        })
+      ) {
+        setupPriceId = null;
+      }
 
       if (setupPriceId) {
         try {
@@ -413,7 +454,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
       // Cupones: si llega un código lo resolvemos y lo aplicamos directo;
       // si no, el checkout deja escribir uno. Stripe no admite las dos cosas a
-      // la vez (`discounts` y `allow_promotion_codes` son excluyentes).
+      // la vez (`discounts` y `allow_promotion_codes` son excluyentes) y sólo
+      // un descuento por sesión: los cupones nunca se acumulan.
       let discounts: Array<{ promotion_code: string } | { coupon: string }> | null = null;
       if (data.promoCode) {
         const found = await stripe.promotionCodes.list({
@@ -424,39 +466,44 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         const promo = found.data[0];
         if (!promo) return { error: `El cupón "${data.promoCode}" no existe o ya no está activo.` };
         discounts = [{ promotion_code: promo.id }];
-      } else if (data.flash && setupPriceId) {
-        // Oferta relámpago por pago abandonado: la ventana la valida el
-        // servidor contra el perfil, nunca el navegador.
-        const oferta = perfilData['flashOffer'] as FlashOfferRow | undefined;
-        const viva = !!oferta?.expiresAt && !oferta.done && oferta.expiresAt > Date.now();
-        if (viva) {
-          try {
-            const couponId = await flashSetupCoupon(stripe, setupPriceId);
-            if (couponId) discounts = [{ coupon: couponId }];
-          } catch {
-            /* sin descuento: el checkout abre al precio normal */
-          }
-        }
-      }
-      // 20% del popup de conversión. Si además corre la relámpago, gana esa
-      // (es mayor); Stripe sólo admite un descuento por sesión.
-      if (!discounts && data.oferta20 && setupPriceId) {
-        const ofertaPro = perfilData.ofertaPro as OfertaProEstado | undefined;
-        const ultimo = ofertaPro?.intentos?.at(-1);
-        if (ultimo && oferta20Vigente(ofertaPro, Date.now())) {
-          try {
-            const couponId = await ofertaProCoupon(
-              stripe,
-              setupPriceId,
-              ultimo.en + OFERTA_PRO_VIGENCIA_MS,
-            );
-            discounts = [{ coupon: couponId }];
-          } catch {
-            /* sin descuento: el checkout abre al precio normal */
-          }
-        }
       }
 
+      // Escalera de la inscripción (sólo si hay línea de inscripción, es decir,
+      // fuera de la promoción y sin inscripción pagada): $500 con la relámpago,
+      // $1,000 con el popup y $2,000 sin oferta. Las ventanas las valida el
+      // servidor contra el perfil, nunca el navegador. Sin línea de inscripción
+      // no hay cupón automático y el checkout conserva `allow_promotion_codes`.
+      const ahora = Date.now();
+      const ofertaPro = perfilData.ofertaPro as OfertaProEstado | undefined;
+      const ultimoPopup = ofertaPro?.intentos?.at(-1);
+      const enrollmentOffer = pickEnrollmentOffer({
+        hasEnrollmentLine: !!setupPriceId,
+        promoCode: !!data.promoCode,
+        flashRequested: !!data.flash,
+        flashLive: flashWindowLive(perfilData['flashOffer'] as FlashOfferRow | undefined, ahora),
+        popupRequested: !!data.oferta20,
+        popupLive: !!ultimoPopup && oferta20Vigente(ofertaPro, ahora),
+      });
+      if (setupPriceId && enrollmentOffer) {
+        let couponId: string | null = null;
+        try {
+          couponId = await enrollmentCoupon(stripe, setupPriceId, enrollmentOffer, {
+            now: ahora,
+            ...(enrollmentOffer === "popup" && ultimoPopup
+              ? { venceEn: ultimoPopup.en + OFERTA_PRO_VIGENCIA_MS }
+              : {}),
+          });
+        } catch {
+          // Si falla el cupón de la oferta, al menos el precio de después de la
+          // promoción ($2,000).
+          if (enrollmentOffer !== "none") {
+            couponId = await enrollmentCoupon(stripe, setupPriceId, "none", { now: ahora }).catch(
+              () => null,
+            );
+          }
+        }
+        if (couponId) discounts = [{ coupon: couponId }];
+      }
 
       const attrMeta = attributionMetadata(data.attribution);
 
@@ -482,10 +529,23 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         // El `lookup_key` viaja en la metadata para que el webhook sepa QUÉ se
         // compró sin volver a pedirle las líneas a Stripe. Sin esto, un pago
         // único de minutos RTARI sería indistinguible de la inscripción.
-        metadata: { ...attrMeta.session, userId: context.userId, priceLookupKey: data.priceId },
+        // `enrollmentWaived` deja constancia de la promoción para que el webhook
+        // marque la inscripción como cubierta aunque llegue tarde.
+        metadata: {
+          ...attrMeta.session,
+          userId: context.userId,
+          priceLookupKey: data.priceId,
+          ...enrollmentWaiverMetadata(enrollmentWaived),
+        },
         ...(discounts ? { discounts } : { allow_promotion_codes: true }),
         ...(isRecurring && {
-          subscription_data: { metadata: { ...attrMeta.subscription, userId: context.userId } },
+          subscription_data: {
+            metadata: {
+              ...attrMeta.subscription,
+              userId: context.userId,
+              ...enrollmentWaiverMetadata(enrollmentWaived),
+            },
+          },
         }),
       });
 
@@ -498,8 +558,10 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           price_lookup_key: data.priceId,
           stripe_price_id: stripePrice.id,
           setup_price_id: setupPriceId,
+          enrollment_waived: enrollmentWaived,
           promo_code: data.promoCode ?? null,
           discount_coupon: discounts && "coupon" in discounts[0] ? discounts[0].coupon : null,
+          enrollment_offer: enrollmentOffer,
           customer: customerId,
           mode: session.mode,
           attribution: attrMeta.subscription,

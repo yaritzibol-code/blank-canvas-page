@@ -26,9 +26,29 @@ import {
   PRO_ANNUAL_FALLBACK,
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
+  PRO_SETUP_LIST_PRICE,
+  ENROLLMENT_PROMO,
+  displaySetup,
   formatPrice,
   formatPriceWithInterval,
 } from "@/lib/pricing";
+import { PromoBanner } from "@/components/shared/PromoBanner";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
+
+/**
+ * Frase de la inscripción junto a los precios de Pro: "sin costo de
+ * inscripción" durante la promoción y, después, "$2,000 MXN de inscripción
+ * por única vez (precio regular $5,000)".
+ */
+function inscripcionTexto(sinInscripcion: boolean): string {
+  if (sinInscripcion) return `${ENROLLMENT_PROMO.badge} (antes ${formatPrice(PRO_SETUP_FALLBACK)})`;
+  const hoy = displaySetup(PRO_SETUP_FALLBACK);
+  const regular =
+    hoy.amount < PRO_SETUP_LIST_PRICE
+      ? ` (precio regular $${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")})`
+      : "";
+  return `${formatPrice(hoy)} de inscripción por única vez${regular}`;
+}
 
 export const Route = createFileRoute("/dashboard/facturacion")({
   component: FacturacionPage,
@@ -98,6 +118,7 @@ function FacturacionPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [switchTo, setSwitchTo] = useState<"month" | "year" | null>(null);
+  const sinInscripcion = useEnrollmentWaived();
 
   const refresh = async () => {
     if (!configured) {
@@ -229,6 +250,8 @@ function FacturacionPage() {
         subtitle="Qué plan tienes, cuándo se renueva y cómo darte de baja. Sin letras chiquitas."
         planes={6}
       />
+
+      <PromoBanner variant="card" style={{ marginBottom: 16 }} />
 
       {(msg || error) && (
         <div
@@ -412,7 +435,7 @@ function FacturacionPage() {
               {formatPriceWithInterval(PRO_MONTHLY_FALLBACK)}
             </div>
             <div style={{ fontSize: ".8rem", color: "var(--fd-muted, #7E90AD)", marginBottom: 8 }}>
-              o {formatPriceWithInterval(PRO_ANNUAL_FALLBACK)} · {formatPrice(PRO_SETUP_FALLBACK)} de inscripción por única vez
+              o {formatPriceWithInterval(PRO_ANNUAL_FALLBACK)} · {inscripcionTexto(sinInscripcion)}
             </div>
             <ul style={{ listStyle: "none", padding: 0, margin: "0 0 14px", fontSize: ".84rem", color: "var(--fd-muted, #4A5872)", lineHeight: 1.9 }}>
               <li>Banco completo y simulador ilimitado</li>
@@ -482,8 +505,10 @@ function FacturacionPage() {
             )}
           </div>
           <p style={{ fontSize: ".78rem", color: "var(--fd-muted, #7E90AD)", marginTop: 12, lineHeight: 1.55 }}>
-            Al cancelar conservas el acceso Pro hasta el final del periodo que ya pagaste. La
-            inscripción es un pago único y no se cobra otra vez si vuelves.
+            Al cancelar conservas el acceso Pro hasta el final del periodo que ya pagaste.{" "}
+            {sinInscripcion
+              ? "Si algún día vuelves, tampoco se te cobra inscripción."
+              : "La inscripción es un pago único y no se cobra otra vez si vuelves."}
           </p>
         </div>
       )}
@@ -570,6 +595,7 @@ function FacturacionPage() {
  */
 function PlanesGratis() {
   const [ciclo, setCiclo] = useState<"mensual" | "anual">("anual");
+  const sinInscripcion = useEnrollmentWaived();
   const anual = ciclo === "anual";
   const precio = anual ? PRO_ANNUAL_FALLBACK : PRO_MONTHLY_FALLBACK;
   const totalMensualAnualizado = PRO_MONTHLY_FALLBACK.amount * 12;
@@ -669,7 +695,9 @@ function PlanesGratis() {
             {anual
               ? `Equivale a ${formatPrice({ ...PRO_MONTHLY_FALLBACK, amount: Math.round(PRO_ANNUAL_FALLBACK.amount / 12) })} al mes.`
               : `Con el anual pagarías ${formatPriceWithInterval(PRO_ANNUAL_FALLBACK)} y ahorrarías ${ahorroPct}%.`}{" "}
-            Más {formatPrice(PRO_SETUP_FALLBACK)} de inscripción por única vez.
+            {sinInscripcion
+              ? `${ENROLLMENT_PROMO.badge}: solo pagas tu ${anual ? "anualidad" : "mensualidad"}.`
+              : `Más ${inscripcionTexto(false)}.`}
           </div>
           <ul style={{ listStyle: "none", padding: 0, margin: "0 0 14px", fontSize: ".84rem", color: "var(--fd-muted, #4A5872)", lineHeight: 1.9 }}>
             <li>Banco completo y simulador ilimitado</li>

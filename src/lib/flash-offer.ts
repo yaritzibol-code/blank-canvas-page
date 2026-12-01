@@ -1,16 +1,17 @@
 /**
  * Oferta relámpago por checkout abandonado.
  *
- * Si alguien abre el pago y se sale sin completarlo, se dispara **una sola
- * vez** una oferta de 30 minutos que baja la inscripción a $1,500 (10 minutos
- * si llega por rechazar el popup del 20%, ver `@/lib/oferta-pro`). Mientras
+ * Si alguien abre el pago y se sale sin completarlo (o rechaza el popup de
+ * $1,000, ver `@/lib/oferta-pro`), se dispara **una sola vez** la última
+ * oportunidad: inscripción a $500 por 10 minutos. Mientras
  * corre, un contador fijo acompaña al usuario por toda la app; al vencer, la
  * oferta se marca como consumida y no vuelve a aparecer.
  */
 import { useEffect, useState } from "react";
+import { ENROLLMENT_FEE_FLASH, ENROLLMENT_FLASH_MINUTES, isEnrollmentWaived } from "@/lib/pricing";
 
-export const FLASH_SETUP_PRICE = 1500;
-export const FLASH_DURATION_MIN = 30;
+export const FLASH_SETUP_PRICE = ENROLLMENT_FEE_FLASH;
+export const FLASH_DURATION_MIN = ENROLLMENT_FLASH_MINUTES;
 
 const KEY = "fp_flash_offer";
 
@@ -70,7 +71,8 @@ export function flashOfferAvailable(): boolean {
 
 /** Arranca la oferta (idempotente: sólo la primera vez en la vida de la cuenta). */
 export function startFlashOffer(): FlashOfferState | null {
-  if (!flashOfferAvailable()) return null;
+  // Durante la promoción no hay inscripción que descontar: no se gasta.
+  if (isEnrollmentWaived() || !flashOfferAvailable()) return null;
   const startedAt = Date.now();
   const state: FlashOfferState = {
     startedAt,

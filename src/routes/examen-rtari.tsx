@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatPrice } from "@/lib/pricing";
+import { proMensualConInscripcion } from "@/lib/pricing";
 import { ICAO_SKILLS } from "@/modules/rtari/icao";
 import { RTARI_BLOQUES, RTARI_TOTAL } from "@/modules/rtari/questions";
 import {
@@ -138,7 +138,10 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Cuánto cuesta practicar la entrevista RTARI en FlightPath?",
-    a: `Con la cuenta gratuita exploras el módulo y el banco de ${RTARI_TOTAL} preguntas con su guía de respuesta, sin tarjeta. Las entrevistas por voz vienen con Pro (${formatPrice(PRO_MONTHLY_FALLBACK)}/mes + ${formatPrice(PRO_SETUP_FALLBACK)} de inscripción única), que incluye ${RTARI_MINUTOS_INCLUIDOS_PRO} minutos de voz al mes — unas seis entrevistas de 10 minutos — con opción de paquetes adicionales.`,
+    // Getter: refleja la promoción de inscripción vigente al leerse.
+    get a() {
+      return `Con la cuenta gratuita exploras el módulo y el banco de ${RTARI_TOTAL} preguntas con su guía de respuesta, sin tarjeta. Las entrevistas por voz vienen con Pro (${proMensualConInscripcion()}), que incluye ${RTARI_MINUTOS_INCLUIDOS_PRO} minutos de voz al mes — unas seis entrevistas de 10 minutos — con opción de paquetes adicionales.`;
+    },
   },
   {
     q: "¿FlightPath aplica el examen RTARI oficial?",

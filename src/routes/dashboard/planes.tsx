@@ -27,14 +27,20 @@ import {
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
   PRO_SETUP_LIST_PRICE,
+  ENROLLMENT_PROMO,
+  displaySetup,
   mesesAhorrados,
   type PlanPrice,
 } from "@/lib/pricing";
+import { PromoBanner } from "@/components/shared/PromoBanner";
+import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
 import { refreshCloudProfile } from "@/lib/store/auth";
 import { syncPlanIfStale } from "@/lib/plan-sync";
 import { useRequireAuth } from "@/lib/store/hooks";
 import { supa } from "@/lib/store/cloud";
 import { AnnualUpsellModal } from "@/components/shared/AnnualUpsellModal";
+import { accessCouponFor } from "@/lib/coupons";
+import { redeemAccessCoupon } from "@/lib/coupons.functions";
 
 export const Route = createFileRoute("/dashboard/planes")({
   component: PlanesPage,
@@ -75,6 +81,8 @@ function PlanesPage() {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Cupón de acceso canjeado (p. ej. YARIS): fecha en que termina la prueba. */
+  const [cuponOk, setCuponOk] = useState<{ days: number; accessEnd: string } | null>(null);
   const [proPrice, setProPrice] = useState<PlanPrice>(PRO_MONTHLY_FALLBACK);
   const [setupPrice, setSetupPrice] = useState<PlanPrice>(PRO_SETUP_FALLBACK);
   const [annualPrice, setAnnualPrice] = useState<PlanPrice>(PRO_ANNUAL_FALLBACK);
@@ -86,6 +94,11 @@ function PlanesPage() {
   const [upsellVisto, setUpsellVisto] = useState(false);
 
   const ahorro = mesesAhorrados(proPrice, annualPrice);
+  /** Promoción sin costo de inscripción (hasta el 12 de diciembre). Sólo
+   *  cambia lo que se ve: el servidor decide si el checkout lleva inscripción. */
+  const sinInscripcion = useEnrollmentWaived();
+  /** Inscripción que se cobra hoy: $0 en la promoción y $2,000 después. */
+  const setupHoy = displaySetup(setupPrice);
   const configured = isPaymentsConfigured();
 
   // El precio mostrado sale de Stripe, no de una constante en la vista: es el
@@ -175,7 +188,31 @@ function PlanesPage() {
   }, [checkout, autoLaunched, ready, configured, subChecked, isProActive]);
 
   /** Mensual: antes de abrir Stripe ofrece el anual una vez. */
+  /** Cupón de acceso (YARIS…): activa Pro sin tarjeta en lugar de abrir el pago. */
+  const cuponAcceso = accessCouponFor(cupon);
+
+  async function canjearCupon() {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await redeemAccessCoupon({ data: { code: cupon } });
+      if ("error" in result) throw new Error(result.error);
+      setCuponOk({ days: result.days, accessEnd: result.accessEnd });
+      setCupon("");
+      trackMilestone("cupon_acceso_canjeado");
+      await refreshCloudProfile();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No pudimos activar el cupón.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function iniciarPago() {
+    if (cuponAcceso) {
+      void canjearCupon();
+      return;
+    }
     if (ciclo === "mensual" && !upsellVisto && configured) {
       setUpsellVisto(true);
       setUpsell(true);
@@ -215,7 +252,7 @@ function PlanesPage() {
       trackMilestone("pago_abierto");
       const recurrente = c === "anual" ? annualPrice : proPrice;
       metaTrack("InitiateCheckout", {
-        value: recurrente.amount + setupPrice.amount,
+        value: recurrente.amount + setupHoy.amount,
         currency: recurrente.currency,
         content_name: "FlightPath Pro",
       });
@@ -333,6 +370,12 @@ function PlanesPage() {
     <div style={{ minHeight: "100vh", background: "var(--fd-panel, #F7F9FC)", fontFamily: FONT }}>
       {upsellModal}
       <div style={{ maxWidth: 960, margin: "0 auto", padding: "clamp(24px,5vw,48px) 20px 80px" }}>
+        <PromoBanner
+          variant="card"
+          prices={{ monthly: proPrice, annual: annualPrice, setup: setupPrice }}
+          onCta={isProActive ? undefined : () => iniciarPago()}
+          style={{ marginBottom: 20 }}
+        />
         <button
           onClick={() => navigate({ to: "/dashboard" })}
           style={{ background: "none", border: "none", color: "var(--fd-text, #163D70)", fontWeight: 700, cursor: "pointer", fontSize: 14, marginBottom: 20 }}
@@ -348,8 +391,18 @@ function PlanesPage() {
           subtitle={
             <>
               Empieza gratis con FlightPath Básica y sube a Pro cuando quieras acceso ilimitado, IA y
-              todos los módulos. Pro se activa con un <strong>pago único de inscripción</strong> y, de
-              ahí, eliges cómo continuar: mensual o anual.
+              todos los módulos.{" "}
+              {sinInscripcion ? (
+                <>
+                  Por tiempo limitado, Pro va <strong>sin costo de inscripción</strong>: solo eliges
+                  cómo pagar, mensual o anual.
+                </>
+              ) : (
+                <>
+                  Pro se activa con un <strong>pago único de inscripción</strong> y, de ahí, eliges
+                  cómo continuar: mensual o anual.
+                </>
+              )}
             </>
           }
           planes={6}
@@ -363,30 +416,53 @@ function PlanesPage() {
             gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
           }}
         >
+          {sinInscripcion ? (
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--fd-gold, #7A5C1E)", marginBottom: 6 }}>
+                1 · Inscripción
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontFamily: DISPLAY, fontSize: "1.6rem", fontWeight: 800, color: "var(--fd-text, #081A35)" }}>
+                  $0
+                </span>
+                <span style={{ fontSize: 14, color: "#98A8C0", textDecoration: "line-through" }}>
+                  <span className="sr-only">Antes: </span>${setupPrice.amount.toLocaleString("es-MX")}
+                </span>
+                <span style={{ fontSize: 13, color: "var(--fd-muted, #4A5872)" }}>{setupPrice.currency}</span>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--fd-gold, #7A5C1E)", fontWeight: 700, marginTop: 4 }}>
+                {ENROLLMENT_PROMO.badge}
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--fd-muted, #4A5872)", marginTop: 4 }}>
+                Oferta especial por Black Friday, Cyber Monday y la nueva convocatoria de Aeroméxico.
+              </div>
+            </div>
+          ) : (
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--fd-gold, #7A5C1E)", marginBottom: 6 }}>
               1 · Inscripción (pago único)
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
               <span style={{ fontFamily: DISPLAY, fontSize: "1.6rem", fontWeight: 800, color: "var(--fd-text, #081A35)" }}>
-                ${setupPrice.amount.toLocaleString("es-MX")}
+                ${setupHoy.amount.toLocaleString("es-MX")}
               </span>
-              {setupPrice.amount < PRO_SETUP_LIST_PRICE && (
+              {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
                 <span style={{ fontSize: 14, color: "#98A8C0", textDecoration: "line-through" }}>
-                  ${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                  <span className="sr-only">Precio regular: </span>${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
                 </span>
               )}
-              <span style={{ fontSize: 13, color: "var(--fd-muted, #4A5872)" }}>{setupPrice.currency}</span>
+              <span style={{ fontSize: 13, color: "var(--fd-muted, #4A5872)" }}>{setupHoy.currency}</span>
             </div>
-            {setupPrice.amount < PRO_SETUP_LIST_PRICE && (
+            {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
               <div style={{ fontSize: 12, color: "var(--fd-gold, #7A5C1E)", fontWeight: 700, marginTop: 4 }}>
-                Promoción por la convocatoria
+                Precio regular ${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
               </div>
             )}
             <div style={{ fontSize: 12.5, color: "var(--fd-muted, #4A5872)", marginTop: 4 }}>
               Se cobra una sola vez, junto con tu primer periodo.
             </div>
           </div>
+          )}
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--fd-gold, #7A5C1E)", marginBottom: 6 }}>
               2 · Elige cómo continuar
@@ -404,6 +480,13 @@ function PlanesPage() {
             </div>
           </div>
         </div>
+
+        {cuponOk && (
+          <div role="status" style={{ background: "var(--fd-panel, #E7F6EE)", border: "1px solid #86D3A8", color: "#14603A", padding: 14, borderRadius: "var(--fd-radius, 12px)", marginBottom: 20, fontSize: 14, fontWeight: 600 }}>
+            ¡Listo! Tienes FlightPath Pro gratis por {cuponOk.days} días, hasta el{" "}
+            {new Date(cuponOk.accessEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long" })}. Sin tarjeta y sin cargos: al terminar vuelves a la versión gratuita.
+          </div>
+        )}
 
         {error && (
           <div style={{ background: "var(--fd-panel, #FEE2E2)", border: "1px solid #FCA5A5", color: "#991B1B", padding: 12, borderRadius: "var(--fd-radius, 12px)", marginBottom: 20, fontSize: 14 }}>
@@ -461,7 +544,9 @@ function PlanesPage() {
               </span>
             </div>
             <div style={{ color: "var(--fd-muted, #4A5872)", fontSize: 13, marginBottom: 4 }}>
-              + ${setupPrice.amount.toLocaleString("es-MX")} {setupPrice.currency} de inscripción (pago único, sólo la primera vez)
+              {sinInscripcion
+                ? `${ENROLLMENT_PROMO.badge} · solo pagas tu ${ciclo === "anual" ? "anualidad" : "mensualidad"}`
+                : `+ $${setupHoy.amount.toLocaleString("es-MX")} ${setupHoy.currency} de inscripción (pago único, sólo la primera vez)`}
             </div>
             <div style={{ color: "var(--fd-muted, #4A5872)", fontSize: 13, marginBottom: 20 }}>Cancela cuando quieras</div>
             <ul style={{ padding: 0, listStyle: "none", color: "#4A5F80", fontSize: 14, lineHeight: 1.8, marginBottom: 20 }}>
@@ -487,6 +572,7 @@ function PlanesPage() {
                   value={cupon}
                   onChange={(e) => setCupon(e.target.value.toUpperCase().slice(0, 40))}
                   placeholder="CÓDIGO DE DESCUENTO"
+                  aria-describedby={cuponAcceso ? "cupon-acceso-nota" : undefined}
                   style={{
                     width: "100%", padding: "10px 12px", borderRadius: "var(--fd-radius, 10px)",
                     border: "2px solid #E3EAF5", background: "var(--fd-panel, white)",
@@ -494,9 +580,18 @@ function PlanesPage() {
                     color: "var(--fd-text, #081A35)", outline: "none", fontFamily: "'Manrope', sans-serif",
                   }}
                 />
+                {cuponAcceso && (
+                  <span id="cupon-acceso-nota" style={{ display: "block", marginTop: 6, fontSize: 12, fontWeight: 600, color: "#14603A" }}>
+                    Cupón de {cuponAcceso.days} días gratis de Pro · sin tarjeta
+                  </span>
+                )}
               </label>
               <button onClick={() => iniciarPago()} disabled={loading} style={{ width: "100%", background: BRAND, color: "#fff", border: "none", padding: "12px 20px", borderRadius: "var(--fd-radius, 12px)", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-                {loading ? "Preparando pago..." : ciclo === "anual" ? "Actualizar a Pro anual →" : "Actualizar a Pro mensual →"}
+                {loading
+                  ? cuponAcceso ? "Activando…" : "Preparando pago..."
+                  : cuponAcceso
+                    ? `Activar ${cuponAcceso.days} días gratis →`
+                    : ciclo === "anual" ? "Actualizar a Pro anual →" : "Actualizar a Pro mensual →"}
               </button>
               </>
             )}

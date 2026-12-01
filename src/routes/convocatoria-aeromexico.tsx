@@ -1,6 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatPrice } from "@/lib/pricing";
+import {
+  ENROLLMENT_PROMO,
+  PRO_MONTHLY_FALLBACK,
+  PRO_SETUP_FALLBACK,
+  displaySetup,
+  formatPrice,
+  isEnrollmentWaived,
+} from "@/lib/pricing";
+import { PromoBanner } from "@/components/shared/PromoBanner";
 import { LA_CONVOCATORIA_ABIERTA, LA_CONVOCATORIA_COPY as COPY } from "@/lib/convocatoria";
 import {
   AeroBackdrop,
@@ -67,7 +75,15 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Cuánto cuesta prepararte con FlightPath para la convocatoria?",
-    a: `El acceso completo tiene un pago único de inscripción de ${formatPrice(PRO_SETUP_FALLBACK)} y una mensualidad de ${formatPrice(PRO_MONTHLY_FALLBACK)}. Incluye el banco completo, simulacros cronometrados, el módulo Línea Aérea, análisis por materia y Yaris, la tutora IA entrenada en los materiales del curso.`,
+    // Getter: refleja la promoción vigente al leerse (sin inscripción hasta el
+    // 12 de diciembre; después, la inscripción de $2,000).
+    get a() {
+      const incluye =
+        "Incluye el banco completo, simulacros cronometrados, el módulo Línea Aérea, análisis por materia y Yaris, la tutora IA entrenada en los materiales del curso.";
+      return isEnrollmentWaived()
+        ? `Por tiempo limitado, el acceso completo va sin costo de inscripción (antes ${formatPrice(PRO_SETUP_FALLBACK)}): solo pagas la mensualidad de ${formatPrice(PRO_MONTHLY_FALLBACK)}. ${incluye}`
+        : `El acceso completo tiene un pago único de inscripción de ${formatPrice(displaySetup(PRO_SETUP_FALLBACK))} y una mensualidad de ${formatPrice(PRO_MONTHLY_FALLBACK)}. ${incluye}`;
+    },
   },
   {
     q: "¿Qué extras de estudio incluye el cuestionario?",
@@ -125,14 +141,16 @@ const TEMARIO: {
   {
     icon: "compass",
     title: "Jeppesen General Airway Manual",
-    detail: "Ocho bloques: definiciones, cartas, señales, radioayudas, procedimientos, marco OACI, PBN y emergencias.",
+    detail:
+      "Ocho bloques: definiciones, cartas, señales, radioayudas, procedimientos, marco OACI, PBN y emergencias.",
     materias: ["Manuales AIS", "Navegación"],
     href: "/linea-aerea/jeppesen",
   },
   {
     icon: "doc",
     title: "Legislación — CPAM y marco internacional",
-    detail: "Artículo 32 constitucional, convenios internacionales y el compendio de legislación nacional, por ordenamiento.",
+    detail:
+      "Artículo 32 constitucional, convenios internacionales y el compendio de legislación nacional, por ordenamiento.",
     materias: ["Legislación Aeronáutica"],
     href: "/linea-aerea/cpam",
   },
@@ -203,7 +221,13 @@ export const Route = createFileRoute("/convocatoria-aeromexico")({
               },
               offers: {
                 "@type": "Offer",
-                price: String(PRO_SETUP_FALLBACK.amount),
+                // Lo que se paga al entrar: sin inscripción durante la
+                // promoción sólo la mensualidad; después, la inscripción.
+                price: String(
+                  isEnrollmentWaived()
+                    ? PRO_MONTHLY_FALLBACK.amount
+                    : displaySetup(PRO_SETUP_FALLBACK).amount,
+                ),
                 priceCurrency: PRO_SETUP_FALLBACK.currency,
                 category: "Paid",
                 url: CANONICAL,
@@ -508,10 +532,26 @@ function Comprar() {
                 </span>
                 <span className="text-white/50 text-sm">{PRO_MONTHLY_FALLBACK.currency} / mes</span>
               </div>
-              <div className="mt-2 text-[13px] text-white/55">
-                + ${PRO_SETUP_FALLBACK.amount.toLocaleString()} {PRO_SETUP_FALLBACK.currency} de
-                inscripción (pago único)
-              </div>
+              {isEnrollmentWaived() ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-white/60">
+                  <span className="rounded-full bg-coral-400 px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                    {ENROLLMENT_PROMO.badge}
+                  </span>
+                  <span>
+                    Inscripción $0{" "}
+                    <span className="line-through text-white/40">
+                      <span className="sr-only">antes </span>$
+                      {PRO_SETUP_FALLBACK.amount.toLocaleString("es-MX")}
+                    </span>{" "}
+                    · solo pagas tu mensualidad
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-2 text-[13px] text-white/55">
+                  + ${displaySetup(PRO_SETUP_FALLBACK).amount.toLocaleString("es-MX")}{" "}
+                  {PRO_SETUP_FALLBACK.currency} de inscripción (pago único)
+                </div>
+              )}
               <p className="text-[14px] text-white/60 mt-4">{COPY.planParrafo}</p>
               <Btn kind="primary" size="lg" icon="arrow" className="w-full mt-7" href={BUY_HREF}>
                 {COPY.cta}
@@ -622,6 +662,7 @@ function ConvocatoriaAeromexicoPage() {
   return (
     <>
       <AeroBackdrop theme="hueso" />
+      <PromoBanner />
       <Nav />
       <main>
         <EstadoConvocatoria />

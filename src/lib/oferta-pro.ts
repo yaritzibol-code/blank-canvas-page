@@ -1,21 +1,30 @@
 /**
  * Escalera de conversión para alumnos en plan gratis que nunca han pagado.
  *
- * - 2.º día con actividad → popup grande con 20% de descuento en la
- *   inscripción de Pro. Si lo rechaza, se abre la oferta relámpago de siempre
- *   (inscripción a mitad de precio), pero sólo por 10 minutos.
+ * - 2.º día con actividad → popup grande con la inscripción de Pro a $1,000
+ *   (`ENROLLMENT_FEE_POPUP` en `@/lib/pricing`; antes era 20% de descuento).
+ *   Si lo rechaza, se abre la oferta relámpago: inscripción a $500 por 10
+ *   minutos (`ENROLLMENT_FEE_FLASH`).
  * - 3.er día con actividad (otro día distinto al del primer popup) → vuelve
- *   el popup del 20%. Si lo rechaza, una mini encuesta pregunta por qué.
+ *   el popup. Si lo rechaza, una mini encuesta pregunta por qué.
+ * - Mientras dura la promoción "sin costo de inscripción" no hay popup: no
+ *   hay inscripción que descontar.
  *
  * Lógica pura (sin red ni React): el servidor decide con estas mismas reglas
  * y las pruebas las ejercitan sin levantar la app.
  */
 
-/** Descuento sobre la inscripción que ofrece el popup. */
+/**
+ * @deprecated El popup ya no descuenta un porcentaje: deja la inscripción en
+ * `ENROLLMENT_FEE_POPUP` ($1,000). Se conserva sólo por compatibilidad.
+ */
 export const OFERTA_PRO_PCT = 20;
-/** El 20% se puede cobrar durante 24 horas desde que se mostró el popup. */
+/** El precio del popup se puede cobrar durante 24 horas desde que se mostró. */
 export const OFERTA_PRO_VIGENCIA_MS = 24 * 60 * 60_000;
-/** Duración de la oferta relámpago (50%) cuando se rechaza el primer popup. */
+/**
+ * @deprecated La relámpago dura `ENROLLMENT_FLASH_MINUTES` (10) venga de donde
+ * venga; el servidor usa ese valor.
+ */
 export const FLASH_RECHAZO_MIN = 10;
 /** Los "días" se cuentan en la hora de México, no en UTC. */
 export const ZONA_HORARIA = "America/Mexico_City";
@@ -90,7 +99,7 @@ export function oferta20Vigente(estado: OfertaProEstado | undefined, ahora: numb
   return !!ultimo && ahora - ultimo.en < OFERTA_PRO_VIGENCIA_MS;
 }
 
-/** Inscripción con el 20% aplicado, redondeada a pesos. */
+/** @deprecated Inscripción con el 20% aplicado (el popup ahora la deja en $1,000). */
 export function precioConOferta(inscripcion: number): number {
   return Math.round(inscripcion * (1 - OFERTA_PRO_PCT / 100));
 }

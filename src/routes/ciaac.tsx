@@ -2,7 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { PROXIMO_CIAAC, PROXIMO_CIAAC_CORTO } from "@/lib/convocatoria";
-import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK } from "@/lib/pricing";
+import {
+  PRO_MONTHLY_FALLBACK,
+  PRO_SETUP_FALLBACK,
+  displaySetup,
+  isEnrollmentWaived,
+} from "@/lib/pricing";
 import { MATERIAS_DEF } from "@/lib/store/materias";
 import { ICONO_MATERIA } from "@/lib/seo/materias-iconos";
 import {
@@ -646,10 +651,22 @@ function Incluye() {
               </h2>
               <p className="mt-5 text-[15px] text-white/60 leading-relaxed">
                 Empieza gratis con la cuenta Básica. Pro abre el banco completo y el simulador sin
-                límite, con un pago único de inscripción de{" "}
-                {PRO_SETUP_FALLBACK.amount.toLocaleString("es-MX")} {PRO_SETUP_FALLBACK.currency} y
-                desde {PRO_MONTHLY_FALLBACK.amount.toLocaleString("es-MX")}{" "}
-                {PRO_MONTHLY_FALLBACK.currency} al mes.
+                límite,{" "}
+                {isEnrollmentWaived() ? (
+                  <>
+                    por tiempo limitado sin costo de inscripción: solo pagas desde{" "}
+                    {PRO_MONTHLY_FALLBACK.amount.toLocaleString("es-MX")}{" "}
+                    {PRO_MONTHLY_FALLBACK.currency} al mes.
+                  </>
+                ) : (
+                  <>
+                    con un pago único de inscripción de{" "}
+                    {displaySetup(PRO_SETUP_FALLBACK).amount.toLocaleString("es-MX")}{" "}
+                    {PRO_SETUP_FALLBACK.currency} y desde{" "}
+                    {PRO_MONTHLY_FALLBACK.amount.toLocaleString("es-MX")}{" "}
+                    {PRO_MONTHLY_FALLBACK.currency} al mes.
+                  </>
+                )}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Btn kind="primary" size="lg" icon="arrow" href={START_HREF}>

@@ -7,6 +7,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type StripeEnv, verifyWebhook } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
+import { enrollmentFlagFromCheckout } from "@/lib/enrollment-waiver";
 
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
@@ -213,7 +214,12 @@ export async function processStripeEvent(event: { type: string; data: { object: 
 
       // La inscripción es un pago único: al liquidarse dejamos la marca en el
       // perfil para no volver a cobrarla ni tener que rastrear sesiones viejas.
-      if (userId) {
+      // Con la promoción "sin costo de inscripción" también se marca: lo dice
+      // la metadata `enrollmentWaived` que escribió el checkout (no la hora
+      // actual), así que un webhook tardío o reprocesado marca igual y quien
+      // se suscribió sin inscripción no la paga si cancela y vuelve después.
+      const inscripcion = enrollmentFlagFromCheckout(session ?? {});
+      if (userId && inscripcion.mark) {
         const { data: perfil } = await getSupabase()
           .from("profiles")
           .select("data")
@@ -221,10 +227,21 @@ export async function processStripeEvent(event: { type: string; data: { object: 
           .maybeSingle();
         const prev = ((perfil?.data ?? {}) as Record<string, unknown>) || {};
         if (prev.inscripcionPagada !== true) {
-          await getSupabase()
+          const { error } = await getSupabase()
             .from("profiles")
             .update({ data: { ...prev, inscripcionPagada: true } as never })
             .eq("id", userId);
+          if (error) throw error;
+          await logBillingEvent({
+            event: "enrollment_marked_paid",
+            environment: env,
+            source: "webhook",
+            userId,
+            detail: {
+              checkout_session: session?.id ?? null,
+              enrollment_waived: inscripcion.waived,
+            },
+          }).catch(() => {});
         }
       }
       // Meta: la suscripción pagada se atribuye al anuncio (API de Conversiones).

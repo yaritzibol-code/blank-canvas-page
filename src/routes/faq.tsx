@@ -50,7 +50,11 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Cuánto cuesta?",
-    a: `FlightPath Basic es gratuito e incluye funciones limitadas y básicas para conocer la plataforma. FlightPath Pro desbloquea todo por ${formatProTotal(PRO_SETUP_FALLBACK, PRO_MONTHLY_FALLBACK)}, sin permanencia: cancelas cuando quieras desde tu panel.`,
+    // Getter: el precio se arma al leerlo, así refleja la promoción vigente
+    // (sin inscripción hasta el 12 de diciembre; después, $2,000).
+    get a() {
+      return `FlightPath Basic es gratuito e incluye funciones limitadas y básicas para conocer la plataforma. FlightPath Pro desbloquea todo por ${formatProTotal(PRO_SETUP_FALLBACK, PRO_MONTHLY_FALLBACK)}, sin permanencia: cancelas cuando quieras desde tu panel.`;
+    },
   },
   {
     q: "¿Qué incluye FlightPath Basic (gratis)?",

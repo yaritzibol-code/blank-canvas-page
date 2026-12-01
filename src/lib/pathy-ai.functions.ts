@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 
 const spotSchema = z.object({
   label: z.string().max(200),
@@ -59,12 +60,12 @@ export const pathyAnalysis = createServerFn({ method: "POST" })
       supabase.from("profiles").select("role,data").eq("id", userId).maybeSingle(),
       supabase.rpc("has_active_subscription", { user_uuid: userId, check_env: "live" }),
     ]);
-    const pdata = (profileRow?.data ?? {}) as { plan?: string; accessStatus?: string };
-    const isPro =
-      Boolean(isAdmin) ||
-      Boolean(hasSub) ||
-      (pdata.plan === "paga" &&
-        ["activo", "extendido", "prueba"].includes(pdata.accessStatus ?? "activo"));
+    const pdata = (profileRow?.data ?? {}) as {
+      plan?: string;
+      accessStatus?: string;
+      accessEnd?: string;
+    };
+    const isPro = Boolean(isAdmin) || Boolean(hasSub) || hasPaidAccess(pdata);
     // Plan gratuito: 2 análisis de cortesía antes del popup de mejora.
     if (!isPro) {
       const { consumeServerFreeQuota } = await import("@/lib/free-quota.server");

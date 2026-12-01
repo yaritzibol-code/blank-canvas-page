@@ -11,7 +11,18 @@
  * - Cifras del examen siempre con el marco honesto ("el formato que
  *   reproduce el simulador de FlightPath", "estándar de referencia").
  * - Nada de reglas oficiales inventadas: lo administrativo remite a la AFAC.
+ * - Los precios de FlightPath salen de `@/lib/pricing` (con getters para que
+ *   reflejen la promoción de inscripción vigente al leerse).
  */
+import {
+  PRO_MONTHLY_FALLBACK,
+  PRO_SETUP_FALLBACK,
+  displaySetup,
+  formatPrice,
+  inscripcionFrase,
+  isEnrollmentWaived,
+  proMensualConInscripcion,
+} from "@/lib/pricing";
 
 export interface RespuestaSeccion {
   h2: string;
@@ -559,8 +570,13 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
     pregunta: "¿Cuánto cuesta prepararse para el examen CIAAC?",
     keywords:
       "cuanto cuesta prepararse para el ciaac, precio curso ciaac, cuanto cuesta un curso para el examen ciaac, preparacion ciaac precio",
-    respuestaCorta:
-      "Prepararte para el CIAAC puede costar desde cero (manuales públicos y estudio autodidacta) hasta decenas de miles de pesos en cursos presenciales. En el punto medio están las plataformas en línea: FlightPath, por ejemplo, tiene un plan gratuito para empezar y un plan Pro de $500 MXN al mes más una inscripción única de $3,000 MXN.",
+    // Getter: el precio refleja la promoción de inscripción vigente al leerse.
+    get respuestaCorta() {
+      const pro = isEnrollmentWaived()
+        ? `un plan Pro de ${formatPrice(PRO_MONTHLY_FALLBACK)} al mes, ${inscripcionFrase()}`
+        : `un plan Pro de ${formatPrice(PRO_MONTHLY_FALLBACK)} al mes más una inscripción única de ${formatPrice(displaySetup(PRO_SETUP_FALLBACK))}`;
+      return `Prepararte para el CIAAC puede costar desde cero (manuales públicos y estudio autodidacta) hasta decenas de miles de pesos en cursos presenciales. En el punto medio están las plataformas en línea: FlightPath, por ejemplo, tiene un plan gratuito para empezar y ${pro}.`;
+    },
     secciones: [
       {
         h2: "Las tres rutas y su costo real",
@@ -571,10 +587,12 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       },
       {
         h2: "¿Qué incluye cada peso en FlightPath?",
-        parrafos: [
-          "El plan Básico es gratis para siempre: una muestra del banco por materia, un simulacro al mes y parte de la biblioteca — suficiente para conocer el método antes de pagar.",
-          "Pro ($500 MXN/mes + $3,000 MXN de inscripción única) abre el banco completo de más de 2,800 preguntas con explicación, simulacros ilimitados de 310 preguntas, la tutora con IA y el análisis por materia. Sin plazos forzosos: cancelas cuando quieras.",
-        ],
+        get parrafos() {
+          return [
+            "El plan Básico es gratis para siempre: una muestra del banco por materia, un simulacro al mes y parte de la biblioteca — suficiente para conocer el método antes de pagar.",
+            `Pro (${proMensualConInscripcion()}) abre el banco completo de más de 2,800 preguntas con explicación, simulacros ilimitados de 310 preguntas, la tutora con IA y el análisis por materia. Sin plazos forzosos: cancelas cuando quieras.`,
+          ];
+        },
       },
     ],
     dato: {

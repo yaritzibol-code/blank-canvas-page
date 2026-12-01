@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 
 const BUCKET = "library-materials";
 const PREFIX = `storage://${BUCKET}/`;
@@ -84,7 +85,7 @@ export const libraryPdfReaderUrl = createServerFn({ method: "POST" })
     const material = row.data as Record<string, unknown>;
     const user = (profile.data ?? {}) as Record<string, unknown>;
     const isAdmin = profile.role === "admin";
-    const paid = user.plan === "paga" && ["activo", "extendido", "prueba"].includes(String(user.accessStatus ?? "activo"));
+    const paid = hasPaidAccess(user);
     if (material.status !== "publicada" || (!isAdmin && !paid && material.muestraGratis !== true))
       return { error: "Este material requiere acceso Pro." };
     const fileUrl = material.fileUrl;
