@@ -54,11 +54,11 @@ export interface ThreeRendererAssets {
 
 /* ── Cámara ─────────────────────────────────────────────────────────── */
 /** Distancia de la cámara por detrás del plano de cruce. */
-const CAM_D = 1.0;
+const CAM_D = 0.85;
 /** Fracción de la posición de la nave que sigue la cámara (parallax). */
-const CAM_FOLLOW = 0.35;
+const CAM_FOLLOW = 0.4;
 /** Semialtura visible (dimensión menor) en el plano de cruce, en reposo. */
-const VIEW_HALF = 0.76;
+const VIEW_HALF = 0.68;
 /** Apertura extra del campo de visión a velocidad máxima. */
 const FOV_KICK = 0.1;
 const CAM_TAU = 0.12;
@@ -70,7 +70,7 @@ const SPEED_HI = 7.8;
 const TUNNEL_NEAR = CAM_D + 2;
 const TUNNEL_FAR = -(VIEW_DEPTH + 6);
 const TUNNEL_LEN = TUNNEL_NEAR - TUNNEL_FAR;
-const WALL_TILES_AROUND = 6;
+const WALL_TILES_AROUND = 3;
 /** Largo de una baldosa de la textura (mantiene la proporción 1024×576). */
 const WALL_TILE_LEN = (2 * Math.PI * TUNNEL_R) / WALL_TILES_AROUND / (1024 / 576);
 const STREAK_NEAR = CAM_D + 0.4;
@@ -170,7 +170,7 @@ export function createThreeRenderer(
 
   const scene = new THREE.Scene();
   scene.background = NAVY.clone();
-  scene.fog = new THREE.Fog(NAVY.getHex(), 4, VIEW_DEPTH + 4);
+  scene.fog = new THREE.Fog(NAVY.getHex(), 2.2, VIEW_DEPTH + 3);
 
   const camera = new THREE.PerspectiveCamera(70, w / h, 0.03, 60);
   camera.position.set(0, 0, CAM_D);
@@ -199,8 +199,6 @@ export function createThreeRenderer(
   wallTex.wrapT = THREE.RepeatWrapping;
   wallTex.anisotropy = Math.min(8, maxAniso);
   wallTex.repeat.set(WALL_TILES_AROUND, TUNNEL_LEN / WALL_TILE_LEN);
-  const collarTex = wallTex.clone();
-  collarTex.repeat.set(0.7, 0.7);
   const coreTex = texLoader.load(assets.spaceCore);
   coreTex.colorSpace = THREE.SRGBColorSpace;
   const glowTex = makeGlowTexture();
@@ -211,7 +209,6 @@ export function createThreeRenderer(
   panelTex.anisotropy = Math.min(8, maxAniso);
   const textures: THREE.Texture[] = [
     wallTex,
-    collarTex,
     coreTex,
     glowTex,
     ribbonTex,
@@ -228,10 +225,10 @@ export function createThreeRenderer(
     map: wallTex,
     emissiveMap: wallTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.62,
-    color: 0x9fb2c6,
-    metalness: 0.5,
-    roughness: 0.5,
+    emissiveIntensity: 0.34,
+    color: 0x6c7f94,
+    metalness: 0.55,
+    roughness: 0.55,
     side: THREE.BackSide,
   });
   const tunnel = new THREE.Mesh(tunnelGeo, tunnelMat);
@@ -242,18 +239,18 @@ export function createThreeRenderer(
   const coreMat = new THREE.MeshBasicMaterial({
     map: coreTex,
     alphaMap: coreMask,
-    color: new THREE.Color(1.5, 1.5, 1.5),
+    color: new THREE.Color(0.75, 0.75, 0.75),
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   });
   const core = new THREE.Mesh(coreGeo, coreMat);
-  core.scale.setScalar(TUNNEL_R * 2.6);
+  core.scale.setScalar(TUNNEL_R * 3.4);
   core.position.z = TUNNEL_FAR + 0.6;
   const core2 = new THREE.Mesh(coreGeo, coreMat.clone());
   (core2.material as THREE.MeshBasicMaterial).opacity = 0.45;
-  core2.scale.setScalar(TUNNEL_R * 4.2);
+  core2.scale.setScalar(TUNNEL_R * 5.2);
   core2.position.z = TUNNEL_FAR + 0.7;
   const haloMat = new THREE.MeshBasicMaterial({
     map: glowTex,
@@ -342,23 +339,23 @@ export function createThreeRenderer(
     const made: GateMats = {
       wall: new THREE.MeshStandardMaterial({
         map: panelTex,
-        color: 0x9cb0c4,
+        color: 0x6d8399,
         emissive: new THREE.Color(0x06182a),
-        metalness: 0.7,
-        roughness: 0.36,
+        metalness: 0.72,
+        roughness: 0.4,
         envMap: envTex,
-        envMapIntensity: 0.45,
+        envMapIntensity: 0.35,
         transparent: true,
         opacity: 0.88,
       }),
       collar: new THREE.MeshStandardMaterial({
-        map: collarTex,
-        color: 0x7f93a8,
-        emissive: new THREE.Color(0x0a2a3e),
-        metalness: 0.75,
-        roughness: 0.32,
+        map: panelTex,
+        color: 0x56697e,
+        emissive: new THREE.Color(0x061626),
+        metalness: 0.8,
+        roughness: 0.34,
         envMap: envTex,
-        envMapIntensity: 0.6,
+        envMapIntensity: 0.5,
         transparent: true,
       }),
       rim: new THREE.MeshBasicMaterial({ color: CYAN.clone(), transparent: true }),
@@ -701,7 +698,7 @@ export function createThreeRenderer(
       const fadeOut = d < 0 ? clamp(1 + d / (CAM_D * 0.85), 0, 1) : 1;
       const k = fadeIn * fadeOut;
       const hitK = clamp(1 - (clock - g.hitAt) / HIT_PULSE_SEC, 0, 1);
-      const bright = id === nextId ? 2.3 : 1.7;
+      const bright = id === nextId ? 1.55 : 1.15;
       tmpC.copy(g.base).multiplyScalar(bright).lerp(RED, hitK);
       if (hitK > 0) tmpC.multiplyScalar(1 + hitK * 1.4);
       g.mats.rim.color.copy(tmpC);
@@ -709,9 +706,9 @@ export function createThreeRenderer(
       g.mats.glow.color.copy(tmpC).multiplyScalar(0.55);
       g.mats.glow.opacity = k;
       g.mats.wall.opacity = 0.88 * k;
-      g.mats.wall.emissive.setRGB(0.024 + hitK * 0.7, 0.094 + hitK * 0.08, 0.165 + hitK * 0.04);
+      g.mats.wall.emissive.setRGB(0.01 + hitK * 0.7, 0.035 + hitK * 0.05, 0.07);
       g.mats.collar.opacity = k;
-      g.mats.collar.emissive.setRGB(0.04 + hitK * 0.5, 0.16, 0.24);
+      g.mats.collar.emissive.setRGB(0.02 + hitK * 0.5, 0.07, 0.12);
     }
 
     /* Balizas */
@@ -756,7 +753,7 @@ export function createThreeRenderer(
       for (const m of ship.tintable) m.emissive.setRGB(shipHitK * 0.9, shipHitK * 0.12, 0);
     }
     const flicker = 1 + Math.sin(clock * 47) * 0.06 + Math.sin(clock * 31) * 0.05;
-    const eScale = SHIP_SPAN * (0.32 + 0.22 * speedK) * flicker;
+    const eScale = SHIP_SPAN * (0.2 + 0.14 * speedK) * flicker;
     for (let i = 0; i < engineSprites.length; i++) {
       engineSprites[i].scale.setScalar(i % 2 === 0 ? eScale : eScale * 0.42);
     }

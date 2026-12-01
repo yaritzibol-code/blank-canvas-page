@@ -128,7 +128,7 @@ export function TunelExercise(props: AonRunProps) {
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const w = Math.round(clamp(el.clientWidth, 260, 980));
-      const h = Math.round(Math.max(240, Math.min(w * 0.62, window.innerHeight * 0.64)));
+      const h = Math.round(Math.max(240, Math.min(w * 0.6, window.innerHeight * 0.56)));
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     });
     ro.observe(el);
@@ -334,7 +334,7 @@ export function TunelExercise(props: AonRunProps) {
           r?.gateHit(ev.ob, ev.x, ev.y);
           const canvas = canvasRef.current;
           const p = r?.shipScreen();
-          if (canvas && p) {
+          if (canvas && p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
             const rect = canvas.getBoundingClientRect();
             const kx = rect.width / sizeRef.current.w;
             const ky = rect.height / sizeRef.current.h;

@@ -11,6 +11,11 @@
  * Práctica/Tutorial: destello verde/rojo por respuesta y aviso de coincidencia
  * no detectada; barra de progreso discreta. Examen: reloj global, progresión
  * por tiempo transcurrido (niveles 1-5 y reto final), sin retroalimentación.
+ *
+ * Presentación: paneles holográficos con un barrido/parpadeo breve (≤ 110 ms)
+ * en cada cambio de estímulo; fuera de esa transición las figuras quedan
+ * nítidas (sin desenfoque ni transformaciones). Sonidos y efectos vía
+ * `useAonFx` (en Examen no revelan aciertos ni omisiones).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
@@ -29,6 +34,7 @@ import { fmtSec, mean, pct, tallyRow } from "@/modules/aon/report";
 import type { AonBreakdownRow, AonLevel, AonRunProps } from "@/modules/aon/types";
 import { useGameLoop } from "@/components/compass/use-game-loop";
 import { AonFrame, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
+import { useAonFx } from "../fx";
 import "./figuras.css";
 
 type FlashKind = "hit" | "fa" | "miss";
@@ -53,6 +59,7 @@ function Panel({ fig, stimKey, side }: { fig: Figure | null; stimKey: number; si
       <svg viewBox="-50 -50 100 100" className="ax-figuras-svg" aria-hidden="true">
         {fig && <polygon key={stimKey} points={svgPoints(fig)} className="ax-figuras-shape" />}
       </svg>
+      {fig && <i key={`scan-${stimKey}`} className="ax-figuras-scan" aria-hidden="true" />}
     </div>
   );
 }
@@ -83,6 +90,11 @@ export function FigurasExercise(props: AonRunProps) {
   const flashTimer = useRef<number | null>(null);
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
+  const fx = useAonFx();
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+  const panelsRef = useRef<HTMLDivElement>(null);
+  const igualRef = useRef<HTMLButtonElement>(null);
 
   const showFlash = useCallback(
     (kind: FlashKind) => {
@@ -205,7 +217,11 @@ export function FigurasExercise(props: AonRunProps) {
         schedule[evaluated.current].startSec + schedule[evaluated.current].durSec + GRACE_SEC <= t
       ) {
         const s = schedule[evaluated.current];
-        if (s.match && !responded.current.has(s.index)) showFlash("miss");
+        if (s.match && !responded.current.has(s.index)) {
+          showFlash("miss");
+          // Coincidencia no detectada: aviso en Práctica (en Examen `fx` no hace nada).
+          fxRef.current.feedback("timeout", panelsRef.current);
+        }
         evaluated.current++;
       }
       const p = Math.min(1, Math.floor((t / endSec) * 200) / 200);
@@ -223,10 +239,14 @@ export function FigurasExercise(props: AonRunProps) {
     setPulse((n) => n + 1);
     const t = simTime.current;
     const i = attributePress(schedule, t, responded.current);
-    if (i === null) return;
+    if (i === null) {
+      fxRef.current.sfx("ui_select", { volume: 0.35 });
+      return;
+    }
     responded.current.add(i);
     presses.current.set(i, t);
     showFlash(schedule[i].match ? "hit" : "fa");
+    fxRef.current.feedback(schedule[i].match ? "correct" : "wrong", igualRef.current);
   }, [schedule, simTime, showFlash]);
 
   useKeys((e) => {
@@ -243,6 +263,16 @@ export function FigurasExercise(props: AonRunProps) {
   };
 
   const stim = idx >= 0 ? schedule[idx] : null;
+  const stimLevel = stim?.level ?? null;
+
+  // Cada cambio de estímulo: blip suave.
+  useEffect(() => {
+    if (idx >= 0) fxRef.current.sfx("shape_blip", { volume: 0.4 });
+  }, [idx]);
+  // Banner de fase al cambiar de nivel (sólo Examen; el primero se registra sin banner).
+  useEffect(() => {
+    if (stimLevel !== null) fxRef.current.phase(stimLevel);
+  }, [stimLevel]);
   const flashCls = flash ? (flash.kind === "hit" ? " is-ok" : " is-bad") : "";
   const tag = exam
     ? "EXAMEN · VELOCIDAD DE REACCIÓN"
@@ -268,11 +298,12 @@ export function FigurasExercise(props: AonRunProps) {
       onQuit={onQuit}
     >
       <div className="ax-figuras">
-        <div className={`ax-figuras-panels${flashCls}`}>
+        <div ref={panelsRef} className={`ax-figuras-panels${flashCls}`}>
           <Panel fig={stim?.left ?? null} stimKey={idx} side="izquierda" />
           <Panel fig={stim?.right ?? null} stimKey={idx} side="derecha" />
         </div>
         <button
+          ref={igualRef}
           type="button"
           className={`ax-figuras-igual${pulse > 0 ? (pulse % 2 ? " is-pulse-a" : " is-pulse-b") : ""}`}
           onPointerDown={onPointerDown}
@@ -282,7 +313,8 @@ export function FigurasExercise(props: AonRunProps) {
           }}
           aria-label="Igual: las figuras son idénticas (barra espaciadora)"
         >
-          IGUAL
+          <span className="ax-figuras-igual-label">IGUAL</span>
+          <kbd className="ax-figuras-igual-key">Espacio</kbd>
         </button>
         <p className={`ax-figuras-status${flash ? ` is-${flash.kind}` : ""}`} aria-live="polite">
           {flash ? FLASH_TEXT[flash.kind] : stim ? "" : "Las figuras aparecerán en un momento…"}

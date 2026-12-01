@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 24px;
 }
 .ax-figuras-panels {
   display: grid;
@@ -16,18 +16,72 @@
 .ax-figuras-panel {
   position: relative;
   aspect-ratio: 1;
-  border: 1px solid rgba(95, 212, 230, 0.25);
+  overflow: visible;
+  border: 1px solid rgba(95, 212, 230, 0.4);
   border-radius: 10px;
   background:
-    linear-gradient(rgba(95, 212, 230, 0.06) 1px, transparent 1px) 0 0 / 12.5% 12.5%,
-    linear-gradient(90deg, rgba(95, 212, 230, 0.06) 1px, transparent 1px) 0 0 / 12.5% 12.5%,
-    linear-gradient(180deg, rgba(22, 61, 112, 0.35), rgba(3, 10, 24, 0.7));
+    repeating-linear-gradient(0deg, rgba(95, 212, 230, 0.035) 0 1px, transparent 1px 3px),
+    linear-gradient(rgba(95, 212, 230, 0.07) 1px, transparent 1px) 0 0 / 12.5% 12.5%,
+    linear-gradient(90deg, rgba(95, 212, 230, 0.07) 1px, transparent 1px) 0 0 / 12.5% 12.5%,
+    radial-gradient(70% 70% at 50% 45%, rgba(95, 212, 230, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(22, 61, 112, 0.42), rgba(3, 10, 24, 0.78));
   box-shadow:
     inset 0 0 30px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(95, 212, 230, 0.08),
+    0 0 22px -6px rgba(95, 212, 230, 0.4),
     0 14px 30px -20px rgba(0, 0, 0, 0.9);
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+/* Proyector holográfico: reflejo tenue bajo cada panel. */
+.ax-figuras-panel::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -18px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(95, 212, 230, 0.35), transparent);
+  filter: blur(2px);
+  pointer-events: none;
+}
+/* Transición de cambio: una banda de escaneo barre el panel en 110 ms y se va. */
+.ax-figuras-scan {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ax-figuras-scan::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(140, 240, 255, 0.0) 35%,
+      rgba(140, 240, 255, 0.28) 50%,
+      rgba(140, 240, 255, 0) 65%,
+      transparent 100%
+    ),
+    rgba(95, 212, 230, 0.08);
+  opacity: 0;
+  transform: translateY(-60%);
+  animation: ax-figuras-scan 110ms linear;
+}
+@keyframes ax-figuras-scan {
+  0% {
+    opacity: 1;
+    transform: translateY(-60%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(60%);
+  }
 }
 .ax-figuras-corner {
   position: absolute;
@@ -73,15 +127,22 @@
   stroke-width: 2.6;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
-  filter: drop-shadow(0 0 4px rgba(95, 212, 230, 0.9))
-    drop-shadow(0 0 10px rgba(95, 212, 230, 0.45));
-  animation: ax-figuras-in 90ms ease-out;
+  filter: drop-shadow(0 0 3px rgba(95, 212, 230, 0.95))
+    drop-shadow(0 0 12px rgba(95, 212, 230, 0.5));
+  animation: ax-figuras-in 100ms linear;
 }
+/* Parpadeo holográfico breve al aparecer (sin desenfoque ni escala). */
 @keyframes ax-figuras-in {
-  from {
+  0% {
     opacity: 0;
   }
-  to {
+  35% {
+    opacity: 0.9;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  100% {
     opacity: 1;
   }
 }
@@ -98,24 +159,82 @@
     0 0 26px rgba(240, 130, 110, 0.4);
 }
 .ax-figuras-igual {
-  min-width: 150px;
-  min-height: 48px;
-  padding: 0 28px;
-  border: none;
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 220px;
+  min-height: 64px;
+  padding: 8px 40px;
+  border: 1px solid rgba(255, 240, 200, 0.55);
   border-radius: 999px;
-  background: linear-gradient(180deg, var(--cx-gold), var(--cx-gold-2));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 48%),
+    linear-gradient(180deg, var(--cx-gold), var(--cx-gold-2));
   color: #081a35;
   font-family: var(--cx-mono);
-  font-size: 0.85rem;
-  font-weight: 800;
-  letter-spacing: 0.22em;
   cursor: pointer;
   box-shadow:
-    0 0 22px rgba(227, 201, 138, 0.35),
-    0 12px 24px -14px rgba(199, 160, 82, 0.9);
+    0 0 26px rgba(227, 201, 138, 0.4),
+    inset 0 -3px 0 rgba(120, 84, 24, 0.35),
+    0 14px 26px -14px rgba(199, 160, 82, 0.95);
   touch-action: manipulation;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+}
+.ax-figuras-igual:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 0 34px rgba(227, 201, 138, 0.55),
+    inset 0 -3px 0 rgba(120, 84, 24, 0.35),
+    0 14px 26px -14px rgba(199, 160, 82, 0.95);
+}
+.ax-figuras-igual-label {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+}
+.ax-figuras-igual-key {
+  padding: 1px 7px;
+  border: 1px solid rgba(8, 26, 53, 0.35);
+  border-radius: 4px;
+  font-family: var(--cx-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(8, 26, 53, 0.85);
+}
+/* Onda al pulsar. */
+.ax-figuras-igual::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid rgba(255, 228, 160, 0.9);
+  opacity: 0;
+  pointer-events: none;
+}
+.ax-figuras-igual.is-pulse-a::after,
+.ax-figuras-igual.is-pulse-b::after {
+  animation: ax-figuras-ring 0.4s ease-out;
+}
+@keyframes ax-figuras-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18, 1.5);
+  }
 }
 .ax-figuras-igual:focus-visible {
   outline: 2px solid var(--cx-gold);
@@ -128,13 +247,19 @@
   animation: ax-figuras-pulse-b 0.18s ease-out;
 }
 @keyframes ax-figuras-pulse-a {
-  50% {
-    transform: scale(0.94);
+  40% {
+    transform: translateY(2px) scale(0.95);
+    box-shadow:
+      0 0 14px rgba(227, 201, 138, 0.6),
+      inset 0 2px 6px rgba(120, 84, 24, 0.45);
   }
 }
 @keyframes ax-figuras-pulse-b {
-  50% {
-    transform: scale(0.94);
+  40% {
+    transform: translateY(2px) scale(0.95);
+    box-shadow:
+      0 0 14px rgba(227, 201, 138, 0.6),
+      inset 0 2px 6px rgba(120, 84, 24, 0.45);
   }
 }
 .ax-figuras-status {
@@ -155,10 +280,29 @@
   color: var(--cx-red);
 }
 
+/* Banner de fase (Examen): arriba, sobre la barra superior, sin tapar los paneles. */
+.cx-stage:has(.ax-figuras) .fx-banner {
+  top: 26px;
+  padding: 8px 40px;
+}
+.cx-stage:has(.ax-figuras) .fx-banner strong {
+  font-size: clamp(1.4rem, 4vw, 1.9rem);
+}
+
+@media (max-width: 480px) {
+  .ax-figuras-igual {
+    min-width: 180px;
+    min-height: 58px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ax-figuras-shape,
+  .ax-figuras-scan::before,
   .ax-figuras-igual.is-pulse-a,
-  .ax-figuras-igual.is-pulse-b {
+  .ax-figuras-igual.is-pulse-b,
+  .ax-figuras-igual.is-pulse-a::after,
+  .ax-figuras-igual.is-pulse-b::after {
     animation: none;
   }
 }
