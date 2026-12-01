@@ -9,7 +9,14 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
-import { useRequireAuth, type BankCount } from "@/lib/store";
+import {
+  BASICA_QUESTIONS_PER_MATERIA,
+  isPaid,
+  useRequireAuth,
+  useSessionUser,
+  type BankCount,
+} from "@/lib/store";
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
 import {
   LINEA_AEREA_OFICIAL,
   LINEA_AEREA_OFICIAL_TOTAL,
@@ -422,6 +429,14 @@ export function ChapterPicker({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const user = useSessionUser();
+  /**
+   * Plan Básica: practica el pool fijo de 10 preguntas del manual. Elegir
+   * capítulos, la cantidad o quitar helicópteros es de Pro (cada filtro daba
+   * otras "primeras 10" y así se podía recorrer todo el banco).
+   */
+  const free = !isPaid(user);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   /** `capítulo:sección` permite separar subdivisiones que comparten capítulo. */
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [qty, setQty] = useState<string>("50");
@@ -464,6 +479,7 @@ export function ChapterPicker({
   const qtyActiva = opciones.includes(qty) ? qty : "todas";
 
   const qtyNum = (() => {
+    if (free) return BASICA_QUESTIONS_PER_MATERIA;
     if (qtyActiva === "todas") return disponibles;
     if (qtyActiva === "custom") {
       const n = parseInt(customQty, 10);
@@ -473,6 +489,10 @@ export function ChapterPicker({
   })();
 
   function toggle(key: string) {
+    if (free) {
+      setUpgradeOpen(true);
+      return;
+    }
     setSel((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -482,6 +502,14 @@ export function ChapterPicker({
   }
 
   function start() {
+    if (free) {
+      // Sin capítulos, cantidad ni filtros: el cuestionario arma el pool fijo.
+      const base: Record<string, string | number | boolean> = searchBase
+        ? { ...searchBase }
+        : { fuente: code };
+      void navigate({ to: "/cuestionario", search: base as never });
+      return;
+    }
     if (!conteoListo || qtyNum < 1) return;
     const selected = [...sel];
     const caps = selected
@@ -565,13 +593,44 @@ export function ChapterPicker({
                 : "Elige cuántas preguntas quieres contestar en esta sesión."}
             </p>
 
+            {free && (
+              <div
+                role="note"
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "flex-start",
+                  marginBottom: 16,
+                  padding: "12px 14px",
+                  borderRadius: "var(--fd-radius, 12px)",
+                  background: "rgba(122,92,30,0.07)",
+                  border: "1px solid rgba(122,92,30,0.25)",
+                  fontSize: "0.82rem",
+                  lineHeight: 1.5,
+                }}
+              >
+                <Icon n="lock" size={16} color="var(--fd-gold, #7A5C1E)" />
+                <span>
+                  <strong>Plan Básica:</strong> practicas con {BASICA_QUESTIONS_PER_MATERIA}{" "}
+                  preguntas fijas de este manual. Elegir {capPalabra(code, 2)}, la cantidad de
+                  preguntas y todo el banco es parte de Pro.{" "}
+                  <Link
+                    to="/dashboard/planes"
+                    style={{ color: "var(--fd-gold, #7A5C1E)", fontWeight: 800 }}
+                  >
+                    Ver planes →
+                  </Link>
+                </span>
+              </div>
+            )}
+
             {conCapitulos && (
               <>
                 <button
                   className="fp-question-picker-option"
 
                   type="button"
-                  onClick={() => setSel(new Set())}
+                  onClick={() => (free ? setUpgradeOpen(true) : setSel(new Set()))}
                   style={{
                     width: "100%",
                     textAlign: "left",
@@ -589,7 +648,8 @@ export function ChapterPicker({
                     color: "var(--fd-text, #081A35)",
                   }}
                 >
-                  Todo el banco {nombre} · {conteoListo ? totalBanco : "…"} preguntas
+                  {free && <Icon n="lock" size={13} />} Todo el banco {nombre} ·{" "}
+                  {conteoListo ? totalBanco : "…"} preguntas
                 </button>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -660,7 +720,15 @@ export function ChapterPicker({
                               whiteSpace: "nowrap",
                             }}
                           >
-                            {!conteoListo ? "…" : vacio ? "Sin preguntas aún" : `${row.total} preg.`}
+                            {free && !vacio ? (
+                              <Icon n="lock" size={13} />
+                            ) : !conteoListo ? (
+                              "…"
+                            ) : vacio ? (
+                              "Sin preguntas aún"
+                            ) : (
+                              `${row.total} preg.`
+                            )}
                           </span>
                         </button>
                       );
@@ -671,7 +739,7 @@ export function ChapterPicker({
             )}
 
             {/* Solo ATP: dejar fuera los reactivos de helicóptero */}
-            {ofreceSinHeli && (
+            {ofreceSinHeli && !free && (
               <label
                 style={{
                   display: "flex",
@@ -726,15 +794,21 @@ export function ChapterPicker({
                 role="status"
                 style={{ fontSize: "0.78rem", color: "var(--fd-muted, #4A5872)", marginBottom: 10 }}
               >
-                {!conteoListo
+                {free
+                  ? `Plan Básica: ${BASICA_QUESTIONS_PER_MATERIA} preguntas fijas por manual.`
+                  : !conteoListo
                   ? conteosSinHeli === null
                     ? "No pudimos cargar el conteo sin helicópteros. Cierra y vuelve a abrir el selector para reintentar."
                     : "Calculando preguntas disponibles sin helicópteros…"
                   : `Hay ${disponibles} disponibles con tu selección${filtrandoHeli ? " (sin helicópteros)" : ""}.`}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {opciones.map((v) => {
-                  const on = qtyActiva === v;
+                {(free
+                  ? [String(BASICA_QUESTIONS_PER_MATERIA), "25", "50", "todas"]
+                  : opciones
+                ).map((v) => {
+                  const lockedQty = free && v !== String(BASICA_QUESTIONS_PER_MATERIA);
+                  const on = free ? !lockedQty : qtyActiva === v;
                   const label = v === "todas" ? "Todas" : v === "custom" ? "Personalizar" : v;
                   return (
                     <button
@@ -742,7 +816,8 @@ export function ChapterPicker({
                       key={v}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setQty(v)}
+                      aria-label={lockedQty ? `${label} (Pro)` : undefined}
+                      onClick={() => (lockedQty ? setUpgradeOpen(true) : setQty(v))}
                       style={{
                         padding: "10px 16px",
                         borderRadius: "var(--fd-radius, 10px)",
@@ -758,12 +833,12 @@ export function ChapterPicker({
                         color: on ? "var(--fd-text, #163D70)" : "var(--fd-text, #081A35)",
                       }}
                     >
-                      {label}
+                      {lockedQty && <Icon n="lock" size={12} />} {label}
                     </button>
                   );
                 })}
               </div>
-              {qtyActiva === "custom" && (
+              {!free && qtyActiva === "custom" && (
                 <input
                   type="number"
                   min={1}
@@ -860,6 +935,13 @@ export function ChapterPicker({
           </div>
         </div>
       </div>
+      <UpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        feature="Banco completo de Línea Aérea"
+        benefit="Con Pro eliges capítulos, cuántas preguntas contestar y practicas todo el banco de cada manual."
+        {...(user ? { userId: user.id } : {})}
+      />
     </QuizModalPortal>
   );
 }

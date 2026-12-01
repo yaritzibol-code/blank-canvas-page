@@ -12,6 +12,7 @@ import { AON_LEVELS } from "@/modules/aon/levels";
 import { aonDurationLabel, type AonExerciseDef } from "@/modules/aon/config";
 import type { AonMode } from "@/modules/aon/types";
 import { AonCover } from "./AonCover";
+import { LockGlyph, PlanLockNote } from "@/components/shared/PlanLockNote";
 import { CButton, CCard, Eyebrow } from "./kit";
 
 function fmtMin(sec: number) {
@@ -27,6 +28,10 @@ export function AonBriefing({
   onBack,
   onTutorial,
   onStart,
+  maxLevel = Infinity,
+  examLocked = false,
+  onLocked,
+  userId,
 }: {
   def: AonExerciseDef;
   mode: AonMode;
@@ -36,9 +41,18 @@ export function AonBriefing({
   onBack: () => void;
   onTutorial: () => void;
   onStart: () => void;
+  /** Nivel más alto que permite el plan (Básica: 1). */
+  maxLevel?: number;
+  /** El plan no incluye el Examen (Básica). */
+  examLocked?: boolean;
+  /** Se pidió algo bloqueado por el plan (abre el popup de Pro). */
+  onLocked?: () => void;
+  userId?: string;
 }) {
   const practice = mode === "practice";
-  const needsTutorial = !practice && !tutorialDone;
+  const locked = !practice && examLocked;
+  const levelLocked = practice && level > maxLevel;
+  const needsTutorial = !practice && !tutorialDone && !locked;
   return (
     <>
       <button type="button" className="ax-back" onClick={onBack}>
@@ -95,19 +109,24 @@ export function AonBriefing({
             <div style={{ marginBottom: 20 }}>
               <Eyebrow>Nivel de dificultad</Eyebrow>
               <div className="cx-levels" role="radiogroup" aria-label="Nivel de dificultad">
-                {AON_LEVELS.map((l) => (
-                  <button
-                    key={l.n}
-                    type="button"
-                    role="radio"
-                    aria-checked={l.n === level}
-                    title={l.name}
-                    className={`cx-key${l.n === level ? " is-on" : ""}`}
-                    onClick={() => setLevel(l.n)}
-                  >
-                    {l.n}
-                  </button>
-                ))}
+                {AON_LEVELS.map((l) => {
+                  const lvlLocked = l.n > maxLevel;
+                  return (
+                    <button
+                      key={l.n}
+                      type="button"
+                      role="radio"
+                      aria-checked={l.n === level}
+                      aria-label={lvlLocked ? `Nivel ${l.n} (Pro)` : undefined}
+                      title={lvlLocked ? `${l.name} · Pro` : l.name}
+                      className={`cx-key${l.n === level ? " is-on" : ""}${lvlLocked ? " is-locked" : ""}`}
+                      onClick={() => (lvlLocked ? onLocked?.() : setLevel(l.n))}
+                    >
+                      {lvlLocked && <LockGlyph />}
+                      {l.n}
+                    </button>
+                  );
+                })}
               </div>
               <div className="ax-level-note">
                 <strong>
@@ -115,7 +134,20 @@ export function AonBriefing({
                 </strong>{" "}
                 {def.levelNotes[level - 1]}
               </div>
+              {Number.isFinite(maxLevel) && (
+                <div className="ax-muted" style={{ marginTop: 8, fontSize: "0.78rem" }}>
+                  Plan Básica: Práctica en Nivel {maxLevel} y tutorial. Los niveles {maxLevel + 1}-
+                  {AON_LEVELS.length} y el Examen son de Pro.
+                </div>
+              )}
             </div>
+          ) : locked ? (
+            <PlanLockNote
+              feature="aon_examen"
+              userId={userId}
+              title="El Examen de AON es parte de Pro"
+              text={`Con tu plan Básica puedes hacer el tutorial y la Práctica en Nivel ${Number.isFinite(maxLevel) ? maxLevel : 1} de ${def.name}. El Examen con tiempo, la progresión 1→5 y el reto final se desbloquean con FlightPath Pro.`}
+            />
           ) : needsTutorial ? (
             <div
               className="ax-info"
@@ -156,7 +188,7 @@ export function AonBriefing({
                 <span className="ax-muted">Opcional · guía interactiva sin tiempo</span>
               </>
             )}
-            {!practice && tutorialDone && (
+            {!practice && tutorialDone && !locked && (
               <button type="button" className="ax-tutorial-btn" onClick={onTutorial}>
                 <Icon n="play" size={16} /> Repasar tutorial
               </button>
@@ -165,7 +197,9 @@ export function AonBriefing({
             <CButton variant="ghost" onClick={onBack}>
               Cancelar
             </CButton>
-            {needsTutorial ? (
+            {locked ? null : levelLocked ? (
+              <CButton onClick={() => onLocked?.()}>Desbloquear con Pro</CButton>
+            ) : needsTutorial ? (
               <CButton onClick={onTutorial}>Hacer tutorial</CButton>
             ) : (
               <CButton onClick={onStart}>

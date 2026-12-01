@@ -2,9 +2,13 @@
  * Cuotas del plan gratuito (Básica).
  *
  * Un usuario sin suscripción puede:
- *  - responder 50 preguntas de los manuales ATP y Handbook (PHAK),
  *  - pedirle 10 respuestas a Yaris,
  *  - recibir 2 análisis de Pathy.
+ *
+ * (La cuota `preguntas` de 50 para ATP y Handbook quedó sin uso: todos los
+ * manuales de Línea Aérea usan ahora el pool fijo de 10 del plan Básica,
+ * ver `basicaPool` en gating.ts. Se conserva para no romper contadores ya
+ * guardados.)
  *
  * El conteo vive en `localStorage` por usuario para que la UI pueda mostrar
  * el restante al instante; Yaris y Pathy además lo verifican en el servidor

@@ -12,7 +12,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
+  BASICA_ENGLISH_MAX_LEVEL,
+  canStartEnglish,
   getEnglishSessions,
+  isPaid,
   loadEnglishExam,
   saveEnglishSession,
   storeEnglishExam,
@@ -39,6 +42,8 @@ import { SoundControl } from "@/components/aon/SoundControl";
 import { ENGLISH_COVER_ART } from "@/components/aon/art";
 import { EnglishRun } from "./EnglishRun";
 import { EnglishReport, englishSessionName } from "./EnglishReport";
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { LockGlyph, PlanLockNote } from "@/components/shared/PlanLockNote";
 import "@/components/compass/compass-game.css";
 import "@/components/aon/aon.css";
 import "./english.css";
@@ -59,11 +64,18 @@ type Fase =
     }
   | { t: "report"; record: EnglishSessionRecord; fresh?: boolean };
 
+/** Modo que revisa el candado del plan: el Full Mock Test va aparte del Exam. */
+function gateMode(id: SessionId, mode: EnglishMode): "practice" | "exam" | "mock" {
+  return id === "mock" ? "mock" : mode;
+}
+
 export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
   const user = useSessionUser();
   const sessions = useStore(() => (user ? getEnglishSessions(user.id) : []));
   const [fase, setFase] = useState<Fase>({ t: "hub" });
   const [level, setLevel] = useState(1);
+  /** Popup de Pro cuando el plan Básica pide algo bloqueado. */
+  const [upgrade, setUpgrade] = useState<string | null>(null);
 
   // Recupera un examen en curso (recarga de página). Sólo una vez por montaje.
   const restored = useRef(false);
@@ -72,6 +84,12 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
     restored.current = true;
     const saved = loadEnglishExam(user.id);
     if (!saved) return;
+    // Plan Básica: un examen guardado (p. ej. de cuando tenía Pro o editado a
+    // mano) no se retoma; se descarta sin abrir la sesión.
+    if (!canStartEnglish({ user, mode: gateMode(saved.exerciseId, "exam") }).allowed) {
+      storeEnglishExam(null);
+      return;
+    }
     const elapsed = saved.startedAt === null ? 0 : (Date.now() - saved.startedAt) / 1000;
     if (saved.startedAt !== null && elapsed >= saved.totalSec) {
       // El tiempo se agotó mientras la página estaba cerrada: se cierra el examen.
@@ -116,6 +134,23 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
 
   if (!user) return null;
 
+  /**
+   * Plan Básica: sólo Practice en Level 1. Levels 2-5, Exam y Full Mock Test
+   * se bloquean en `start` (no sólo ocultando botones).
+   */
+  const paid = isPaid(user);
+  const maxLevel = paid ? Infinity : BASICA_ENGLISH_MAX_LEVEL;
+  const upgradeModal = (
+    <UpgradeModal
+      open={upgrade !== null}
+      onClose={() => setUpgrade(null)}
+      feature="Inglés · Exercises completos"
+      benefit={upgrade ?? undefined}
+      userId={user.id}
+    />
+  );
+  const lockedMsg = `Tu plan Básica incluye Practice en Level ${BASICA_ENGLISH_MAX_LEVEL} de los cinco ejercicios. Con Pro desbloqueas los Levels 2-5, el Exam y el Full Mock Test.`;
+
   const lastSeen = (id: SessionId, lvl: number) => {
     const prev = sessions.find(
       (s) => s.exerciseId === id && s.mode === "practice" && s.level === lvl,
@@ -124,6 +159,11 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
   };
 
   const start = (id: SessionId, mode: EnglishMode, lvl: number) => {
+    const gate = canStartEnglish({ user, mode: gateMode(id, mode), level: lvl });
+    if (!gate.allowed) {
+      setUpgrade(gate.reason ?? lockedMsg);
+      return;
+    }
     const seed = newSeed();
     const avoid = id === "mock" ? new Set<string>() : lastSeen(id, lvl);
     const plan =
@@ -134,6 +174,26 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
           : practicePlan(id, lvl, seed, avoid);
     setFase({ t: "run", id, mode, level: lvl, plan, key: Date.now() });
   };
+
+  // Defensa extra: un estado armado a mano no arranca un modo bloqueado.
+  if (
+    fase.t === "run" &&
+    !canStartEnglish({ user, mode: gateMode(fase.id, fase.mode), level: fase.level }).allowed
+  ) {
+    return (
+      <div className="en-wrap">
+        <PlanLockNote
+          feature="english_locked_run"
+          userId={user.id}
+          title="This session is part of Pro"
+          text={lockedMsg}
+        />
+        <CButton variant="ghost" onClick={() => setFase({ t: "hub" })}>
+          Back to exercises
+        </CButton>
+      </div>
+    );
+  }
 
   if (fase.t === "run") {
     const totalSec =
@@ -181,6 +241,7 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
           onHub={() => setFase({ t: "hub" })}
           onRepeat={() => start(r.exerciseId, r.mode, r.level || 1)}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -195,21 +256,35 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
           setLevel={setLevel}
           onBack={() => setFase({ t: "hub" })}
           onStart={() => start(fase.id, fase.mode, level)}
+          maxLevel={maxLevel}
+          locked={!canStartEnglish({ user, mode: gateMode(fase.id, fase.mode), level: 1 }).allowed}
+          onLocked={() => setUpgrade(lockedMsg)}
+          userId={user.id}
         />
+        {upgradeModal}
       </div>
     );
   }
 
   return (
-    <Hub
-      sessions={sessions}
-      onOpen={(id, mode) => {
-        const prev = sessions.find((s) => s.exerciseId === id && s.mode === "practice");
-        setLevel(prev?.level || 1);
-        setFase({ t: "brief", id, mode });
-      }}
-      onReport={(record) => setFase({ t: "report", record })}
-    />
+    <>
+      <Hub
+        sessions={sessions}
+        examLocked={!paid}
+        onLocked={(what) =>
+          setUpgrade(
+            `${what === "mock" ? "The Full Mock Test" : "Exam mode"} is part of FlightPath Pro. ${lockedMsg}`,
+          )
+        }
+        onOpen={(id, mode) => {
+          const prev = sessions.find((s) => s.exerciseId === id && s.mode === "practice");
+          setLevel(Math.min(prev?.level || 1, maxLevel));
+          setFase({ t: "brief", id, mode });
+        }}
+        onReport={(record) => setFase({ t: "report", record })}
+      />
+      {upgradeModal}
+    </>
   );
 }
 
@@ -252,10 +327,15 @@ function Hub({
   sessions,
   onOpen,
   onReport,
+  examLocked = false,
+  onLocked,
 }: {
   sessions: EnglishSessionRecord[];
   onOpen: (id: SessionId, mode: EnglishMode) => void;
   onReport: (r: EnglishSessionRecord) => void;
+  /** Plan Básica: Exam y Full Mock Test llevan candado. */
+  examLocked?: boolean;
+  onLocked?: (what: "exam" | "mock") => void;
 }) {
   const [histMode, setHistMode] = useState<EnglishMode>("exam");
   const hist = useMemo(
@@ -278,7 +358,14 @@ function Hub({
       </HeroLoop>
       <div className="ax-grid">
         {ENGLISH_EXERCISES.map((def) => (
-          <ExerciseCard key={def.id} def={def} sessions={sessions} onOpen={onOpen} />
+          <ExerciseCard
+            key={def.id}
+            def={def}
+            sessions={sessions}
+            onOpen={onOpen}
+            examLocked={examLocked}
+            onLocked={() => onLocked?.("exam")}
+          />
         ))}
         <article className="cx-mcard ax-card en-mock">
           <div className="cx-mcard-cover">
@@ -309,8 +396,14 @@ function Hub({
             </div>
           </div>
           <div className="cx-mcard-actions">
-            <button type="button" className="cx-btn is-gold" onClick={() => onOpen("mock", "exam")}>
-              Start mock test
+            <button
+              type="button"
+              className={`cx-btn is-gold${examLocked ? " is-locked" : ""}`}
+              onClick={() => (examLocked ? onLocked?.("mock") : onOpen("mock", "exam"))}
+              aria-label={examLocked ? "Full Mock Test (Pro)" : undefined}
+            >
+              {examLocked && <LockGlyph />}
+              {examLocked ? "Mock test · Pro" : "Start mock test"}
             </button>
           </div>
         </article>
@@ -384,10 +477,14 @@ function ExerciseCard({
   def,
   sessions,
   onOpen,
+  examLocked,
+  onLocked,
 }: {
   def: EnglishExerciseDef;
   sessions: EnglishSessionRecord[];
   onOpen: (id: SessionId, mode: EnglishMode) => void;
+  examLocked: boolean;
+  onLocked: () => void;
 }) {
   const mine = sessions.filter((s) => s.exerciseId === def.id);
   const lastExam = mine.find((s) => s.mode === "exam");
@@ -426,11 +523,15 @@ function ExerciseCard({
         <button type="button" className="cx-btn is-gold" onClick={() => onOpen(def.id, "practice")}>
           Practice <small>{def.practiceItems} Q</small>
         </button>
-        <button type="button" className="cx-btn" onClick={() => onOpen(def.id, "exam")}>
+        <button
+          type="button"
+          className={`cx-btn${examLocked ? " is-locked" : ""}`}
+          onClick={() => (examLocked ? onLocked() : onOpen(def.id, "exam"))}
+          aria-label={examLocked ? `${def.name} exam (Pro)` : undefined}
+        >
+          {examLocked && <LockGlyph />}
           Exam{" "}
-          <small>
-            {Math.round(def.examSec / 60)}′ · {examItems} Q
-          </small>
+          <small>{examLocked ? "Pro" : `${Math.round(def.examSec / 60)}′ · ${examItems} Q`}</small>
         </button>
       </div>
     </article>
@@ -446,6 +547,10 @@ function Brief({
   setLevel,
   onBack,
   onStart,
+  maxLevel = Infinity,
+  locked = false,
+  onLocked,
+  userId,
 }: {
   id: SessionId;
   mode: EnglishMode;
@@ -453,9 +558,16 @@ function Brief({
   setLevel: (n: number) => void;
   onBack: () => void;
   onStart: () => void;
+  /** Nivel más alto que permite el plan (Básica: 1). */
+  maxLevel?: number;
+  /** El plan no incluye este modo (Exam / Full Mock Test en Básica). */
+  locked?: boolean;
+  onLocked?: () => void;
+  userId?: string;
 }) {
   const def = id === "mock" ? null : ENGLISH_EXERCISE_MAP[id];
   const practice = mode === "practice";
+  const levelLocked = practice && level > maxLevel;
   const totalSec = id === "mock" ? ENGLISH_MOCK.totalSec : (def?.examSec ?? 300);
   return (
     <>
@@ -529,19 +641,26 @@ function Brief({
           <div style={{ marginBottom: 20 }}>
             <Eyebrow>Difficulty level</Eyebrow>
             <div className="cx-levels" role="radiogroup" aria-label="Difficulty level">
-              {ENGLISH_LEVELS.map((l) => (
-                <button
-                  key={l.n}
-                  type="button"
-                  role="radio"
-                  aria-checked={l.n === level}
-                  className={`cx-key${l.n === level ? " is-on" : ""}`}
-                  onClick={() => setLevel(l.n)}
-                  title={`Level ${l.n} · ${l.cefr}`}
-                >
-                  {l.n}
-                </button>
-              ))}
+              {ENGLISH_LEVELS.map((l) => {
+                const lvlLocked = l.n > maxLevel;
+                return (
+                  <button
+                    key={l.n}
+                    type="button"
+                    role="radio"
+                    aria-checked={l.n === level}
+                    aria-label={lvlLocked ? `Level ${l.n} (Pro)` : undefined}
+                    className={`cx-key${l.n === level ? " is-on" : ""}${lvlLocked ? " is-locked" : ""}`}
+                    onClick={() => (lvlLocked ? onLocked?.() : setLevel(l.n))}
+                    title={
+                      lvlLocked ? `Level ${l.n} · ${l.cefr} · Pro` : `Level ${l.n} · ${l.cefr}`
+                    }
+                  >
+                    {lvlLocked && <LockGlyph />}
+                    {l.n}
+                  </button>
+                );
+              })}
             </div>
             <div className="ax-level-note">
               <strong>
@@ -549,7 +668,23 @@ function Brief({
               </strong>{" "}
               {def.levelNotes[level - 1]}
             </div>
+            {Number.isFinite(maxLevel) && (
+              <div className="ax-muted" style={{ marginTop: 8, fontSize: "0.78rem" }}>
+                Free plan: Practice at Level {maxLevel}. Levels {maxLevel + 1}-
+                {ENGLISH_LEVELS.length}, the Exam and the Full Mock Test are part of Pro.
+              </div>
+            )}
           </div>
+        )}
+
+        {locked && (
+          <PlanLockNote
+            feature={id === "mock" ? "english_mock" : "english_exam"}
+            userId={userId}
+            title={id === "mock" ? "The Full Mock Test is part of Pro" : "Exam mode is part of Pro"}
+            text={`Your free Básica plan includes Practice at Level ${Number.isFinite(maxLevel) ? maxLevel : 1} in all five exercises. Upgrade to FlightPath Pro to unlock Levels 2-5, timed Exams and the Full Mock Test.`}
+            cta="See Pro plans"
+          />
         )}
 
         <div className="ax-brief-actions">
@@ -557,7 +692,11 @@ function Brief({
           <CButton variant="ghost" onClick={onBack}>
             Cancel
           </CButton>
-          <CButton onClick={onStart}>{practice ? "Start practice" : "START exam"}</CButton>
+          {locked ? null : levelLocked ? (
+            <CButton onClick={() => onLocked?.()}>Unlock with Pro</CButton>
+          ) : (
+            <CButton onClick={onStart}>{practice ? "Start practice" : "START exam"}</CButton>
+          )}
         </div>
       </CCard>
     </>

@@ -19,7 +19,12 @@ import {
   clearActiveSession,
 } from "@/lib/store";
 import type { BankQuestion, SimAnswer } from "@/lib/store";
-import { isPaid } from "@/lib/store/gating";
+import {
+  BASICA_QUESTIONS_PER_MATERIA,
+  basicaPool,
+  basicaPoolGroup,
+  isPaid,
+} from "@/lib/store/gating";
 import { FREE_CIAAC_MAX } from "@/lib/store/free-quota";
 import { yarisAiChat } from "@/lib/yaris-ai.functions";
 import { yarisToHtml, sanitizeHtml } from "@/lib/yaris-format";
@@ -155,7 +160,45 @@ function isLineaAerea(q: BankQuestion) {
 }
 
 export { LA_OFICIAL_FUENTE } from "@/lib/store/linea-aerea-meta";
-import { LA_OFICIAL_FUENTE as LAOF } from "@/lib/store/linea-aerea-meta";
+import { LA_OFICIAL_FUENTE as LAOF, LA_FUENTES } from "@/lib/store/linea-aerea-meta";
+
+/**
+ * Preguntas de las que puede salir el examen. Pro: todo lo publicado. Básica:
+ * sólo su pool fijo (10 por materia en CIAAC, 10 por manual en Línea Aérea);
+ * antes el simulador gratuito barajaba el banco completo.
+ */
+function simSource(banco: SimBank, paid: boolean): BankQuestion[] {
+  const all = getPublishedQuestions();
+  if (paid) return all;
+  const own =
+    banco === "la"
+      ? all.filter((q) => !!q.fuente && LA_FUENTES.includes(q.fuente))
+      : all.filter((q) => !q.fuente);
+  return basicaPool(own, basicaPoolGroup);
+}
+
+/** Lote del banco que pide el simulador según el plan. */
+function simScope(banco: SimBank, paid: boolean) {
+  if (!paid) {
+    return banco === "la"
+      ? {
+          scope: "la" as const,
+          fuentes: [...LA_FUENTES],
+          perFuente: true,
+          limit: BASICA_QUESTIONS_PER_MATERIA,
+          ordered: true,
+        }
+      : {
+          scope: "ciaac" as const,
+          materias: MATERIAS.map((m) => m.slug),
+          limit: BASICA_QUESTIONS_PER_MATERIA,
+          ordered: true,
+        };
+  }
+  return banco === "la"
+    ? { scope: "la" as const, limit: 600 }
+    : { scope: "ciaac" as const, materias: MATERIAS.map((m) => m.slug), limit: 200 };
+}
 
 function isLineaAereaOficial(q: BankQuestion) {
   return q.fuente === LAOF;
@@ -195,8 +238,12 @@ function interleave(a: BankQuestion[], b: BankQuestion[]): BankQuestion[] {
  * - `oficial`: únicamente preguntas del banco base elegido.
  * - `potenciado`: intercala las preguntas restantes con las del banco base.
  */
-function buildBank(mode: SimMode = "oficial", banco: SimBank = "ciaac"): BankQuestion[] {
-  const all = universe(banco, getPublishedQuestions());
+function buildBank(
+  mode: SimMode = "oficial",
+  banco: SimBank = "ciaac",
+  source: BankQuestion[] = getPublishedQuestions(),
+): BankQuestion[] {
+  const all = universe(banco, source);
   const pred = basePredicate(banco, all);
   const globalBase = shuffle(all.filter(pred));
   const globalExtra = shuffle(all.filter((q) => !pred(q)));
@@ -204,7 +251,7 @@ function buildBank(mode: SimMode = "oficial", banco: SimBank = "ciaac"): BankQue
   if (globalPool.length === 0) return [];
   const bank: BankQuestion[] = [];
   MATERIAS.forEach((m) => {
-    const own = universe(banco, getPublishedQuestions(m.slug));
+    const own = all.filter((q) => q.materia === m.slug);
     const base = shuffle(own.filter(pred));
     const extra = shuffle(own.filter((q) => !pred(q)));
     const ownPool = mode === "oficial" ? base : interleave(base, extra);
@@ -217,8 +264,8 @@ function buildBank(mode: SimMode = "oficial", banco: SimBank = "ciaac"): BankQue
 }
 
 /** Conteo disponible por modo, para mostrarlo en la pantalla de inicio. */
-function bankCounts(banco: SimBank = "ciaac") {
-  const all = universe(banco, getPublishedQuestions());
+function bankCounts(banco: SimBank = "ciaac", source: BankQuestion[] = getPublishedQuestions()) {
+  const all = universe(banco, source);
   const pred = basePredicate(banco, all);
   const oficial = all.filter(pred).length;
   return { oficial, extra: all.length - oficial, total: all.length };
@@ -316,12 +363,7 @@ function SimuladorPage() {
   // Lote acotado del banco: el examen se arma con las preguntas que necesita,
   // nunca con una descarga completa del banco.
   // Lote fresco si el anterior tiene más de 30 s (correcciones del panel admin).
-  const bankReady = useQuestionBank(
-    banco === "la"
-      ? { scope: "la", limit: 600 }
-      : { scope: "ciaac", materias: MATERIAS.map((m) => m.slug), limit: 200 },
-    30_000,
-  );
+  const bankReady = useQuestionBank(simScope(banco, ready && isPaid(user)), 30_000);
   // Presencia en vivo para el panel admin.
   useEffect(() => {
     setPresenceActivity(
@@ -386,9 +428,19 @@ function SimuladorPage() {
    */
   useEffect(() => {
     if (!ready || !user || !storeKey || restoredRef.current) return;
+    // El pool de Básica se calcula con el lote ya en memoria.
+    if (!isPaid(user) && !bankReady) return;
     restoredRef.current = true;
     const snap = loadActiveSession<SimSnapshot>(storeKey);
     if (!snap || snap.bankIds.length === 0) return;
+    // Plan Básica: sólo se retoma un examen armado con su pool.
+    if (!isPaid(user)) {
+      const poolIds = new Set(simSource(banco, false).map((q) => q.id));
+      if (!snap.bankIds.every((id) => poolIds.has(id))) {
+        clearActiveSession(storeKey);
+        return;
+      }
+    }
     void (async () => {
     await ensureQuestionsByIds(snap.bankIds);
     const byId = new Map(getPublishedQuestions().map((q) => [q.id, q]));
@@ -412,7 +464,7 @@ function SimuladorPage() {
     savedRef.current = false;
     setPhase("exam");
     })();
-  }, [ready, user, storeKey]);
+  }, [ready, user, storeKey, bankReady, banco]);
   const saveTick = Math.floor(secondsLeft / 10);
   useEffect(() => {
     if (!storeKey) return;
@@ -633,7 +685,7 @@ function SimuladorPage() {
     if (!gate.allowed) return;
     // Plan gratuito: examen recortado a 25 reactivos.
     applyPlanTotals(!isPaid(user));
-    const bank = buildBank(mode, banco);
+    const bank = buildBank(mode, banco, simSource(banco, isPaid(user)));
     if (bank.length === 0) return;
     setBankQs(bank);
     setQuestions(buildQuestions());
@@ -832,7 +884,10 @@ function SimuladorPage() {
   /* Gating y disponibilidad del banco (solo relevante en fase warning) */
   const gate = canStartSimulator(user);
   const bankEmpty = phase === "warning" && ready && bankReady ? getPublishedQuestions().length === 0 : false;
-  const counts = phase === "warning" && ready && bankReady ? bankCounts(banco) : { oficial: 0, extra: 0, total: 0 };
+  const counts =
+    phase === "warning" && ready && bankReady
+      ? bankCounts(banco, simSource(banco, isPaid(user)))
+      : { oficial: 0, extra: 0, total: 0 };
 
 
   if (!ready) {

@@ -81,6 +81,12 @@ export const LINEA_AEREA_QUIZZES: LineaAereaQuiz[] = [
   },
 ];
 
+/** Todos los manuales del banco de Línea Aérea (guía oficial + cuestionarios). */
+export const LA_FUENTES: readonly string[] = [
+  LA_OFICIAL_FUENTE,
+  ...LINEA_AEREA_QUIZZES.map((q) => q.code),
+];
+
 /** Nombre de la guía oficial del proceso (banco LAOF completo). */
 export const LINEA_AEREA_OFICIAL = {
   titulo: "Guía de Estudio Examen de Ingreso Embraer 190 Aeroméxico Connect",

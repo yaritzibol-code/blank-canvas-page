@@ -1244,3 +1244,19 @@
     transition: none !important;
   }
 }
+
+/* ── Candados del plan Básica (COMPASS, AON e Inglés · Exercises) ── */
+.cx-btn.is-locked,
+.cx-levels .cx-key.is-locked {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.cx-btn.is-locked .fp-lock-ico,
+.cx-key.is-locked .fp-lock-ico {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.cx-levels .cx-key.is-locked {
+  color: var(--cx-ink-3);
+}

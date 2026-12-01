@@ -12,12 +12,27 @@
  */
 import { useMemo, useRef, useState, useEffect } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
-import { getPublishedQuestions, useQuestionBank, materiaBySlug, useSessionUser, useStore, canUseAI, logYarisUse } from "@/lib/store";
+import {
+  BASICA_QUESTIONS_PER_MATERIA,
+  basicaPool,
+  basicaPoolGroup,
+  canUseAI,
+  getPublishedQuestions,
+  isPaid,
+  logYarisUse,
+  materiaBySlug,
+  MATERIAS_DEF,
+  useQuestionBank,
+  useSessionUser,
+  useStore,
+} from "@/lib/store";
 import type { BankQuestion } from "@/lib/store";
 import { useYarisAsk, toHistory } from "@/lib/yaris-ask";
-import { LINEA_AEREA_QUIZZES } from "@/lib/store/linea-aerea-meta";
+import { LA_FUENTES, LINEA_AEREA_QUIZZES } from "@/lib/store/linea-aerea-meta";
 import { sanitizeHtml } from "@/lib/yaris-format";
 
+
+const MATERIAS_SLUGS = MATERIAS_DEF.map((m) => m.slug);
 
 type ExtraKind = "flashcards" | "audio" | "slides" | "ia";
 
@@ -29,9 +44,11 @@ const WINE = "#7A5C1E";
 
 /* ─── Datos del material curado ──────────────────────── */
 
-function bankFor(la: boolean): BankQuestion[] {
+/** Material del banco: completo para Pro, sólo el pool fijo para Básica. */
+function bankFor(la: boolean, paid: boolean): BankQuestion[] {
   const all = getPublishedQuestions();
-  return la ? all.filter((q) => !!q.fuente) : all.filter((q) => !q.fuente);
+  const own = la ? all.filter((q) => !!q.fuente) : all.filter((q) => !q.fuente);
+  return paid ? own : basicaPool(own, basicaPoolGroup);
 }
 
 interface Grupo {
@@ -495,13 +512,33 @@ export function ExtrasPanel({ la = false }: { la?: boolean }) {
   const [open, setOpen] = useState<ExtraKind | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const user = useSessionUser();
+  const paid = isPaid(user);
   // Lote acotado del banco (el banco completo nunca se descarga al navegador).
-  useQuestionBank({ scope: la ? "la" : "ciaac", limit: 400 });
+  // Básica pide sólo su pool fijo: 10 por manual o por materia.
+  useQuestionBank(
+    paid
+      ? { scope: la ? "la" : "ciaac", limit: 400 }
+      : la
+        ? {
+            scope: "la",
+            fuentes: [...LA_FUENTES],
+            perFuente: true,
+            limit: BASICA_QUESTIONS_PER_MATERIA,
+            ordered: true,
+          }
+        : {
+            scope: "ciaac",
+            materias: MATERIAS_SLUGS,
+            limit: BASICA_QUESTIONS_PER_MATERIA,
+            ordered: true,
+          },
+  );
 
   // Se lee con `useStore` para que el conteo se recalcule cuando el banco
   // termina de sembrarse o de hidratarse desde la nube: con `useMemo` a secas
   // quedaba congelado en el estado del primer render y mostraba 0 preguntas.
-  const bank = useStore(() => (mounted ? bankFor(la) : []));
+  const bank = useStore(() => (mounted ? bankFor(la, paid) : []));
   const grupos = useMemo(() => groupsFor(la, bank), [la, bank]);
 
   const items: { kind: ExtraKind; icon: FPIconName; title: string; desc: string }[] = [
