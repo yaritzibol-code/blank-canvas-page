@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type CSSProperties, type FC } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useSessionUser } from "@/lib/store";
+import { isAuthSettled, useSessionUser, useStore } from "@/lib/store";
 
 interface Props {
   titulo: string;
@@ -184,18 +184,29 @@ export function Maintenance({
   );
 }
 
+interface GateOptions {
+  /**
+   * Las cuentas de administración entran directo, sin ver el aviso. Mientras
+   * la sesión se resuelve no se muestra nada para no hacer parpadear el aviso.
+   */
+  adminDirect?: boolean;
+}
+
 /**
  * Envuelve una pantalla: si el interruptor está activo, todo el mundo ve el
  * aviso de mantenimiento. Las cuentas de administración tienen debajo un
- * enlace discreto para entrar igual y seguir trabajando dentro del módulo.
+ * enlace discreto para entrar igual y seguir trabajando dentro del módulo
+ * (o entran directo con `adminDirect`).
  */
 export function maintenanceGate<P extends object>(
   Component: FC<P>,
   activo: boolean,
   textos: Props,
+  opciones: GateOptions = {},
 ): FC<P> {
   const Wrapped: FC<P> = (props) => {
     const user = useSessionUser();
+    const settled = useStore(isAuthSettled);
     const [bypass, setBypass] = useState(false);
 
     // Se lee tras hidratar: sessionStorage no existe durante el render del
@@ -206,6 +217,10 @@ export function maintenanceGate<P extends object>(
 
     if (activo && !bypass) {
       const esAdmin = user?.role === "admin";
+      if (opciones.adminDirect) {
+        if (!settled) return null;
+        if (esAdmin) return <Component {...props} />;
+      }
       return (
         <Maintenance
           {...textos}

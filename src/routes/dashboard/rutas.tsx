@@ -11,9 +11,24 @@ import {
   isCiaacStudentAccessPaused,
 } from "@/lib/lp/ciaac-student-availability";
 import { isAuthSettled, useSessionUser, useStore } from "@/lib/store";
+import { maintenanceGate } from "@/components/shared/Maintenance";
+import { learningPathsMaintenance } from "@/lib/feature-flags";
 
+// Mantenimiento: todas las rutas de aprendizaje quedan cerradas para
+// estudiantes; las cuentas de administración entran directo.
 export const Route = createFileRoute("/dashboard/rutas")({
-  component: RutasLayout,
+  component: maintenanceGate(
+    RutasLayout,
+    learningPathsMaintenance,
+    {
+      titulo: "Learning Paths",
+      intro: "Estamos mejorando tus rutas de aprendizaje.",
+      cuerpo:
+        "Estamos haciendo ajustes al contenido y a la experiencia de las rutas para que estudiar sea más claro. Tu progreso está guardado y no se pierde.",
+      cierre: "Muy pronto volverán a estar disponibles.",
+    },
+    { adminDirect: true },
+  ),
 });
 
 function RutasLayout() {
