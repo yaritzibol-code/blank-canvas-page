@@ -93,15 +93,13 @@ function atcPlan(
     rng,
     pool.filter((b) => avoid.has(b.id)),
   );
-  const picked: PlanItem[] = [...fresh, ...seen]
-    .slice(0, count)
-    .map((b) => ({
-      exerciseId: "atc" as const,
-      itemId: b.id,
-      level,
-      seed: b.seed,
-      recorded: true,
-    }));
+  const picked: PlanItem[] = [...fresh, ...seen].slice(0, count).map((b) => ({
+    exerciseId: "atc" as const,
+    itemId: b.id,
+    level,
+    seed: b.seed,
+    recorded: true,
+  }));
   for (let i = picked.length; i < count; i++) {
     const s = deriveSeed(seed, i + level * 101);
     picked.push({ exerciseId: "atc", itemId: `atc-${level}-${s}`, level, seed: s });
