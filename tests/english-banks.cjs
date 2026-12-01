@@ -197,6 +197,95 @@ const VALID_VARIANTS = new Set(
   ].map((w) => w.toLowerCase()),
 );
 
+// Each bank holds 36 items per level (5 levels → 180 items per bank).
+const ITEMS_PER_LEVEL = 36;
+
+// Known British/US (or other standard) spelling pairs. When the correct answer
+// is one member of a pair, the other member may never appear as a "wrong"
+// option. Keys and values are lower case.
+const VARIANT_PAIRS = [
+  ["traveling", "travelling"],
+  ["traveled", "travelled"],
+  ["traveler", "traveller"],
+  ["canceled", "cancelled"],
+  ["canceling", "cancelling"],
+  ["labeled", "labelled"],
+  ["modeling", "modelling"],
+  ["fueled", "fuelled"],
+  ["fueling", "fuelling"],
+  ["color", "colour"],
+  ["behavior", "behaviour"],
+  ["neighbor", "neighbour"],
+  ["favorite", "favourite"],
+  ["honor", "honour"],
+  ["labor", "labour"],
+  ["harbor", "harbour"],
+  ["humor", "humour"],
+  ["center", "centre"],
+  ["meter", "metre"],
+  ["liter", "litre"],
+  ["theater", "theatre"],
+  ["fiber", "fibre"],
+  ["defense", "defence"],
+  ["offense", "offence"],
+  ["license", "licence"],
+  ["analyze", "analyse"],
+  ["organize", "organise"],
+  ["organization", "organisation"],
+  ["recognize", "recognise"],
+  ["realize", "realise"],
+  ["apologize", "apologise"],
+  ["specialize", "specialise"],
+  ["maneuver", "manoeuvre"],
+  ["aluminum", "aluminium"],
+  ["airplane", "aeroplane"],
+  ["program", "programme"],
+  ["catalog", "catalogue"],
+  ["dialog", "dialogue"],
+  ["gray", "grey"],
+  ["tire", "tyre"],
+  ["check", "cheque"],
+  ["jewelry", "jewellery"],
+  ["skeptical", "sceptical"],
+  ["judgment", "judgement"],
+  ["acknowledgment", "acknowledgement"],
+  ["aging", "ageing"],
+  ["fulfill", "fulfil"],
+  ["fulfillment", "fulfilment"],
+  ["enroll", "enrol"],
+  ["installment", "instalment"],
+  ["skillful", "skilful"],
+  ["willful", "wilful"],
+  ["inquiry", "enquiry"],
+  ["mold", "mould"],
+  ["plow", "plough"],
+  ["artifact", "artefact"],
+  ["pajamas", "pyjamas"],
+  ["sulfur", "sulphur"],
+  ["mustache", "moustache"],
+  ["donut", "doughnut"],
+  ["draft", "draught"],
+  ["focused", "focussed"],
+  ["benefited", "benefitted"],
+  ["kidnaped", "kidnapped"],
+  ["worshiped", "worshipped"],
+  ["hemorrhage", "haemorrhage"],
+  ["anesthetic", "anaesthetic"],
+  ["pediatric", "paediatric"],
+  ["gauge", "gage"],
+  ["kerosene", "kerosine"],
+  ["liquefy", "liquify"],
+  ["minuscule", "miniscule"],
+  ["rarefied", "rarified"],
+  ["supersede", "supercede"],
+  ["mileage", "milage"],
+];
+const VARIANT_OF = new Map();
+for (const [a, b] of VARIANT_PAIRS) {
+  VARIANT_OF.set(a, new Set([...(VARIANT_OF.get(a) ?? []), b]));
+  VARIANT_OF.set(b, new Set([...(VARIANT_OF.get(b) ?? []), a]));
+}
+
 let total = 0;
 for (const [name, { items, prefix }] of Object.entries(banks)) {
   assert.ok(Array.isArray(items) && items.length > 0, `${name}: bank must be a non-empty array`);
@@ -204,6 +293,7 @@ for (const [name, { items, prefix }] of Object.entries(banks)) {
 
   const ids = new Set();
   const stems = new Set();
+  const targets = new Set();
   const perLevel = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   const positions = [0, 0, 0, 0];
 
@@ -217,6 +307,8 @@ for (const [name, { items, prefix }] of Object.entries(banks)) {
     assert.ok([1, 2, 3, 4, 5].includes(item.level), `${where}: level 1-5`);
     perLevel[item.level]++;
 
+    // The stem is the item's prompt text (the `prompt` field is a shared
+    // instruction), so stems must be unique within a bank.
     assert.equal(typeof item.stem, "string", `${where}: stem must be a string`);
     if (name !== "spelling" || item.stem !== "") {
       const key = item.stem.trim().toLowerCase();
@@ -234,8 +326,25 @@ for (const [name, { items, prefix }] of Object.entries(banks)) {
     const lowered = item.options.map((o) => o.trim().toLowerCase());
     assert.equal(new Set(lowered).size, 4, `${where}: options must be distinct`);
 
-    assert.ok([0, 1, 2, 3].includes(item.answer), `${where}: answer index 0-3`);
+    assert.ok(
+      Number.isInteger(item.answer) && [0, 1, 2, 3].includes(item.answer),
+      `${where}: exactly one answer, given as an index 0-3`,
+    );
+    const answerText = item.options[item.answer];
+    assert.ok(typeof answerText === "string", `${where}: answer must be one of the options`);
+    assert.equal(
+      lowered.filter((o) => o === answerText.trim().toLowerCase()).length,
+      1,
+      `${where}: the answer text must appear exactly once among the options`,
+    );
     positions[item.answer]++;
+
+    // Definitions and Spelling test one target word per item: never the same word twice.
+    if (name === "definitions" || name === "spelling") {
+      const target = answerText.trim().toLowerCase();
+      assert.ok(!targets.has(target), `${where}: target word "${answerText}" is already tested`);
+      targets.add(target);
+    }
 
     assert.ok(
       typeof item.explanation === "string" && item.explanation.trim().length > 10,
@@ -267,6 +376,21 @@ for (const [name, { items, prefix }] of Object.entries(banks)) {
           `${where}: distractor "${o}" is a valid spelling variant`,
         );
       });
+      const answerKey = item.options[item.answer].toLowerCase();
+      const variants = VARIANT_OF.get(answerKey) ?? new Set();
+      item.options.forEach((o, i) => {
+        if (i === item.answer) return;
+        assert.ok(
+          !variants.has(o.toLowerCase()),
+          `${where}: distractor "${o}" is a valid regional variant of "${item.options[item.answer]}"`,
+        );
+      });
+      // A correct answer must use the US form when a British/US pair exists.
+      const isBritishForm = VARIANT_PAIRS.some(([, b]) => b === answerKey);
+      assert.ok(
+        !isBritishForm,
+        `${where}: answer "${item.options[item.answer]}" is not the US spelling`,
+      );
       // Distractors are misspellings of the same word: same first letter (ignoring case) for at least 3 of 4.
       const first = lowered.map((o) => o[0]);
       const same = first.filter((c) => c === lowered[item.answer][0]).length;
@@ -275,7 +399,20 @@ for (const [name, { items, prefix }] of Object.entries(banks)) {
   }
 
   for (const lvl of [1, 2, 3, 4, 5]) {
-    assert.ok(perLevel[lvl] >= 16, `${name}: level ${lvl} has ${perLevel[lvl]} items (min 16)`);
+    assert.equal(
+      perLevel[lvl],
+      ITEMS_PER_LEVEL,
+      `${name}: level ${lvl} has ${perLevel[lvl]} items (expected ${ITEMS_PER_LEVEL})`,
+    );
+  }
+  assert.equal(items.length, ITEMS_PER_LEVEL * 5, `${name}: total items`);
+
+  // Every level keeps its ids contiguous: <prefix>-<level>-01 … <prefix>-<level>-36.
+  for (const lvl of [1, 2, 3, 4, 5]) {
+    for (let n = 1; n <= ITEMS_PER_LEVEL; n++) {
+      const id = `${prefix}-${lvl}-${String(n).padStart(2, "0")}`;
+      assert.ok(ids.has(id), `${name}: missing id ${id}`);
+    }
   }
 
   const n = items.length;
