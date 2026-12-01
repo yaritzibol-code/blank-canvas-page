@@ -340,7 +340,7 @@
 /* Banner de fase (Examen): compacto y arriba, sobre la barra superior, para no
    tapar ningún panel con estímulos mientras se anima. */
 .cx-stage:has(.ax-multitarea) .fx-banner {
-  top: 26px;
+  top: 44px;
   padding: 8px 40px;
 }
 .cx-stage:has(.ax-multitarea) .fx-banner strong {

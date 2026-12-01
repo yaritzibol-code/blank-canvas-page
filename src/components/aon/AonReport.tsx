@@ -6,7 +6,7 @@
  * desempeño por habilidad/categoría, áreas a reforzar y la comparación con
  * intentos anteriores comparables (mismo ejercicio, modalidad y nivel).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Confetti } from "@/components/shared/Confetti";
 import { gameAudio } from "@/lib/game-audio";
 import { WINGS_ART } from "./art";
@@ -161,6 +161,7 @@ export function AonReport({
       <CCard style={{ padding: 0, marginBottom: 14, overflow: "hidden" }}>
         <HeroLoop src="/media/loop-radar.mp4" poster="/media/loop-radar.webp" className="is-report">
           <div
+            className="ax-report-hero"
             style={{
               display: "flex",
               flexWrap: "wrap",
@@ -326,7 +327,10 @@ export function AonReport({
         </CCard>
       )}
 
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+      <div
+        className="ax-report-actions"
+        style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}
+      >
         <CButton variant="ghost" onClick={onHub}>
           Volver al hub
         </CButton>
@@ -343,51 +347,66 @@ export function AonReport({
 
 /** Mini serie de puntuaciones: el último punto es el intento actual. */
 function Trend({ records }: { records: AonSessionRecord[] }) {
-  const w = 560;
+  // En pantallas angostas el lienzo se dibuja al ancho real (1:1) para que los
+  // números no se encojan; desde 560 px se mantiene el viewBox original.
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(560);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const cw = Math.round(entry.contentRect.width);
+      setW(cw > 0 ? Math.min(560, Math.max(240, cw)) : 560);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const h = 120;
   const n = records.length;
   const x = (i: number) => (n === 1 ? w / 2 : 24 + (i * (w - 48)) / (n - 1));
   const y = (s: number) => h - 18 - (s / 100) * (h - 36);
   const d = records.map((r, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(r.score)}`).join(" ");
   return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      style={{ width: "100%", height: "auto", display: "block" }}
-      role="img"
-      aria-label="Evolución de la puntuación"
-    >
-      {[25, 50, 75].map((g) => (
-        <line
-          key={g}
-          x1={16}
-          x2={w - 16}
-          y1={y(g)}
-          y2={y(g)}
-          stroke="rgba(143,163,194,.15)"
-          strokeDasharray="3 6"
-        />
-      ))}
-      <path d={d} fill="none" stroke={GOLD} strokeWidth={2} />
-      {records.map((r, i) => (
-        <g key={r.id}>
-          <circle
-            cx={x(i)}
-            cy={y(r.score)}
-            r={i === n - 1 ? 5 : 3.5}
-            fill={i === n - 1 ? GOLD : "#8FA3C2"}
+    <div ref={box}>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        style={{ width: "100%", height: "auto", display: "block" }}
+        role="img"
+        aria-label="Evolución de la puntuación"
+      >
+        {[25, 50, 75].map((g) => (
+          <line
+            key={g}
+            x1={16}
+            x2={w - 16}
+            y1={y(g)}
+            y2={y(g)}
+            stroke="rgba(143,163,194,.15)"
+            strokeDasharray="3 6"
           />
-          <text
-            x={x(i)}
-            y={y(r.score) - 9}
-            textAnchor="middle"
-            fontSize={10}
-            fill="#B8C5DA"
-            fontFamily="'Geist Mono', monospace"
-          >
-            {r.score}
-          </text>
-        </g>
-      ))}
-    </svg>
+        ))}
+        <path d={d} fill="none" stroke={GOLD} strokeWidth={2} />
+        {records.map((r, i) => (
+          <g key={r.id}>
+            <circle
+              cx={x(i)}
+              cy={y(r.score)}
+              r={i === n - 1 ? 5 : 3.5}
+              fill={i === n - 1 ? GOLD : "#8FA3C2"}
+            />
+            <text
+              x={x(i)}
+              y={y(r.score) - 9}
+              textAnchor="middle"
+              fontSize={10}
+              fill="#B8C5DA"
+              fontFamily="'Geist Mono', monospace"
+            >
+              {r.score}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }

@@ -129,7 +129,10 @@ export function EnglishReport({
   return (
     <>
       <CCard style={{ padding: "26px 24px", marginBottom: 14 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center" }}>
+        <div
+          className="ax-report-hero"
+          style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center" }}
+        >
           <ScoreRing score={shown} label="Score" />
           <figure
             className={`ax-wings is-${tier}${revealed ? " is-on" : ""}`}
@@ -225,7 +228,10 @@ export function EnglishReport({
         </CCard>
       )}
 
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+      <div
+        className="ax-report-actions"
+        style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}
+      >
         <CButton variant="ghost" onClick={onHub}>
           Back to exercises
         </CButton>

@@ -181,7 +181,10 @@ function symbolLabel(s: MtSymbol): string {
 function SymbolGlyph({ sym, mono, index }: { sym: MtSymbol; mono: boolean; index: number }) {
   const color = mono ? CYAN : SHAPE_COLOR[sym.shape];
   return (
-    <span className="ax-multitarea-glyph" style={{ "--mt-c": color, "--i": index } as CSSProperties}>
+    <span
+      className="ax-multitarea-glyph"
+      style={{ "--mt-c": color, "--i": index } as CSSProperties}
+    >
       <svg
         viewBox="-12 -12 24 24"
         fill="none"
@@ -531,11 +534,7 @@ export function MultitareaExercise(props: AonRunProps) {
       const kind: FeedbackKind = answer === null ? "timeout" : ok ? "correct" : "wrong";
       fxRef.current.feedback(
         kind,
-        answer === null
-          ? calcPanelRef.current
-          : answer
-            ? btnCalcOk.current
-            : btnCalcBad.current,
+        answer === null ? calcPanelRef.current : answer ? btnCalcOk.current : btnCalcBad.current,
       );
       c.op = null;
       c.nextAt = s.t + P.calc.gapSec;
@@ -875,17 +874,6 @@ export function MultitareaExercise(props: AonRunProps) {
       drawObstacle(ctx, ob, toPx(ob.x), ob.y * h, unit, im[ob.kind]);
     }
     ctx.globalAlpha = 1;
-    // DEBUG-HITBOX-START
-    if ((window as unknown as { __mtHit?: boolean }).__mtHit) {
-      ctx.strokeStyle = "#ff00ff";
-      ctx.lineWidth = 1.5;
-      for (const ob of s.obs) {
-        const hy = ob.half * (ob.depth ?? 1) * unit;
-        ctx.strokeRect(toPx(ob.x) - ob.half * unit, ob.y * h - hy, 2 * ob.half * unit, 2 * hy);
-      }
-      ctx.strokeRect(toPx(s.x) - MT_PLANE_HALF * unit, MT_PLANE_Y * h - MT_PLANE_HALF * unit, 2 * MT_PLANE_HALF * unit, 2 * MT_PLANE_HALF * unit);
-    }
-    // DEBUG-HITBOX-END
 
     // ── Aeronave: sprite con alabeo (giro ±10° y envergadura comprimida).
     const tSec = performance.now() / 1000;

@@ -229,7 +229,9 @@ test("huella por tipo: cajas propias, profundidad en pantalla y holgura lateral"
   for (let i = 0; i < 400; i++) {
     for (const o of mt.generateWave(rng, mt.MT_FLIGHT[3]).obstacles) {
       seen.add(o.kind);
-      assert.ok(Math.abs(o.half - mt.MT_FLIGHT[3].obstacleHalf * mt.MT_OBSTACLE_SHAPE[o.kind].w) < 1e-12);
+      assert.ok(
+        Math.abs(o.half - mt.MT_FLIGHT[3].obstacleHalf * mt.MT_OBSTACLE_SHAPE[o.kind].w) < 1e-12,
+      );
       assert.equal(o.depth, mt.MT_OBSTACLE_SHAPE[o.kind].depth);
     }
   }

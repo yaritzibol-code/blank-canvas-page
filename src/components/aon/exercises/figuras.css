@@ -63,7 +63,7 @@
     linear-gradient(
       180deg,
       transparent 0%,
-      rgba(140, 240, 255, 0.0) 35%,
+      rgba(140, 240, 255, 0) 35%,
       rgba(140, 240, 255, 0.28) 50%,
       rgba(140, 240, 255, 0) 65%,
       transparent 100%
@@ -282,7 +282,7 @@
 
 /* Banner de fase (Examen): arriba, sobre la barra superior, sin tapar los paneles. */
 .cx-stage:has(.ax-figuras) .fx-banner {
-  top: 26px;
+  top: 44px;
   padding: 8px 40px;
 }
 .cx-stage:has(.ax-figuras) .fx-banner strong {
