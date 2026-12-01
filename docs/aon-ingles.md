@@ -26,13 +26,13 @@ Implementación del documento «AON / Inglés» dentro de **Aptitudes (BOG)**. L
 | Ejercicio | Práctica | Examen |
 | --- | --- | --- |
 | Cálculos | 8 reactivos | 16 min · 20 reactivos |
-| Conteo en movimiento | 6 rondas | 2.5 min · 10 rondas |
+| Conteo en movimiento | 10 rondas | 2.5 min continuos |
 | Coincidencia de figuras | 50 s continuos | 3 min continuos |
-| Dirección con flechas | 8 reactivos | 4 min · 18 reactivos |
+| Dirección con flechas | 20 pasos | 4 min · 45 pasos |
 | Instrumentos y posición | 6 reactivos | 3 min · 10 reactivos |
 | Multitarea | 90 s continuos | 5 min continuos |
 | Túnel 3D | 75 s continuos | 3 min continuos |
-| Memoria y simetría | 2 rondas | 8 min · 6 rondas |
+| Memoria y simetría | 2 misiones | 8 min continuos |
 | Sudoku de figuras | 6 reactivos | 6 min · 12 reactivos |
 
 Todos los valores (duraciones, reactivos y parámetros por nivel de cada generador) están centralizados para ajustarlos tras las pruebas de balance sin tocar la estructura. Si cambia un formato, subir `AON_ENGINE_VERSION` en `src/modules/aon/config.ts`: las comparaciones sólo usan intentos de la misma versión.
@@ -82,3 +82,17 @@ Partículas, destellos, vibración, textos flotantes, rachas en Práctica, banne
 - `public/aon/tex/`: radar, carcasa de instrumento, mapa nocturno repetible, paneles del túnel, núcleo de luz.
 - `public/media/`: tres loops cinemáticos (Seedance, mismo cuadro inicial y final) para los encabezados y el reporte; con «reducir movimiento» se muestra sólo el póster.
 - `public/aon/wings-*.webp`, `public/ingles/vhf.webp`: insignias y panel de radio.
+
+## Segunda ronda de ajustes
+
+- **Conteo en movimiento:** los puntos y las cinco opciones aparecen juntos desde el primer cuadro y la ventana de respuesta corre de inmediato; al responder o agotarse el tiempo sigue la siguiente ronda sin descanso. Se califica por rapidez: un acierto vale 100 % si es rápido y baja linealmente hasta 40 % al final de la ventana; error u omisión valen 0. El examen es por tiempo (2.5 min de rondas continuas).
+- **Dirección con flechas:** un solo recorrido por sesión. El avión se muestra sólo en el paso 0; después cada paso muestra una flecha y se pregunta el nuevo rumbo (memoria de trabajo). El rumbo real siempre avanza con la flecha; en Práctica se revela tras un error, en Examen no. Los niveles controlan qué flechas aparecen, cuánto tiempo se ven y la ventana de respuesta.
+- **Memoria y simetría:** misiones de N puntos rojos (5-7 según nivel). Cada vuelta muestra 8-10+ puntos en posiciones libres con uno rojo (2 s) y luego una tarea Sí/No de 7 s: simetría de dos paneles 8×3, rotación 90° horaria contra un panel 3×8, o ecuación gráfica en cuadrículas 3×3 (+ y −). Al final se tocan en orden las posiciones rojas en 14 s (+2 s por rojo extra).
+- **ATC Listening:**
+  - Desde el nivel 3, voces de IA con acentos no nativos poco comunes (10 acentos, más marcados en niveles 4-5).
+  - El banco grabado pasa a 300 transmisiones de IA (60 por nivel) más 41 grabaciones reales de controladores de la FAA (dominio público; sólo la voz del controlador, tráfico rutinario).
+  - Desde el nivel 3 algunas transmisiones de IA suenan degradadas (banda más estrecha, estática, chasquidos y cortes breves que nunca silencian una palabra): 35 % / 55 % / 70 % en niveles 3 / 4 / 5. Se aplica al reproducir y es repetible por reactivo; las reales nunca se degradan.
+  - LiveATC no se usa: sus términos prohíben el uso comercial sin permiso escrito.
+- **Bancos de inglés:** 36 reactivos por nivel en Sentence Completion, Definitions, Word Grouping y Spelling (720 en total). Se quitó la tarjeta de niveles del hub de Exercises.
+- **Interview:** correcciones de ciclo de vida (errores al preparar, corte por tiempo, caída de conexión, salida accidental, cierre de pestaña, regreso de Stripe, evaluación, saldo agotado).
+- **Learning Paths:** en mantenimiento para todas las cuentas excepto administración (`learningPathsMaintenance` en `src/lib/feature-flags.ts`; `maintenanceGate` con `adminDirect`).
