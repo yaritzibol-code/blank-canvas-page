@@ -1,0 +1,182 @@
+/* AON · Conteo en movimiento (prefijo ax-conteo-). */
+
+.ax-conteo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.ax-conteo-field {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 460px;
+}
+.ax-conteo-canvas {
+  display: block;
+  touch-action: manipulation;
+}
+.ax-conteo-status {
+  min-height: 1.3em;
+  margin: 0;
+  font-family: var(--cx-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--cx-ink-3);
+}
+.ax-conteo-caps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+}
+.ax-conteo-cap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 6px;
+  border: 1px solid rgba(143, 163, 194, 0.3);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 61, 112, 0.45), rgba(5, 15, 34, 0.85));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 18px -12px rgba(0, 0, 0, 0.9);
+  color: var(--cx-ink);
+  font-family: var(--cx-mono);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.ax-conteo-cap:not(:disabled) {
+  border-color: rgba(150, 255, 190, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 14px -6px rgba(150, 255, 190, 0.5),
+    0 8px 18px -12px rgba(0, 0, 0, 0.9);
+  animation: ax-conteo-arm 0.28s ease-out both;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+@keyframes ax-conteo-arm {
+  from {
+    border-color: rgba(143, 163, 194, 0.3);
+    box-shadow: none;
+  }
+}
+.ax-conteo-cap:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: rgba(227, 201, 138, 0.75);
+  background: linear-gradient(180deg, rgba(60, 92, 140, 0.55), rgba(5, 15, 34, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 22px -4px rgba(227, 201, 138, 0.55),
+    0 10px 20px -12px rgba(0, 0, 0, 0.9);
+}
+.ax-conteo-cap:not(:disabled):hover .ax-conteo-cap-v {
+  color: #fff6dd;
+  text-shadow: 0 0 10px rgba(227, 201, 138, 0.7);
+}
+.ax-conteo-cap.is-press {
+  animation: ax-conteo-press 0.24s ease-out;
+}
+@keyframes ax-conteo-press {
+  0% {
+    transform: scale(0.93);
+    box-shadow: 0 0 26px rgba(227, 201, 138, 0.7);
+  }
+  100% {
+    transform: none;
+  }
+}
+.ax-conteo-cap:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: 3px;
+}
+.ax-conteo-cap-n {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--cx-ink-3);
+}
+.ax-conteo-cap-v {
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ax-conteo-cap:disabled {
+  cursor: default;
+}
+.fd-shell .ax-conteo-cap:disabled {
+  opacity: 1;
+}
+.ax-conteo-cap:disabled .ax-conteo-cap-v {
+  color: var(--cx-ink-3);
+}
+.ax-conteo-cap.is-selected {
+  border-color: var(--cx-gold);
+  background: rgba(227, 201, 138, 0.12);
+  box-shadow: 0 0 18px rgba(227, 201, 138, 0.3);
+}
+.ax-conteo-cap.is-selected .ax-conteo-cap-v {
+  color: var(--cx-gold);
+}
+.ax-conteo-cap.is-correct {
+  border-color: rgba(127, 214, 164, 0.85);
+  background: linear-gradient(180deg, rgba(127, 214, 164, 0.24), rgba(5, 15, 34, 0.85));
+}
+.ax-conteo-cap.is-correct .ax-conteo-cap-v {
+  color: #e9fff3;
+}
+.ax-conteo-cap.is-wrong {
+  border-color: rgba(240, 130, 110, 0.85);
+  background: linear-gradient(180deg, rgba(240, 130, 110, 0.22), rgba(5, 15, 34, 0.85));
+}
+.ax-conteo-cap.is-wrong .ax-conteo-cap-v {
+  color: #ffe4de;
+}
+.ax-conteo-cap.is-dim {
+  opacity: 0.45;
+}
+.fd-shell .ax-conteo-cap.is-dim {
+  opacity: 0.45;
+}
+.ax-conteo .cx-feedback {
+  width: 100%;
+  max-width: 520px;
+}
+
+@media (max-width: 480px) {
+  .ax-conteo-caps {
+    gap: 6px;
+  }
+  .ax-conteo-cap {
+    min-height: 44px;
+  }
+  .ax-conteo-cap-n {
+    top: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .ax-conteo-cap-v {
+    padding-top: 8px;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-conteo-cap,
+  .ax-conteo-cap:not(:disabled),
+  .ax-conteo-cap.is-press {
+    animation: none;
+    transition: none;
+  }
+}
+

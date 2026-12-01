@@ -1,0 +1,139 @@
+/*
+ * AON · Túnel 3D — visor del túnel (WebGL o Canvas 2D) y HUD superpuesto.
+ * Prefijo ax-tunel-.
+ */
+
+.ax-tunel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ax-tunel-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.ax-tunel-view {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(95, 212, 230, 0.28);
+  border-radius: 14px;
+  background: #030a18;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 18px 50px rgba(0, 0, 0, 0.45),
+    0 0 60px rgba(22, 61, 112, 0.38);
+  isolation: isolate;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ax-tunel-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Viñeta y líneas de cabina sobre el render (no capturan el puntero). */
+.ax-tunel-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 50%, transparent 62%, rgba(1, 5, 14, 0.55) 100%),
+    linear-gradient(180deg, rgba(1, 5, 14, 0.35), transparent 16%, transparent 84%, rgba(1, 5, 14, 0.4));
+  box-shadow: inset 0 0 0 1px rgba(95, 212, 230, 0.08);
+  z-index: 1;
+}
+
+.ax-tunel-hud {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.ax-tunel-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px 5px 11px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 999px;
+  background: rgba(3, 10, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.ax-tunel-stat small {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ax-tunel-stat strong {
+  min-width: 2ch;
+  color: var(--ax-cyan);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-shadow: 0 0 10px rgba(95, 212, 230, 0.55);
+}
+.ax-tunel-stat.is-hits strong {
+  color: var(--cx-gold, #e3c98a);
+  text-shadow: 0 0 10px rgba(227, 201, 138, 0.45);
+}
+
+@media (max-width: 480px) {
+  .ax-tunel-hud {
+    top: 7px;
+    gap: 6px;
+  }
+  .ax-tunel-stat {
+    gap: 6px;
+    padding: 3px 9px;
+  }
+  .ax-tunel-stat small {
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+  }
+  .ax-tunel-stat strong {
+    font-size: 13px;
+  }
+}
+
+.ax-tunel-pause {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--cx-ink);
+}
+.ax-tunel-pause-text {
+  margin: 0;
+  color: var(--cx-ink-2);
+  font-size: 0.86rem;
+}
+.ax-tunel-resume {
+  flex: 0 0 auto;
+  padding: 10px 26px;
+}

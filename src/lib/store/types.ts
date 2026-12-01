@@ -403,6 +403,8 @@ export type ActivityKind =
   | "yaris"
   | "rtari"
   | "compass"
+  | "aon"
+  | "ingles"
   | "upgrade_prompt"
   | "upgrade_click";
 

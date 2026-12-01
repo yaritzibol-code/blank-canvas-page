@@ -1,5 +1,12 @@
 /**
- * Módulo RTARI — entrevista personal en inglés.
+ * Módulo INGLÉS (antes RTARI). Dos secciones en la misma ruta:
+ *  - INTERVIEW: la entrevista personal por voz (RTARI), sin cambios.
+ *  - EXERCISES: cinco ejercicios con Practice y Exam (ver
+ *    `components/ingles/EnglishExercises.tsx`).
+ * La ruta conserva `/dashboard/rtari` porque Stripe regresa aquí tras comprar
+ * minutos (`?compra=`) y otros módulos ya enlazan a ella.
+ *
+ * Entrevista RTARI:
  *
  * Tres pantallas en una ruta: la preparación (con qué sinodal y qué guion),
  * la entrevista por voz y el debrief con la escala OACI. Abajo vive siempre el
@@ -10,7 +17,7 @@
  * el banco ni la calificación provienen de ninguna autoridad, y FlightPath no
  * está afiliada a la AFAC.
  */
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Microphone } from "@phosphor-icons/react";
 import { LaunchButton } from "@/components/flightdeck/FlightDeck";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,6 +26,7 @@ import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
 import { InterviewStage, type InterviewResult } from "@/components/rtari/InterviewStage";
+import { EnglishExercises } from "@/components/ingles/EnglishExercises";
 import { DebriefPanel } from "@/components/rtari/DebriefPanel";
 import { SaldoPanel } from "@/components/rtari/SaldoPanel";
 import {
@@ -66,11 +74,55 @@ import {
 export const Route = createFileRoute("/dashboard/rtari")({
   // `compra` es el id de la sesión de checkout con la que Stripe nos devuelve
   // tras pagar un paquete de minutos.
-  validateSearch: (search: Record<string, unknown>): { compra?: string } => ({
+  // `seccion` elige INTERVIEW (por defecto) o EXERCISES.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { compra?: string; seccion?: "interview" | "exercises" } => ({
     compra: typeof search.compra === "string" ? search.compra : undefined,
+    seccion:
+      search.seccion === "exercises" || search.seccion === "interview" ? search.seccion : undefined,
   }),
-  component: RtariPage,
+  component: InglesPage,
 });
+
+/** Contenedor del módulo INGLÉS: selector INTERVIEW / EXERCISES. */
+function InglesPage() {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const seccion = search.compra ? "interview" : (search.seccion ?? "interview");
+  const go = (s: "interview" | "exercises") =>
+    void navigate({ to: "/dashboard/rtari", search: s === "interview" ? {} : { seccion: s } });
+  return (
+    <>
+      {!busy && (
+        <nav className="en-switch" aria-label="Secciones de Inglés">
+          <button
+            type="button"
+            aria-pressed={seccion === "interview"}
+            onClick={() => go("interview")}
+          >
+            <strong>Interview</strong>
+            <small>Entrevista por voz</small>
+          </button>
+          <button
+            type="button"
+            aria-pressed={seccion === "exercises"}
+            onClick={() => go("exercises")}
+          >
+            <strong>Exercises</strong>
+            <small>ATC Listening · Grammar · Vocabulary</small>
+          </button>
+        </nav>
+      )}
+      {seccion === "exercises" ? (
+        <EnglishExercises onBusyChange={setBusy} />
+      ) : (
+        <RtariPage onBusyChange={setBusy} />
+      )}
+    </>
+  );
+}
 
 const NAVY = "#081A35";
 const CORAL = "#7A5C1E";
@@ -289,7 +341,7 @@ function HistorialRow({ s, onVer }: { s: RtariSessionRecord; onVer: () => void }
 
 /* ── Página ── */
 
-function RtariPage() {
+function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
   const user = useSessionUser();
   const pro = isPaid(user);
   const soportado = useMemo(() => soportaEntrevista(), []);
@@ -308,6 +360,11 @@ function RtariPage() {
     if (fase !== "entrevista" && fase !== "evaluando") return;
     return pausarLiveData();
   }, [fase]);
+  // Durante la entrevista se oculta el selector de secciones (no se puede salir a medias).
+  useEffect(() => {
+    onBusyChange?.(fase === "entrevista" || fase === "evaluando");
+    return () => onBusyChange?.(false);
+  }, [fase, onBusyChange]);
   const [numPreguntas, setNumPreguntas] = useState<number>(RTARI_PRESETS_PREGUNTAS[1]);
   const [bloque, setBloque] = useState<RtariBloque | "todos">("todos");
   const [voice, setVoice] = useState<RtariVoice>("marin");

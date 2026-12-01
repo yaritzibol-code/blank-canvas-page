@@ -24,6 +24,8 @@ export * from "./yaris";
 export * from "./library-progress";
 export * from "./rtari";
 export * from "./compass";
+export * from "./aon";
+export * from "./english";
 export * from "./learning-course";
 export * from "./lp-nav";
 export * from "./lp-journey";

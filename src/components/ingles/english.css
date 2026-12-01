@@ -1,0 +1,400 @@
+/* INGLÉS · selector de secciones y ejercicios (prefijo en-). */
+
+.en-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 1180px;
+  margin: 0 auto 18px;
+  padding: 5px;
+  border: 1px solid var(--cx-line, rgba(227, 201, 138, 0.16));
+  border-radius: 14px;
+  background: rgba(3, 10, 24, 0.5);
+}
+.en-switch button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cx-ink-3, #8fa3c2);
+  text-align: left;
+  cursor: pointer;
+}
+.en-switch button strong {
+  font-family: var(--cx-mono, monospace);
+  font-size: 0.82rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.en-switch button small {
+  font-size: 0.72rem;
+}
+.en-switch button[aria-pressed="true"] {
+  border-color: rgba(227, 201, 138, 0.45);
+  background: rgba(227, 201, 138, 0.1);
+  color: var(--cx-gold, #e3c98a);
+}
+.en-switch button:focus-visible {
+  outline: 2px solid var(--cx-gold, #e3c98a);
+  outline-offset: 2px;
+}
+
+.en-wrap {
+  max-width: 900px;
+  margin: 0 auto;
+}
+.en-wrap.is-hub {
+  max-width: 1180px;
+}
+.en-mock {
+  border-color: rgba(227, 201, 138, 0.45);
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgba(199, 160, 82, 0.22), transparent 55%),
+    linear-gradient(160deg, #0d2a52, #061226);
+}
+.en-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.en-levels div {
+  padding: 10px 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: rgba(3, 10, 24, 0.4);
+}
+.en-levels strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.82rem;
+  color: var(--cx-ink);
+}
+.en-levels em {
+  margin-left: 6px;
+  font-family: var(--cx-mono);
+  font-style: normal;
+  color: var(--cx-gold);
+}
+.en-levels small {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--cx-ink-2);
+}
+.en-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--cx-line);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.en-prompt {
+  margin: 0 0 10px;
+  font-family: var(--cx-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cx-ink-3);
+}
+.en-blank {
+  display: inline-block;
+  min-width: 4ch;
+  margin: 0 4px;
+  color: var(--cx-gold);
+  letter-spacing: 0.05em;
+}
+.en-group {
+  font-family: var(--cx-mono);
+  font-size: clamp(1rem, 2.2vw, 1.3rem);
+  letter-spacing: 0.04em;
+}
+.ax-option.is-long .ax-option-text {
+  font-family: var(--cx-mono);
+  font-size: 0.84rem;
+}
+.en-report-title {
+  margin-bottom: 10px;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.7rem;
+  font-style: italic;
+  line-height: 1.15;
+  color: var(--cx-ink);
+}
+
+/* ATC: reproductor */
+.en-player {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 14px;
+  background: rgba(3, 10, 24, 0.55);
+}
+.en-play {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--cx-gold), var(--cx-gold-2));
+  color: #081a35;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgba(199, 160, 82, 0.9);
+}
+.fd-shell .en-play:disabled,
+.en-play:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.en-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 46px;
+  overflow: hidden;
+}
+.en-wave i {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: rgba(95, 212, 230, 0.35);
+}
+.en-player.is-on .en-wave i {
+  background: var(--ax-cyan, #5fd4e6);
+  animation: en-wave 0.7s ease-in-out infinite alternate;
+}
+@keyframes en-wave {
+  from {
+    height: 6px;
+  }
+  to {
+    height: 40px;
+  }
+}
+.en-plays {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 78px;
+}
+.en-plays strong {
+  font-family: "Instrument Serif", serif;
+  font-size: 2rem;
+  font-style: italic;
+  line-height: 1;
+  color: var(--cx-ink);
+}
+.en-plays small {
+  font-family: var(--cx-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cx-ink-3);
+  text-align: center;
+}
+.en-reading {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px dashed rgba(227, 201, 138, 0.5);
+  border-radius: 10px;
+  font-family: var(--cx-mono);
+  font-size: 0.85rem;
+  color: var(--cx-gold);
+}
+@media (max-width: 560px) {
+  .en-player {
+    grid-template-columns: auto 1fr;
+  }
+  .en-wave {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .en-player.is-on .en-wave i {
+    animation: none;
+    height: 24px;
+  }
+}
+
+/* ATC: panel de radio VHF (imagen) con LCD superpuesto. */
+.en-vhf {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1600 / 679;
+  border-radius: 14px;
+  background-size: cover;
+  background-position: center;
+  box-shadow:
+    0 20px 40px -24px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.en-vhf-lcd {
+  position: absolute;
+  left: 31.4%;
+  top: 31%;
+  width: 37.9%;
+  height: 37.4%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 2.2% 3%;
+  border-radius: 6px;
+  background: radial-gradient(
+    120% 120% at 50% 40%,
+    rgba(95, 212, 230, 0.16),
+    rgba(2, 18, 24, 0.85)
+  );
+  box-shadow: inset 0 0 18px rgba(95, 212, 230, 0.25);
+  color: #9ff3ff;
+  font-family: var(--cx-mono);
+  text-shadow: 0 0 8px rgba(95, 212, 230, 0.7);
+  overflow: hidden;
+}
+.en-vhf-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: clamp(0.5rem, 1.2vw, 0.7rem);
+  letter-spacing: 0.18em;
+  opacity: 0.85;
+}
+.en-vhf-top .is-rx {
+  color: #ffd27a;
+  text-shadow: 0 0 8px rgba(255, 190, 90, 0.8);
+  animation: cx-blink 0.8s ease-in-out infinite;
+}
+.en-vhf-freq {
+  align-self: center;
+  font-size: clamp(1rem, 3.6vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.en-vhf-bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: clamp(14px, 3.4vw, 26px);
+}
+.en-vhf-bars i {
+  flex: 1;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform: scaleY(0.06);
+  transform-origin: center;
+  opacity: 0.85;
+}
+.en-vhf-controls {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+.en-vhf-note {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .en-vhf-controls {
+    grid-template-columns: auto auto 1fr;
+  }
+  .en-vhf-note {
+    grid-column: 1 / -1;
+    order: 4;
+  }
+}
+
+/* ── Móvil y tableta vertical ──────────────────────────────────────── */
+@media (max-width: 1023px) {
+  /* LCD del VHF: la tipografía escala con el ancho del radio (no con el
+     viewport), así frecuencia y barras caben en el recuadro a cualquier
+     tamaño y el LCD sigue alineado con la imagen. */
+  .en-vhf {
+    container-type: inline-size;
+  }
+  .en-vhf-lcd {
+    border-radius: 0.8cqw;
+  }
+  .en-vhf-top {
+    font-size: 2.2cqw;
+    line-height: 1.1;
+  }
+  .en-vhf-freq {
+    font-size: 5.6cqw;
+    line-height: 1.05;
+  }
+  .en-vhf-bars {
+    height: 3cqw;
+    gap: 0.25cqw;
+  }
+}
+@media (max-width: 640px) {
+  /* Durante un ejercicio el selector Interview/Exercises sólo empuja el
+     escenario hacia abajo. */
+  .fd-content:has(.ex-stage) .en-switch {
+    display: none;
+  }
+  .en-switch button {
+    padding: 8px 12px;
+  }
+  .en-switch button strong {
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+  }
+  .en-vhf {
+    border-radius: 10px;
+  }
+  .en-vhf-controls {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px 14px;
+  }
+  .en-play {
+    width: 52px;
+    height: 52px;
+  }
+  .en-plays {
+    min-width: 0;
+  }
+  .en-vhf-controls .ax-next-btn {
+    white-space: nowrap;
+  }
+  .en-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .en-levels small {
+    display: block;
+    line-height: 1.4;
+  }
+}
+@media (max-width: 400px) {
+  .en-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .en-vhf-controls {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .en-plays {
+    align-items: flex-start;
+  }
+  .en-plays small {
+    text-align: left;
+  }
+  .en-vhf-controls .ax-next-btn {
+    grid-column: 1 / -1;
+    order: 5;
+    width: 100%;
+  }
+}

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "@phosphor-icons/react";
-import { studentStats, useSessionUser, useStore } from "@/lib/store";
+import { aonOverview, englishOverview, studentStats, useSessionUser, useStore } from "@/lib/store";
 import { ASSETS } from "./destinations";
 
 const BRIEFINGS: Record<
@@ -49,10 +49,10 @@ const BRIEFINGS: Record<
     image: "foto-simulador-laptop.jpg",
   },
   rtari: {
-    title: "RTARI",
+    title: "INGLÉS",
     eyebrow: "CONTACTO · INGLÉS AERONÁUTICO",
     description:
-      "Tu voz, tu criterio y tu próximo nivel. Practica una entrevista de inglés aeronáutico con Yaris.",
+      "Tu voz, tu criterio y tu próximo nivel. Entrevista por voz con Yaris y ejercicios de comprensión, gramática y vocabulario.",
     image: "foto-piloto-cabina.jpg",
   },
   compass: {
@@ -61,6 +61,12 @@ const BRIEFINGS: Record<
     description:
       "Precisión bajo presión. Entrena tu coordinación, memoria, orientación y capacidad de decisión.",
     image: "foto-aptitudes.jpg",
+  },
+  aon: {
+    title: "AON",
+    eyebrow: "EVALUACIÓN DE INGRESO",
+    description:
+      "Agilidad mental bajo presión. Entrena con el formato real de las pruebas de selección para aerolínea.",
   },
   biblioteca: {
     title: "Biblioteca",
@@ -115,8 +121,12 @@ const BRIEFINGS: Record<
 export function ModuleBriefing({ screen }: { screen: string }) {
   const user = useSessionUser(),
     stats = useStore(() => (user ? studentStats(user.id) : null));
+  // AON e INGLÉS muestran su propio progreso (ejercicios y reactivos del módulo).
+  const aon = useStore(() => (user && screen === "aon" ? aonOverview(user.id) : null));
+  const english = useStore(() => (user && screen === "rtari" ? englishOverview(user.id) : null));
   const briefing = BRIEFINGS[screen];
   if (!briefing) return null;
+  const moduleStats = aon ?? english;
   return (
     <aside className="fd-workspace-intro">
       <p className="fd-eyebrow">{briefing.eyebrow}</p>
@@ -125,8 +135,14 @@ export function ModuleBriefing({ screen }: { screen: string }) {
       {briefing.image && <img className="fd-brief-photo" src={ASSETS + briefing.image} alt="" />}
       <div className="fd-panel fd-brief-progress">
         <p className="fd-eyebrow">TU PROGRESO</p>
+        {moduleStats && (
+          <div>
+            <strong>{moduleStats.completed}</strong>
+            <span>ejercicios completados</span>
+          </div>
+        )}
         <div>
-          <strong>{stats?.answered ?? 0}</strong>
+          <strong>{moduleStats ? moduleStats.answered : (stats?.answered ?? 0)}</strong>
           <span>preguntas respondidas</span>
         </div>
         <div>

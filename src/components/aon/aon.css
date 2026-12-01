@@ -1,0 +1,1381 @@
+/*
+ * AON — marco de evaluación sobre la cabina de COMPASS (cx-*).
+ * Prefijo propio: ax-. Navy profundo, oro y cian de instrumento.
+ */
+
+:root {
+  --ax-cyan: #5fd4e6;
+  --ax-cyan-soft: rgba(95, 212, 230, 0.18);
+}
+
+/* Mientras corre un ejercicio, ocupa todo el espacio de trabajo. */
+.fd-content[data-screen="aon"]:has(.cx-stage) .fd-workspace-layout,
+.fd-content[data-screen="rtari"]:has(.ex-stage) .fd-workspace-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fd-content[data-screen="aon"]:has(.cx-stage) .fd-workspace-intro,
+.fd-content[data-screen="rtari"]:has(.ex-stage) .fd-workspace-intro {
+  display: none;
+}
+
+.ax-stage {
+  max-width: 1000px;
+}
+.ax-stage.is-wide {
+  max-width: 1160px;
+}
+
+/* ── Barra superior ─────────────────────────────────────────────────── */
+.ax-topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ax-stage > .ax-topbar {
+  /* Por encima de la pantalla (.ax-screen, z 1): el popover de sonido
+     debe quedar sobre el contenido del ejercicio. */
+  z-index: 3;
+}
+.ax-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ax-topbar-right {
+  display: flex;
+  justify-content: flex-end;
+}
+.ax-exit {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.45);
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ax-exit:hover {
+  color: var(--cx-ink);
+  border-color: var(--cx-line-strong);
+}
+.ax-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.86rem;
+  color: var(--cx-ink-3);
+}
+.ax-title strong {
+  color: var(--cx-ink);
+  font-weight: 700;
+}
+.ax-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ax-cyan);
+  box-shadow: 0 0 10px var(--ax-cyan);
+  animation: cx-blink 1.6s ease-in-out infinite;
+}
+.ax-badge {
+  padding: 5px 12px;
+  border: 1px solid rgba(95, 212, 230, 0.35);
+  border-radius: 999px;
+  background: rgba(95, 212, 230, 0.08);
+  color: var(--ax-cyan);
+  font-family: var(--cx-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ax-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid rgba(227, 201, 138, 0.35);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.55);
+  color: var(--cx-gold);
+  font-family: var(--cx-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ax-clock svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.ax-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 2.4;
+}
+.ax-ring {
+  fill: none;
+  stroke: var(--cx-gold);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.ax-clock.is-low {
+  color: #fff;
+  border-color: rgba(240, 130, 110, 0.6);
+  background: rgba(240, 130, 110, 0.16);
+  animation: cx-blink 1s ease-in-out infinite;
+}
+.ax-mode-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ax-progress {
+  height: 3px;
+  margin: -6px 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.ax-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ax-cyan), var(--cx-gold));
+  transition: width 0.3s linear;
+}
+
+/* ── Pantalla con esquinas ──────────────────────────────────────────── */
+.ax-screen {
+  position: relative;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid rgba(95, 212, 230, 0.22);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(22, 61, 112, 0.2), rgba(3, 10, 24, 0.55)), rgba(5, 15, 34, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 50px rgba(0, 0, 0, 0.35);
+}
+.ax-bracket {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid rgba(227, 201, 138, 0.55);
+  pointer-events: none;
+}
+.ax-bracket.is-tl {
+  top: -6px;
+  left: -6px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.ax-bracket.is-tr {
+  top: -6px;
+  right: -6px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.ax-bracket.is-bl {
+  bottom: -6px;
+  left: -6px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.ax-bracket.is-br {
+  bottom: -6px;
+  right: -6px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+.ax-tag {
+  display: inline-block;
+  margin-bottom: 14px;
+  padding: 4px 9px;
+  border: 1px solid rgba(95, 212, 230, 0.3);
+  border-radius: 6px;
+  background: rgba(95, 212, 230, 0.08);
+  color: var(--ax-cyan);
+  font-family: var(--cx-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* ── Opciones de respuesta (A/B/C) ──────────────────────────────────── */
+.ax-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ax-option {
+  display: flex;
+  align-items: stretch;
+  min-height: 46px;
+  overflow: hidden;
+  border: 1px solid rgba(143, 163, 194, 0.28);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.5);
+  color: var(--cx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.ax-option:not(:disabled):hover {
+  border-color: rgba(227, 201, 138, 0.5);
+}
+.ax-option .ax-option-letter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-right: 1px solid rgba(143, 163, 194, 0.22);
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-weight: 700;
+}
+.ax-option .ax-option-letter::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.ax-option .ax-option-text {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.ax-option.is-selected {
+  border-color: var(--cx-gold);
+  background: rgba(227, 201, 138, 0.1);
+  color: var(--cx-gold);
+}
+.ax-option.is-selected .ax-option-letter {
+  color: var(--cx-gold);
+}
+.ax-option.is-selected .ax-option-letter::before {
+  background: radial-gradient(circle, var(--cx-gold) 45%, transparent 50%);
+}
+.ax-option.is-correct {
+  border-color: rgba(127, 214, 164, 0.8);
+  background: rgba(127, 214, 164, 0.12);
+  color: #e9fff3;
+}
+.ax-option.is-wrong {
+  border-color: rgba(240, 130, 110, 0.8);
+  background: rgba(240, 130, 110, 0.12);
+}
+.fd-shell .ax-option:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.ax-option:focus-visible,
+.ax-next-btn:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: 2px;
+}
+
+.ax-question {
+  margin: 0 0 20px;
+  font-family: "Instrument Serif", serif;
+  font-size: clamp(1.25rem, 2.6vw, 1.65rem);
+  line-height: 1.32;
+  color: var(--cx-ink);
+}
+.ax-next-btn {
+  min-height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--cx-gold), var(--cx-gold-2));
+  color: #081a35;
+  font-family: var(--cx-mono);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 22px -14px rgba(199, 160, 82, 0.9);
+}
+.fd-shell .ax-next-btn:disabled,
+.ax-next-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ax-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ax-feedback-title {
+  margin-bottom: 6px;
+  font-family: var(--cx-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cx-ink-3);
+}
+.ax-feedback-title.is-ok {
+  color: var(--cx-green);
+}
+.ax-feedback-title.is-bad {
+  color: var(--cx-red);
+}
+.ax-feedback-body {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--cx-ink-2);
+}
+.ax-confirm {
+  max-width: 400px;
+  padding: 22px;
+  border: 1px solid var(--cx-line-strong);
+  border-radius: 14px;
+  background: #061226;
+  color: var(--cx-ink);
+  text-align: left;
+}
+.ax-confirm strong {
+  display: block;
+  margin-bottom: 6px;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 400;
+}
+.ax-confirm p {
+  margin: 0 0 16px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--cx-ink-2);
+}
+.ax-confirm div {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Hub ────────────────────────────────────────────────────────────── */
+.ax-hub {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.ax-hub-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ax-hub-head h2 {
+  margin: 0;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.9rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--fd-text, var(--cx-ink));
+}
+.ax-hub-head p {
+  margin: 4px 0 0;
+  max-width: 640px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--fd-muted, var(--cx-ink-2));
+}
+.ax-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 1100px) {
+  .ax-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .ax-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ax-card .cx-mcard-cover {
+  aspect-ratio: 16 / 8.5;
+}
+.ax-card .cx-mcard-title {
+  font-size: 1.35rem;
+}
+.ax-card .cx-mcard-desc {
+  font-size: 0.76rem;
+}
+.ax-card .cx-mcard-actions .cx-btn small {
+  margin-left: 6px;
+  opacity: 0.75;
+}
+.ax-device {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: rgba(3, 10, 24, 0.4);
+  color: var(--fd-muted, var(--cx-ink-2));
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+/* ── Briefing / tutorial ────────────────────────────────────────────── */
+.ax-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fd-muted, var(--cx-ink-3));
+  font-family: var(--cx-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ax-brief {
+  padding: clamp(20px, 3vw, 30px);
+}
+.ax-brief h2 {
+  margin: 0 0 10px;
+  font-family: "Instrument Serif", serif;
+  font-size: 2rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--cx-ink);
+}
+.ax-brief p {
+  margin: 0;
+  max-width: 600px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--cx-ink-2);
+}
+.ax-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.ax-info {
+  padding: 14px 16px;
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: rgba(3, 10, 24, 0.45);
+}
+.ax-info small {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--cx-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cx-ink-3);
+}
+.ax-info div,
+.ax-info li {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--cx-ink);
+}
+.ax-info ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.ax-tips {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid rgba(199, 160, 82, 0.6);
+  border-radius: 12px;
+  background: rgba(199, 160, 82, 0.1);
+}
+.ax-tips small {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--cx-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cx-gold);
+}
+.ax-tips ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+}
+.ax-tips li {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--cx-ink);
+}
+.ax-level-note {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--cx-ink-2);
+}
+.ax-brief-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ax-brief-actions .ax-spacer {
+  flex: 1;
+}
+.ax-tutorial-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(95, 212, 230, 0.55);
+  border-radius: 10px;
+  background: rgba(95, 212, 230, 0.08);
+  color: var(--ax-cyan);
+  font-family: var(--cx-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.ax-tutorial-btn:hover {
+  background: rgba(95, 212, 230, 0.16);
+}
+.ax-muted {
+  font-family: var(--cx-mono);
+  font-size: 0.68rem;
+  color: var(--cx-ink-3);
+}
+.ax-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.ax-steps i {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ax-steps i.is-on {
+  background: linear-gradient(90deg, var(--ax-cyan), var(--cx-gold));
+}
+.ax-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0;
+}
+.ax-controls div {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: rgba(3, 10, 24, 0.4);
+}
+.ax-controls kbd {
+  font-family: var(--cx-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--cx-gold);
+}
+.ax-controls span {
+  font-size: 0.85rem;
+  color: var(--cx-ink);
+}
+@media (max-width: 560px) {
+  .ax-controls div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .ax-controls kbd {
+    justify-self: start;
+  }
+  /* Barra superior en dos renglones: [Salir · modo/reloj · sonido] y
+     [título · insignia]. El título deja de truncarse a unas cuantas letras. */
+  .ax-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+  .ax-topbar-left {
+    display: contents;
+  }
+  .ax-exit {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .ax-topbar-right {
+    grid-column: 2 / 4;
+    grid-row: 1;
+  }
+  .ax-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .ax-topbar:has(.ax-badge) .ax-title {
+    grid-column: 1 / 3;
+  }
+  /* En un contenedor flex el recorte con «…» va en el hijo con el texto. */
+  .ax-title strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ax-badge {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    padding: 4px 9px;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+  .ax-screen {
+    padding: 16px 12px;
+  }
+  .ax-stage .cx-hint {
+    border-radius: 12px;
+    letter-spacing: 0.06em;
+  }
+}
+
+/* ── Reporte ───────────────────────────────────────────────────────── */
+.ax-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.ax-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ax-bar {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr 70px;
+  gap: 12px;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--cx-ink);
+}
+.ax-bar > div {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.ax-bar > div > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+.ax-bar > span:last-child {
+  font-family: var(--cx-mono);
+  font-size: 0.72rem;
+  text-align: right;
+  color: var(--cx-ink-2);
+}
+@media (max-width: 560px) {
+  .ax-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .ax-bar > span:last-child {
+    white-space: nowrap;
+  }
+  .ax-bar > div {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+.ax-history {
+  display: flex;
+  flex-direction: column;
+}
+.ax-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--cx-line);
+  font-size: 0.82rem;
+  color: var(--cx-ink);
+}
+.ax-history-row .ax-score {
+  margin-left: auto;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.2rem;
+  font-style: italic;
+}
+.ax-seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: rgba(3, 10, 24, 0.45);
+}
+.ax-seg button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ax-seg button[aria-pressed="true"] {
+  background: rgba(227, 201, 138, 0.16);
+  color: var(--cx-gold);
+}
+.ax-tut-title {
+  margin: 0 0 10px;
+  font-family: "Instrument Serif", serif;
+  font-size: 2rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--cx-ink);
+}
+.ax-tut-text {
+  margin: 0;
+  max-width: 640px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--cx-ink-2);
+}
+.ax-card .cx-mcard-actions .cx-btn small {
+  white-space: nowrap;
+}
+
+/* ── Efectos (fx.tsx) ───────────────────────────────────────────────── */
+/* `.cx-stage > :not(.cx-corners)` (compass-game.css) la volvería relativa y de
+   alto 0; `div.fx-root` gana en especificidad sin depender del orden de carga. */
+.fx-root,
+.cx-stage > div.fx-root {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fx-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(80% 70% at 50% 50%, transparent 30%, var(--fx-color));
+  opacity: 0;
+  animation: fx-flash 0.5s ease-out;
+}
+@keyframes fx-flash {
+  0% {
+    opacity: calc(var(--fx-strength) * 2.2);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.fx-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: "Instrument Serif", serif;
+  font-size: 1.6rem;
+  font-style: italic;
+  white-space: nowrap;
+  text-shadow: 0 0 18px currentColor;
+  animation: fx-rise 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.fx-text.is-good {
+  color: var(--cx-green);
+}
+.fx-text.is-bad {
+  color: var(--cx-red);
+}
+.fx-text.is-info {
+  color: var(--ax-cyan);
+}
+.fx-text.is-gold {
+  color: var(--cx-gold);
+  font-size: 2.2rem;
+}
+@keyframes fx-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -160%) scale(1);
+  }
+}
+/* Banner de fase (Examen): compacto y arriba, sobre la barra superior, para no
+   tapar estímulos que siguen en movimiento mientras se anima. */
+.fx-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 40px;
+  border-block: 1px solid rgba(95, 212, 230, 0.55);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(3, 10, 24, 0.88) 20%,
+    rgba(3, 10, 24, 0.88) 80%,
+    transparent
+  );
+  transform: translateX(-50%);
+  animation: fx-banner 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.fx-banner strong {
+  font-family: "Instrument Serif", serif;
+  font-size: clamp(1.4rem, 4vw, 1.9rem);
+  font-style: italic;
+  font-weight: 400;
+  color: #fff;
+  text-shadow: 0 0 24px rgba(95, 212, 230, 0.7);
+}
+.fx-banner small {
+  font-family: var(--cx-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ax-cyan);
+}
+@keyframes fx-banner {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 50% 0 50%);
+  }
+  18% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+}
+.cx-stage.fx-shake {
+  animation: fx-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes fx-shake {
+  10%,
+  90% {
+    transform: translate3d(calc(-2px * var(--fx-shake, 1)), 0, 0);
+  }
+  20%,
+  80% {
+    transform: translate3d(calc(4px * var(--fx-shake, 1)), calc(1px * var(--fx-shake, 1)), 0);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translate3d(calc(-6px * var(--fx-shake, 1)), calc(-1px * var(--fx-shake, 1)), 0);
+  }
+  40%,
+  60% {
+    transform: translate3d(calc(6px * var(--fx-shake, 1)), 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-stage.fx-shake {
+    animation: none;
+  }
+  .fx-text,
+  .fx-banner {
+    animation-duration: 0.01s;
+  }
+}
+
+/* ── Control de sonido ─────────────────────────────────────────────── */
+.snd {
+  position: relative;
+}
+.snd-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.45);
+  color: var(--cx-ink-2);
+  cursor: pointer;
+}
+.snd-btn:hover {
+  color: var(--cx-ink);
+  border-color: var(--cx-line-strong);
+}
+.snd-btn.is-muted {
+  color: var(--cx-red);
+}
+.snd-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 230px;
+  padding: 14px;
+  border: 1px solid var(--cx-line-strong);
+  border-radius: 12px;
+  background: #061226;
+  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.9);
+  color: var(--cx-ink);
+}
+.snd-pop strong {
+  font-family: var(--cx-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cx-gold);
+}
+.snd-row {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: var(--cx-ink-2);
+}
+.snd-row.is-toggle {
+  grid-template-columns: 1fr auto;
+}
+.snd-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--cx-gold);
+}
+.snd-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cx-gold);
+}
+.ax-topbar-right {
+  gap: 8px;
+  align-items: center;
+}
+
+/* ── Conteo de inicio ──────────────────────────────────────────────── */
+.ax-countdown {
+  display: grid;
+  place-items: center;
+  min-height: 380px;
+}
+.ax-countdown .cx-count span {
+  font-size: 96px;
+}
+
+/* ── Insignia de alas (reporte) ────────────────────────────────────── */
+.ax-wings {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 150px;
+  margin: 0;
+  opacity: 0;
+  transform: scale(0.6) translateY(10px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.ax-wings.is-on {
+  opacity: 1;
+  transform: none;
+}
+.ax-wings img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 6px 18px rgba(227, 201, 138, 0.35));
+}
+.ax-wings.is-silver img {
+  filter: drop-shadow(0 6px 18px rgba(200, 215, 235, 0.3));
+}
+.ax-wings.is-bronze img {
+  filter: drop-shadow(0 6px 18px rgba(205, 140, 90, 0.3));
+}
+.ax-wings figcaption {
+  font-family: var(--cx-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cx-ink-3);
+}
+
+/* ── Loops cinemáticos (HeroLoop) ──────────────────────────────────── */
+.ax-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--cx-line);
+  border-radius: 16px;
+  background: #030a18;
+  isolation: isolate;
+}
+.ax-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ax-hero-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(3, 10, 24, 0.92) 0%,
+      rgba(3, 10, 24, 0.7) 45%,
+      rgba(3, 10, 24, 0.15) 100%
+    ),
+    linear-gradient(0deg, rgba(3, 10, 24, 0.75), transparent 55%);
+}
+.ax-hero-content {
+  position: relative;
+  padding: clamp(20px, 3.4vw, 34px);
+}
+.ax-hero.is-banner {
+  margin-bottom: 18px;
+  min-height: 190px;
+  display: flex;
+  align-items: flex-end;
+}
+.ax-hero.is-banner h2 {
+  margin: 0 0 6px;
+  font-family: "Instrument Serif", serif;
+  font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+  font-style: italic;
+  font-weight: 400;
+  color: #fff;
+}
+.ax-hero.is-banner p {
+  margin: 0;
+  max-width: 560px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--cx-ink-2);
+}
+.ax-hero.is-banner .ax-hero-kicker {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-family: var(--cx-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ax-cyan);
+}
+.ax-hero.is-report {
+  border: none;
+  border-radius: 14px;
+}
+.ax-hero.is-report .ax-hero-media {
+  opacity: 0.35;
+}
+.ax-hero.is-report .ax-hero-veil {
+  background: radial-gradient(90% 120% at 20% 50%, rgba(3, 10, 24, 0.55), rgba(3, 10, 24, 0.9));
+}
+.ax-hero.is-report .ax-hero-content {
+  padding: 0;
+}
+.snd-test {
+  min-height: 30px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: rgba(3, 10, 24, 0.5);
+  color: var(--cx-ink-2);
+  font-family: var(--cx-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.snd-test:hover {
+  color: var(--cx-gold);
+  border-color: var(--cx-line-strong);
+}
+.ax-hero-tools {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+}
+
+/* Diálogo «¿Abandonar el examen?»: `.cx-stage > :not(.cx-corners)` lo dejaba
+   en el flujo (position: relative) debajo del escenario, fuera de la vista. */
+.ax-stage > .cx-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+}
+.ax-stage > .cx-overlay .ax-confirm {
+  position: sticky;
+  top: 16px;
+  bottom: 16px;
+}
+
+/* ── Móvil y tableta vertical ──────────────────────────────────────── */
+/* Objetivos táctiles de 40 px o más en teléfonos y en cualquier pantalla
+   táctil (tabletas); con ratón el escritorio no cambia. */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .snd-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .snd-pop {
+    max-width: calc(100vw - 32px);
+  }
+  .snd-row input[type="range"] {
+    min-height: 32px;
+  }
+  .snd-row input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .snd-test {
+    min-height: 40px;
+  }
+  .ax-back {
+    min-height: 40px;
+    margin-bottom: 4px;
+  }
+  .ax-seg button {
+    min-height: 40px;
+  }
+  .ax-exit {
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .ax-next-btn {
+    min-height: 44px;
+  }
+}
+@media (max-width: 640px) {
+  .ax-tutorial-btn {
+    justify-content: center;
+  }
+
+  /* Encabezados con video: velo vertical para que el texto, que ocupa todo
+     el ancho, siga legible sobre la parte clara del loop. */
+  .ax-hero.is-banner {
+    min-height: 0;
+  }
+  .ax-hero.is-banner .ax-hero-veil {
+    background: linear-gradient(
+      180deg,
+      rgba(3, 10, 24, 0.55) 0%,
+      rgba(3, 10, 24, 0.82) 55%,
+      rgba(3, 10, 24, 0.94) 100%
+    );
+  }
+  .ax-hero.is-banner .ax-hero-content {
+    padding-top: 22px;
+  }
+  .ax-hero.is-banner .ax-hero-kicker {
+    padding-right: 52px;
+  }
+  .ax-hero-tools {
+    top: 12px;
+    right: 12px;
+  }
+
+  /* Briefing y tutorial: selector de nivel en una sola fila y acciones a
+     todo el ancho. */
+  .ax-hub .cx-levels,
+  .en-wrap .cx-levels {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .ax-hub .cx-levels .cx-key,
+  .en-wrap .cx-levels .cx-key {
+    width: auto;
+  }
+  .ax-brief h2,
+  .ax-tut-title {
+    font-size: 1.7rem;
+  }
+  .ax-brief-actions .ax-spacer {
+    display: none;
+  }
+  .ax-brief-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .ax-brief-actions .ax-muted {
+    flex: 1 1 100%;
+    order: 1;
+    text-align: center;
+  }
+  .ax-brief-actions .ax-muted ~ button {
+    order: 2;
+  }
+
+  /* Historial: fecha · nombre · puntuación arriba y chips debajo. */
+  .ax-history-row {
+    row-gap: 6px;
+  }
+  .ax-history-row > * {
+    order: 3;
+  }
+  .ax-history-row > :first-child,
+  .ax-history-row > strong {
+    order: 1;
+  }
+  .ax-history-row > strong {
+    flex: 1 1 0 !important;
+    min-width: 0;
+  }
+  .ax-history-row .ax-score {
+    order: 2;
+    line-height: 1;
+  }
+  .ax-history-row::after {
+    content: "";
+    flex-basis: 100%;
+    order: 2;
+    height: 0;
+  }
+  .ax-history-row .cx-chip-mini {
+    font-size: 9.5px;
+  }
+
+  /* Reporte. */
+  .ax-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* Etiquetas de MetricChip: en dos columnas se cortaban («SIN RESPONDE…»). */
+  .ax-kpis > div > div:first-child {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .ax-report-hero {
+    justify-content: center;
+    gap: 14px 18px !important;
+  }
+  .ax-hero .ax-report-hero {
+    padding: 22px 18px !important;
+  }
+  .ax-report-hero .ax-wings {
+    width: 116px;
+  }
+  .ax-report-actions > button {
+    flex: 1 1 auto;
+  }
+
+  /* El escenario suele ser más alto que la pantalla: el diálogo de salida
+     aparece bajo la barra superior, donde se tocó «Salir». */
+  .ax-stage > .cx-overlay {
+    justify-content: flex-start;
+    padding: 96px 14px 20px;
+  }
+  .ax-confirm {
+    width: 100%;
+    padding: 18px;
+  }
+  .ax-confirm .cx-btn {
+    min-height: 44px;
+    padding: 10px 8px;
+  }
+
+  /* Conteo 3-2-1. */
+  .ax-countdown {
+    min-height: 300px;
+  }
+  .ax-countdown .cx-count span {
+    font-size: 76px;
+  }
+
+  /* Banners de fase sobre el ejercicio. */
+  .fx-banner {
+    width: 100%;
+    padding: 6px 16px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(3, 10, 24, 0.92) 12%,
+      rgba(3, 10, 24, 0.92) 88%,
+      transparent
+    );
+  }
+  .fx-banner strong {
+    white-space: nowrap;
+  }
+  .fx-banner small {
+    letter-spacing: 0.2em;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 400px) {
+  .ax-report-hero > :first-child {
+    zoom: 0.82;
+  }
+  .ax-report-hero .ax-wings {
+    width: 100px;
+  }
+}

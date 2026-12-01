@@ -1,0 +1,1352 @@
+[
+ {
+  "id": "atc-1-01",
+  "level": 1,
+  "seed": 49091618,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Sierra Air niner five four, runway one eight, cleared to land.",
+  "transcript": "Sierra Air 954, runway 18, cleared to land."
+ },
+ {
+  "id": "atc-1-02",
+  "level": 1,
+  "seed": 1027029848,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Polaris two zero eight, contact center on one two niner decimal six.",
+  "transcript": "Polaris 208, contact center on 129.6."
+ },
+ {
+  "id": "atc-1-03",
+  "level": 1,
+  "seed": 1097801824,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath eight three four, runway one four, cleared to land.",
+  "transcript": "FlightPath 834, runway 14, cleared to land."
+ },
+ {
+  "id": "atc-1-04",
+  "level": 1,
+  "seed": 685372943,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Polaris seven seven zero, contact ground on one two five decimal seven.",
+  "transcript": "Polaris 770, contact ground on 125.7."
+ },
+ {
+  "id": "atc-1-05",
+  "level": 1,
+  "seed": 1651749529,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Polaris niner two eight, proceed direct Zafir.",
+  "transcript": "Polaris 928, proceed direct ZAFIR."
+ },
+ {
+  "id": "atc-1-06",
+  "level": 1,
+  "seed": 1976152201,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "FlightPath four four five, runway three zero, cleared for takeoff.",
+  "transcript": "FlightPath 445, runway 30, cleared for takeoff."
+ },
+ {
+  "id": "atc-1-07",
+  "level": 1,
+  "seed": 1766778389,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath four eight one, runway zero four, cleared for takeoff.",
+  "transcript": "FlightPath 481, runway 04, cleared for takeoff."
+ },
+ {
+  "id": "atc-1-08",
+  "level": 1,
+  "seed": 1141542119,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Bluebird three two zero, climb and maintain flight level two five zero.",
+  "transcript": "Bluebird 320, climb and maintain flight level 250."
+ },
+ {
+  "id": "atc-1-09",
+  "level": 1,
+  "seed": 1096727887,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris four six eight, reduce speed to two four zero knots.",
+  "transcript": "Polaris 468, reduce speed to 240 knots."
+ },
+ {
+  "id": "atc-1-10",
+  "level": 1,
+  "seed": 384967544,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Northwind one seven eight, proceed direct Venta.",
+  "transcript": "Northwind 178, proceed direct VENTA."
+ },
+ {
+  "id": "atc-1-11",
+  "level": 1,
+  "seed": 592318944,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Sierra Air eight niner niner, contact radar on one two one decimal three.",
+  "transcript": "Sierra Air 899, contact radar on 121.3."
+ },
+ {
+  "id": "atc-1-12",
+  "level": 1,
+  "seed": 230469677,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Polaris six zero two, squawk six six seven five.",
+  "transcript": "Polaris 602, squawk 6675."
+ },
+ {
+  "id": "atc-1-13",
+  "level": 1,
+  "seed": 1036487018,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird two seven six, reduce speed to two three zero knots.",
+  "transcript": "Bluebird 276, reduce speed to 230 knots."
+ },
+ {
+  "id": "atc-1-14",
+  "level": 1,
+  "seed": 190838083,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Northwind five niner five, turn right heading zero eight zero.",
+  "transcript": "Northwind 595, turn right heading 080."
+ },
+ {
+  "id": "atc-1-15",
+  "level": 1,
+  "seed": 1387742521,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Coral six five six, runway zero five, cleared for takeoff.",
+  "transcript": "Coral 656, runway 05, cleared for takeoff."
+ },
+ {
+  "id": "atc-1-16",
+  "level": 1,
+  "seed": 1261830331,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Polaris seven six eight, squawk two one four one.",
+  "transcript": "Polaris 768, squawk 2141."
+ },
+ {
+  "id": "atc-1-17",
+  "level": 1,
+  "seed": 733227851,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "FlightPath seven three one, reduce speed to two one zero knots.",
+  "transcript": "FlightPath 731, reduce speed to 210 knots."
+ },
+ {
+  "id": "atc-1-18",
+  "level": 1,
+  "seed": 963609425,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Coral seven two, squawk four five zero four.",
+  "transcript": "Coral 72, squawk 4504."
+ },
+ {
+  "id": "atc-1-19",
+  "level": 1,
+  "seed": 2042243813,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Northwind two zero one, reduce speed to two seven zero knots.",
+  "transcript": "Northwind 201, reduce speed to 270 knots."
+ },
+ {
+  "id": "atc-1-20",
+  "level": 1,
+  "seed": 914281799,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Bluebird seven two, runway two two, cleared for takeoff.",
+  "transcript": "Bluebird 72, runway 22, cleared for takeoff."
+ },
+ {
+  "id": "atc-1-21",
+  "level": 1,
+  "seed": 360290043,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Sierra Air six eight seven, climb and maintain flight level one seven zero.",
+  "transcript": "Sierra Air 687, climb and maintain flight level 170."
+ },
+ {
+  "id": "atc-1-22",
+  "level": 1,
+  "seed": 1238092258,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Polaris three six niner, descend and maintain eight thousand feet.",
+  "transcript": "Polaris 369, descend and maintain 8,000 feet."
+ },
+ {
+  "id": "atc-1-23",
+  "level": 1,
+  "seed": 1628973566,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "FlightPath eight one zero, climb and maintain flight level three eight zero.",
+  "transcript": "FlightPath 810, climb and maintain flight level 380."
+ },
+ {
+  "id": "atc-1-24",
+  "level": 1,
+  "seed": 2069269492,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Bluebird one zero niner, turn left heading two one zero.",
+  "transcript": "Bluebird 109, turn left heading 210."
+ },
+ {
+  "id": "atc-1-25",
+  "level": 1,
+  "seed": 1948259079,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath seven eight niner, turn left heading two six zero.",
+  "transcript": "FlightPath 789, turn left heading 260."
+ },
+ {
+  "id": "atc-1-26",
+  "level": 1,
+  "seed": 115220791,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "FlightPath two seven zero, descend and maintain five thousand feet.",
+  "transcript": "FlightPath 270, descend and maintain 5,000 feet."
+ },
+ {
+  "id": "atc-1-27",
+  "level": 1,
+  "seed": 1987640289,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris one six two, descend and maintain six thousand feet.",
+  "transcript": "Polaris 162, descend and maintain 6,000 feet."
+ },
+ {
+  "id": "atc-1-28",
+  "level": 1,
+  "seed": 110009664,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "FlightPath six one six, contact departure on one three one decimal seven.",
+  "transcript": "FlightPath 616, contact departure on 131.7."
+ },
+ {
+  "id": "atc-1-29",
+  "level": 1,
+  "seed": 1696915571,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "FlightPath four four eight, squawk one three four zero.",
+  "transcript": "FlightPath 448, squawk 1340."
+ },
+ {
+  "id": "atc-1-30",
+  "level": 1,
+  "seed": 342780231,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "FlightPath four six three, contact center on one three five decimal four.",
+  "transcript": "FlightPath 463, contact center on 135.4."
+ },
+ {
+  "id": "atc-2-01",
+  "level": 2,
+  "seed": 97362618,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird eight eight two, taxi to holding point runway two seven via Charlie, Golf.",
+  "transcript": "Bluebird 882, taxi to holding point runway 27 via C, G."
+ },
+ {
+  "id": "atc-2-02",
+  "level": 2,
+  "seed": 1096713853,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Polaris seven three four, wind two eight zero degrees, one five knots, runway three two, cleared to land.",
+  "transcript": "Polaris 734, wind 280 degrees 15 knots, runway 32, cleared to land."
+ },
+ {
+  "id": "atc-2-03",
+  "level": 2,
+  "seed": 1855015977,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Sierra Air six three three, proceed direct Lobos, climb and maintain flight level one four zero.",
+  "transcript": "Sierra Air 633, proceed direct LOBOS, climb and maintain flight level 140."
+ },
+ {
+  "id": "atc-2-04",
+  "level": 2,
+  "seed": 1998080466,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Bluebird six six one, taxi to holding point runway three two via Sierra, Whiskey.",
+  "transcript": "Bluebird 661, taxi to holding point runway 32 via S, W."
+ },
+ {
+  "id": "atc-2-05",
+  "level": 2,
+  "seed": 1556620233,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Bluebird three eight six, descend and maintain three thousand feet, Q N H one zero two six.",
+  "transcript": "Bluebird 386, descend and maintain 3,000 feet, QNH 1026."
+ },
+ {
+  "id": "atc-2-06",
+  "level": 2,
+  "seed": 1309942271,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Coral two zero one, wind zero four zero degrees, two four knots, runway one eight, cleared to land.",
+  "transcript": "Coral 201, wind 040 degrees 24 knots, runway 18, cleared to land."
+ },
+ {
+  "id": "atc-2-07",
+  "level": 2,
+  "seed": 1714861184,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Sierra Air five one, squawk five five zero two, contact approach on one one niner decimal niner.",
+  "transcript": "Sierra Air 51, squawk 5502, contact approach on 119.9."
+ },
+ {
+  "id": "atc-2-08",
+  "level": 2,
+  "seed": 1159555613,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Northwind one four two, proceed direct Lobos, climb and maintain flight level three two zero.",
+  "transcript": "Northwind 142, proceed direct LOBOS, climb and maintain flight level 320."
+ },
+ {
+  "id": "atc-2-09",
+  "level": 2,
+  "seed": 895219726,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath two niner three, turn right heading one four zero, reduce speed to two seven zero knots.",
+  "transcript": "FlightPath 293, turn right heading 140, reduce speed to 270 knots."
+ },
+ {
+  "id": "atc-2-10",
+  "level": 2,
+  "seed": 1485448823,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Coral one five two, cleared to descend to flight level two zero zero, contact departure on one three two decimal five.",
+  "transcript": "Coral 152, cleared to descend to flight level 200, contact departure on 132.5."
+ },
+ {
+  "id": "atc-2-11",
+  "level": 2,
+  "seed": 1768645361,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Coral two three one, descend and maintain three thousand five hundred feet, Q N H one zero zero niner.",
+  "transcript": "Coral 231, descend and maintain 3,500 feet, QNH 1009."
+ },
+ {
+  "id": "atc-2-12",
+  "level": 2,
+  "seed": 1067834357,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Sierra Air six eight four, cleared to descend to flight level one two zero, contact center on one two three decimal niner.",
+  "transcript": "Sierra Air 684, cleared to descend to flight level 120, contact center on 123.9."
+ },
+ {
+  "id": "atc-2-13",
+  "level": 2,
+  "seed": 1529751464,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath four zero two, taxi to holding point runway two two via Echo, Alpha.",
+  "transcript": "FlightPath 402, taxi to holding point runway 22 via E, A."
+ },
+ {
+  "id": "atc-2-14",
+  "level": 2,
+  "seed": 1407716660,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Polaris five two niner, proceed direct Colmo, climb and maintain flight level one seven zero.",
+  "transcript": "Polaris 529, proceed direct COLMO, climb and maintain flight level 170."
+ },
+ {
+  "id": "atc-2-15",
+  "level": 2,
+  "seed": 1213336497,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath seven three three, cleared to descend to flight level one three zero, contact approach on one one niner decimal four.",
+  "transcript": "FlightPath 733, cleared to descend to flight level 130, contact approach on 119.4."
+ },
+ {
+  "id": "atc-2-16",
+  "level": 2,
+  "seed": 644542067,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Polaris three two niner, cleared to descend to flight level two three zero, contact radar on one two four decimal four.",
+  "transcript": "Polaris 329, cleared to descend to flight level 230, contact radar on 124.4."
+ },
+ {
+  "id": "atc-2-17",
+  "level": 2,
+  "seed": 2094522079,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Coral niner niner five, squawk six six three four, contact ground on one two eight decimal three.",
+  "transcript": "Coral 995, squawk 6634, contact ground on 128.3."
+ },
+ {
+  "id": "atc-2-18",
+  "level": 2,
+  "seed": 1145174660,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Northwind seven four seven, wind one seven zero degrees, one three knots, runway zero five, cleared to land.",
+  "transcript": "Northwind 747, wind 170 degrees 13 knots, runway 05, cleared to land."
+ },
+ {
+  "id": "atc-2-19",
+  "level": 2,
+  "seed": 349455444,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath six niner four, wind zero five zero degrees, one eight knots, runway two two, cleared to land.",
+  "transcript": "FlightPath 694, wind 050 degrees 18 knots, runway 22, cleared to land."
+ },
+ {
+  "id": "atc-2-20",
+  "level": 2,
+  "seed": 79690150,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Bluebird three niner seven, climb and maintain flight level one niner zero, turn left heading three zero zero.",
+  "transcript": "Bluebird 397, climb and maintain flight level 190, turn left heading 300."
+ },
+ {
+  "id": "atc-2-21",
+  "level": 2,
+  "seed": 580018884,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Northwind eight seven two, climb and maintain flight level one six zero, turn right heading zero two zero.",
+  "transcript": "Northwind 872, climb and maintain flight level 160, turn right heading 020."
+ },
+ {
+  "id": "atc-2-22",
+  "level": 2,
+  "seed": 1347243636,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Polaris two niner seven, cleared to descend to flight level one two zero, contact radar on one one niner decimal seven.",
+  "transcript": "Polaris 297, cleared to descend to flight level 120, contact radar on 119.7."
+ },
+ {
+  "id": "atc-2-23",
+  "level": 2,
+  "seed": 550271266,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Northwind five five zero, cleared to descend to flight level one eight zero, contact center on one two five decimal four.",
+  "transcript": "Northwind 550, cleared to descend to flight level 180, contact center on 125.4."
+ },
+ {
+  "id": "atc-2-24",
+  "level": 2,
+  "seed": 2066535001,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Northwind four eight six, cleared to descend to flight level one niner zero, contact center on one two one decimal niner.",
+  "transcript": "Northwind 486, cleared to descend to flight level 190, contact center on 121.9."
+ },
+ {
+  "id": "atc-2-25",
+  "level": 2,
+  "seed": 948146485,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Polaris two niner seven, taxi to holding point runway three two via Hotel, Golf.",
+  "transcript": "Polaris 297, taxi to holding point runway 32 via H, G."
+ },
+ {
+  "id": "atc-2-26",
+  "level": 2,
+  "seed": 807492582,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Coral eight eight two, descend and maintain four thousand feet, Q N H one zero two one.",
+  "transcript": "Coral 882, descend and maintain 4,000 feet, QNH 1021."
+ },
+ {
+  "id": "atc-2-27",
+  "level": 2,
+  "seed": 1960451163,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Bluebird one niner, cleared to descend to flight level two zero zero, contact ground on one three one decimal five.",
+  "transcript": "Bluebird 19, cleared to descend to flight level 200, contact ground on 131.5."
+ },
+ {
+  "id": "atc-2-28",
+  "level": 2,
+  "seed": 1753070353,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Coral eight niner six, turn left heading zero niner zero, reduce speed to two eight zero knots.",
+  "transcript": "Coral 896, turn left heading 090, reduce speed to 280 knots."
+ },
+ {
+  "id": "atc-2-29",
+  "level": 2,
+  "seed": 865899639,
+  "voice": "Nora",
+  "voiceId": "d081b915-6623-4a44-bacf-80d0f1c90a03",
+  "speech": "Bluebird two seven two, cleared to descend to flight level one seven zero, contact center on one two eight decimal three.",
+  "transcript": "Bluebird 272, cleared to descend to flight level 170, contact center on 128.3."
+ },
+ {
+  "id": "atc-2-30",
+  "level": 2,
+  "seed": 1367252619,
+  "voice": "Alistair",
+  "voiceId": "d9d5c263-f84e-4752-97b5-3750fcc6fd2f",
+  "speech": "Sierra Air eight one eight, descend and maintain four thousand feet, Q N H one zero zero zero.",
+  "transcript": "Sierra Air 818, descend and maintain 4,000 feet, QNH 1000."
+ },
+ {
+  "id": "atc-3-01",
+  "level": 3,
+  "seed": 145633618,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird four niner six niner, taxi to holding point runway three two via Papa, Delta, Q N H one zero one zero, contact radar on one two one decimal five.",
+  "transcript": "Bluebird 4969, taxi to holding point runway 32 via P, D, QNH 1010, contact radar on 121.5."
+ },
+ {
+  "id": "atc-3-02",
+  "level": 3,
+  "seed": 1166397858,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air eight five niner zero, wind three two zero degrees, two five knots, runway one two, cleared for takeoff, contact radar on one two five decimal one.",
+  "transcript": "Sierra Air 8590, wind 320 degrees 25 knots, runway 12, cleared for takeoff, contact radar on 125.1."
+ },
+ {
+  "id": "atc-3-03",
+  "level": 3,
+  "seed": 464746483,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris one five niner zero, turn left heading two zero zero, descend and maintain six thousand feet, Q N H one zero zero seven.",
+  "transcript": "Polaris 1590, turn left heading 200, descend and maintain 6,000 feet, QNH 1007."
+ },
+ {
+  "id": "atc-3-04",
+  "level": 3,
+  "seed": 1163304342,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Polaris four zero zero five, turn left heading three one zero, descend and maintain three thousand feet, Q N H one zero zero five.",
+  "transcript": "Polaris 4005, turn left heading 310, descend and maintain 3,000 feet, QNH 1005."
+ },
+ {
+  "id": "atc-3-05",
+  "level": 3,
+  "seed": 1461490937,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Northwind four six five eight, taxi to holding point runway zero four via Alpha, Delta, Q N H one zero zero seven, contact approach on one two two decimal seven.",
+  "transcript": "Northwind 4658, taxi to holding point runway 04 via A, D, QNH 1007, contact approach on 122.7."
+ },
+ {
+  "id": "atc-3-06",
+  "level": 3,
+  "seed": 643732341,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "FlightPath niner seven, climb and maintain flight level three six zero, proceed direct Tulin, squawk four six four zero.",
+  "transcript": "FlightPath 97, climb and maintain flight level 360, proceed direct TULIN, squawk 4640."
+ },
+ {
+  "id": "atc-3-07",
+  "level": 3,
+  "seed": 1662943979,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Sierra Air four three niner, wind zero seven zero degrees, zero eight knots, runway one eight, cleared for takeoff, contact center on one two six decimal niner.",
+  "transcript": "Sierra Air 439, wind 070 degrees 08 knots, runway 18, cleared for takeoff, contact center on 126.9."
+ },
+ {
+  "id": "atc-3-08",
+  "level": 3,
+  "seed": 1177569107,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Polaris one five eight seven, taxi to holding point runway one eight via Lima, Alpha, Q N H one zero one one, contact tower on one three four decimal seven.",
+  "transcript": "Polaris 1587, taxi to holding point runway 18 via L, A, QNH 1011, contact tower on 134.7."
+ },
+ {
+  "id": "atc-3-09",
+  "level": 3,
+  "seed": 693711565,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "FlightPath five six one seven, turn right heading two six zero, descend and maintain four thousand feet, Q N H one zero zero zero.",
+  "transcript": "FlightPath 5617, turn right heading 260, descend and maintain 4,000 feet, QNH 1000."
+ },
+ {
+  "id": "atc-3-10",
+  "level": 3,
+  "seed": 438446455,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath niner two four eight, cleared to descend to flight level one zero zero, turn left heading one zero zero, contact radar on one two four decimal niner.",
+  "transcript": "FlightPath 9248, cleared to descend to flight level 100, turn left heading 100, contact radar on 124.9."
+ },
+ {
+  "id": "atc-3-11",
+  "level": 3,
+  "seed": 797488131,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Polaris seven zero one six, wind one eight zero degrees, one zero knots, runway zero niner left, cleared for takeoff, contact tower on one two six decimal one.",
+  "transcript": "Polaris 7016, wind 180 degrees 10 knots, runway 09L, cleared for takeoff, contact tower on 126.1."
+ },
+ {
+  "id": "atc-3-12",
+  "level": 3,
+  "seed": 1905199037,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Northwind niner zero zero niner, taxi to holding point runway two two via Bravo, Tango, Q N H one zero zero four, contact tower on one three three decimal one.",
+  "transcript": "Northwind 9009, taxi to holding point runway 22 via B, T, QNH 1004, contact tower on 133.1."
+ },
+ {
+  "id": "atc-3-13",
+  "level": 3,
+  "seed": 2023015910,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Bluebird one three niner zero, cleared to descend to flight level one one zero, turn right heading zero four zero, contact approach on one three zero decimal two.",
+  "transcript": "Bluebird 1390, cleared to descend to flight level 110, turn right heading 040, contact approach on 130.2."
+ },
+ {
+  "id": "atc-3-14",
+  "level": 3,
+  "seed": 477111590,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Coral two niner five one, climb and maintain flight level two niner zero, proceed direct Rivas, squawk two zero three one.",
+  "transcript": "Coral 2951, climb and maintain flight level 290, proceed direct RIVAS, squawk 2031."
+ },
+ {
+  "id": "atc-3-15",
+  "level": 3,
+  "seed": 1038930473,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Polaris seven six six seven, wind three five zero degrees, zero five knots, runway zero niner left, cleared for takeoff, contact tower on one two niner decimal two.",
+  "transcript": "Polaris 7667, wind 350 degrees 05 knots, runway 09L, cleared for takeoff, contact tower on 129.2."
+ },
+ {
+  "id": "atc-3-16",
+  "level": 3,
+  "seed": 27253803,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Bluebird four seven six five, reduce speed to one eight zero knots, cleared to descend to flight level one six zero, contact approach on one two seven decimal three.",
+  "transcript": "Bluebird 4765, reduce speed to 180 knots, cleared to descend to flight level 160, contact approach on 127.3."
+ },
+ {
+  "id": "atc-3-17",
+  "level": 3,
+  "seed": 1308332660,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Polaris three two seven seven, reduce speed to two eight zero knots, cleared to descend to flight level one four zero, contact tower on one one niner decimal four.",
+  "transcript": "Polaris 3277, reduce speed to 280 knots, cleared to descend to flight level 140, contact tower on 119.4."
+ },
+ {
+  "id": "atc-3-18",
+  "level": 3,
+  "seed": 1326739895,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Northwind six six eight zero, cleared to descend to flight level two three zero, turn right heading one zero zero, contact center on one two five decimal four.",
+  "transcript": "Northwind 6680, cleared to descend to flight level 230, turn right heading 100, contact center on 125.4."
+ },
+ {
+  "id": "atc-3-19",
+  "level": 3,
+  "seed": 804150722,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Polaris seven eight niner niner, reduce speed to two five zero knots, cleared to descend to flight level one seven zero, contact ground on one two three decimal four.",
+  "transcript": "Polaris 7899, reduce speed to 250 knots, cleared to descend to flight level 170, contact ground on 123.4."
+ },
+ {
+  "id": "atc-3-20",
+  "level": 3,
+  "seed": 1392582148,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Coral five eight seven four, reduce speed to one seven zero knots, cleared to descend to flight level one eight zero, contact tower on one two eight decimal one.",
+  "transcript": "Coral 5874, reduce speed to 170 knots, cleared to descend to flight level 180, contact tower on 128.1."
+ },
+ {
+  "id": "atc-3-21",
+  "level": 3,
+  "seed": 799747725,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Northwind niner eight eight zero, hold at Marek as published, expect further clearance at one six four zero, cleared to descend to flight level eight zero.",
+  "transcript": "Northwind 9880, hold at MAREK as published, expect further clearance at 1640, cleared to descend to flight level 80."
+ },
+ {
+  "id": "atc-3-22",
+  "level": 3,
+  "seed": 2095517538,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Polaris five zero three niner, turn left heading zero four zero, descend and maintain five thousand feet, Q N H one zero one zero.",
+  "transcript": "Polaris 5039, turn left heading 040, descend and maintain 5,000 feet, QNH 1010."
+ },
+ {
+  "id": "atc-3-23",
+  "level": 3,
+  "seed": 1952335815,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Polaris eight niner five two, turn left heading three one zero, descend and maintain six thousand feet, Q N H one zero one one.",
+  "transcript": "Polaris 8952, turn left heading 310, descend and maintain 6,000 feet, QNH 1011."
+ },
+ {
+  "id": "atc-3-24",
+  "level": 3,
+  "seed": 1029760928,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "FlightPath eight six eight three, turn right heading one four zero, descend and maintain four thousand five hundred feet, Q N H one zero two eight.",
+  "transcript": "FlightPath 8683, turn right heading 140, descend and maintain 4,500 feet, QNH 1028."
+ },
+ {
+  "id": "atc-3-25",
+  "level": 3,
+  "seed": 1589907653,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Polaris three seven five, hold at Lobos as published, expect further clearance at one four four zero, cleared to descend to flight level two two zero.",
+  "transcript": "Polaris 375, hold at LOBOS as published, expect further clearance at 1440, cleared to descend to flight level 220."
+ },
+ {
+  "id": "atc-3-26",
+  "level": 3,
+  "seed": 1809225135,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "FlightPath three seven seven niner, climb and maintain flight level one six zero, proceed direct Zafir, squawk four four two seven.",
+  "transcript": "FlightPath 3779, climb and maintain flight level 160, proceed direct ZAFIR, squawk 4427."
+ },
+ {
+  "id": "atc-3-27",
+  "level": 3,
+  "seed": 1389019047,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Polaris eight two two niner, hold at Lobos as published, expect further clearance at one eight zero five, cleared to descend to flight level one eight zero.",
+  "transcript": "Polaris 8229, hold at LOBOS as published, expect further clearance at 1805, cleared to descend to flight level 180."
+ },
+ {
+  "id": "atc-3-28",
+  "level": 3,
+  "seed": 603991114,
+  "voice": "Harrison",
+  "voiceId": "573e5163-59b3-4926-aab1-951ef2985f81",
+  "speech": "Bluebird five three six seven, climb and maintain flight level two six zero, proceed direct Orcas, squawk six one one six.",
+  "transcript": "Bluebird 5367, climb and maintain flight level 260, proceed direct ORCAS, squawk 6116."
+ },
+ {
+  "id": "atc-3-29",
+  "level": 3,
+  "seed": 1470105087,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air niner niner three, hold at Zafir as published, expect further clearance at one one five zero, cleared to descend to flight level one niner zero.",
+  "transcript": "Sierra Air 993, hold at ZAFIR as published, expect further clearance at 1150, cleared to descend to flight level 190."
+ },
+ {
+  "id": "atc-3-30",
+  "level": 3,
+  "seed": 1993023120,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath seven four three seven, hold at Zafir as published, expect further clearance at two two five zero, cleared to descend to flight level one seven zero.",
+  "transcript": "FlightPath 7437, hold at ZAFIR as published, expect further clearance at 2250, cleared to descend to flight level 170."
+ },
+ {
+  "id": "atc-4-01",
+  "level": 4,
+  "seed": 193904618,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath six one one two, taxi to holding point runway two three via Echo, Lima, wind zero six zero degrees, two four knots, Q N H one zero one niner, contact center on one two one decimal three two five.",
+  "transcript": "FlightPath 6112, taxi to holding point runway 23 via E, L, wind 060 degrees 24 knots, QNH 1019, contact center on 121.325."
+ },
+ {
+  "id": "atc-4-02",
+  "level": 4,
+  "seed": 1236081863,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air six niner three one, turn left heading one seven zero, descend and maintain three thousand feet, Q N H one zero two three, contact radar on one two niner decimal three five zero.",
+  "transcript": "Sierra Air 6931, turn left heading 170, descend and maintain 3,000 feet, QNH 1023, contact radar on 129.350."
+ },
+ {
+  "id": "atc-4-03",
+  "level": 4,
+  "seed": 1221960636,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Bluebird one two seven two, proceed direct Rivas, climb and maintain flight level two niner zero, reduce speed to two five zero knots, squawk three three four one.",
+  "transcript": "Bluebird 1272, proceed direct RIVAS, climb and maintain flight level 290, reduce speed to 250 knots, squawk 3341."
+ },
+ {
+  "id": "atc-4-04",
+  "level": 4,
+  "seed": 328528218,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Sierra Air one niner six, climb and maintain flight level one four zero, turn left heading one zero zero, squawk two two four five, contact ground on one three three decimal three seven five.",
+  "transcript": "Sierra Air 196, climb and maintain flight level 140, turn left heading 100, squawk 2245, contact ground on 133.375."
+ },
+ {
+  "id": "atc-4-05",
+  "level": 4,
+  "seed": 1366361641,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Polaris four six one five, hold at Orcas as published, expect further clearance at two three two zero, cleared to descend to flight level two two zero, reduce speed to two zero zero knots, Q N H one zero zero one.",
+  "transcript": "Polaris 4615, hold at ORCAS as published, expect further clearance at 2320, cleared to descend to flight level 220, reduce speed to 200 knots, QNH 1001."
+ },
+ {
+  "id": "atc-4-06",
+  "level": 4,
+  "seed": 2125006058,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Bluebird five seven eight eight, cleared to descend to flight level one eight zero, turn left heading two niner zero, reduce speed to two five zero knots, contact center on one three four decimal one seven five.",
+  "transcript": "Bluebird 5788, cleared to descend to flight level 180, turn left heading 290, reduce speed to 250 knots, contact center on 134.175."
+ },
+ {
+  "id": "atc-4-07",
+  "level": 4,
+  "seed": 1611026774,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Northwind four seven six eight, climb and maintain flight level two eight zero, turn right heading two three zero, squawk six one three zero, contact departure on one two zero decimal one.",
+  "transcript": "Northwind 4768, climb and maintain flight level 280, turn right heading 230, squawk 6130, contact departure on 120.1."
+ },
+ {
+  "id": "atc-4-08",
+  "level": 4,
+  "seed": 1195582601,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Coral two one seven one, climb and maintain flight level three two zero, turn right heading one eight zero, squawk six six seven five, contact center on one three one decimal two seven five.",
+  "transcript": "Coral 2171, climb and maintain flight level 320, turn right heading 180, squawk 6675, contact center on 131.275."
+ },
+ {
+  "id": "atc-4-09",
+  "level": 4,
+  "seed": 492203404,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Northwind four five niner two, taxi to holding point runway one two via Alpha, Papa, wind three one zero degrees, zero seven knots, Q N H one zero two one, contact departure on one one eight decimal four.",
+  "transcript": "Northwind 4592, taxi to holding point runway 12 via A, P, wind 310 degrees 07 knots, QNH 1021, contact departure on 118.4."
+ },
+ {
+  "id": "atc-4-10",
+  "level": 4,
+  "seed": 1538927734,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird niner niner zero six, turn left heading three two zero, descend and maintain five thousand feet, Q N H one zero zero five, contact departure on one two one decimal eight.",
+  "transcript": "Bluebird 9906, turn left heading 320, descend and maintain 5,000 feet, QNH 1005, contact departure on 121.8."
+ },
+ {
+  "id": "atc-4-11",
+  "level": 4,
+  "seed": 1973814548,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air six two two six, cleared to descend to flight level one six zero, turn right heading one zero zero, reduce speed to two four zero knots, contact ground on one three three decimal zero two five.",
+  "transcript": "Sierra Air 6226, cleared to descend to flight level 160, turn right heading 100, reduce speed to 240 knots, contact ground on 133.025."
+ },
+ {
+  "id": "atc-4-12",
+  "level": 4,
+  "seed": 595080070,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath two niner five six, turn left heading zero one zero, descend and maintain eight thousand feet, Q N H one zero zero two, contact tower on one one eight decimal two five zero.",
+  "transcript": "FlightPath 2956, turn left heading 010, descend and maintain 8,000 feet, QNH 1002, contact tower on 118.250."
+ },
+ {
+  "id": "atc-4-13",
+  "level": 4,
+  "seed": 368796709,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Bluebird niner zero eight six, taxi to holding point runway one four via Whiskey, Kilo, wind zero two zero degrees, zero five knots, Q N H one zero two zero, contact tower on one one niner decimal one.",
+  "transcript": "Bluebird 9086, taxi to holding point runway 14 via W, K, wind 020 degrees 05 knots, QNH 1020, contact tower on 119.1."
+ },
+ {
+  "id": "atc-4-14",
+  "level": 4,
+  "seed": 1693990167,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Bluebird eight zero six three, climb and maintain flight level three seven zero, turn left heading two two zero, squawk four five one five, contact tower on one one eight decimal two two five.",
+  "transcript": "Bluebird 8063, climb and maintain flight level 370, turn left heading 220, squawk 4515, contact tower on 118.225."
+ },
+ {
+  "id": "atc-4-15",
+  "level": 4,
+  "seed": 864524449,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Sierra Air five one seven six, proceed direct Venta, climb and maintain flight level three seven zero, reduce speed to one seven zero knots, squawk five three one two.",
+  "transcript": "Sierra Air 5176, proceed direct VENTA, climb and maintain flight level 370, reduce speed to 170 knots, squawk 5312."
+ },
+ {
+  "id": "atc-4-16",
+  "level": 4,
+  "seed": 1557449186,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Bluebird seven niner three five, cleared to descend to flight level one niner zero, turn left heading two four zero, reduce speed to one six zero knots, contact tower on one two niner decimal three seven five.",
+  "transcript": "Bluebird 7935, cleared to descend to flight level 190, turn left heading 240, reduce speed to 160 knots, contact tower on 129.375."
+ },
+ {
+  "id": "atc-4-17",
+  "level": 4,
+  "seed": 522143241,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Polaris eight niner four three, taxi to holding point runway three zero via Charlie, Whiskey, wind two three zero degrees, zero seven knots, Q N H one zero zero eight, contact tower on one two eight decimal three five zero.",
+  "transcript": "Polaris 8943, taxi to holding point runway 30 via C, W, wind 230 degrees 07 knots, QNH 1008, contact tower on 128.350."
+ },
+ {
+  "id": "atc-4-18",
+  "level": 4,
+  "seed": 1508305130,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Northwind niner five seven five, cleared to descend to flight level one four zero, turn left heading zero three zero, reduce speed to one seven zero knots, contact departure on one three five decimal zero five zero.",
+  "transcript": "Northwind 9575, cleared to descend to flight level 140, turn left heading 030, reduce speed to 170 knots, contact departure on 135.050."
+ },
+ {
+  "id": "atc-4-19",
+  "level": 4,
+  "seed": 1258846000,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird one six zero zero, climb and maintain flight level one niner zero, turn right heading two two zero, squawk four three six one, contact departure on one three zero decimal three seven five.",
+  "transcript": "Bluebird 1600, climb and maintain flight level 190, turn right heading 220, squawk 4361, contact departure on 130.375."
+ },
+ {
+  "id": "atc-4-20",
+  "level": 4,
+  "seed": 557990499,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air seven zero four zero, turn right heading one seven zero, descend and maintain four thousand feet, Q N H one zero zero three, contact tower on one two seven decimal six.",
+  "transcript": "Sierra Air 7040, turn right heading 170, descend and maintain 4,000 feet, QNH 1003, contact tower on 127.6."
+ },
+ {
+  "id": "atc-4-21",
+  "level": 4,
+  "seed": 1019476566,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath seven two niner three, turn left heading three three zero, descend and maintain four thousand five hundred feet, Q N H niner niner niner, contact ground on one three four decimal one.",
+  "transcript": "FlightPath 7293, turn left heading 330, descend and maintain 4,500 feet, QNH 999, contact ground on 134.1."
+ },
+ {
+  "id": "atc-4-22",
+  "level": 4,
+  "seed": 1565546392,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Sierra Air one zero six, cleared to descend to flight level one niner zero, turn right heading three five zero, reduce speed to two eight zero knots, contact ground on one two three decimal five.",
+  "transcript": "Sierra Air 106, cleared to descend to flight level 190, turn right heading 350, reduce speed to 280 knots, contact ground on 123.5."
+ },
+ {
+  "id": "atc-4-23",
+  "level": 4,
+  "seed": 540350313,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "FlightPath seven niner seven zero, hold at Rivas as published, expect further clearance at one two two zero, cleared to descend to flight level one five zero, reduce speed to two three zero knots, Q N H one zero zero six.",
+  "transcript": "FlightPath 7970, hold at RIVAS as published, expect further clearance at 1220, cleared to descend to flight level 150, reduce speed to 230 knots, QNH 1006."
+ },
+ {
+  "id": "atc-4-24",
+  "level": 4,
+  "seed": 2061066019,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Bluebird five one six niner, taxi to holding point runway one two via Whiskey, Kilo, wind one six zero degrees, one six knots, Q N H one zero two six, contact ground on one two seven decimal zero five zero.",
+  "transcript": "Bluebird 5169, taxi to holding point runway 12 via W, K, wind 160 degrees 16 knots, QNH 1026, contact ground on 127.050."
+ },
+ {
+  "id": "atc-4-25",
+  "level": 4,
+  "seed": 1095404944,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Coral one zero five two, turn right heading zero six zero, descend and maintain four thousand five hundred feet, Q N H one zero one seven, contact tower on one one niner decimal seven.",
+  "transcript": "Coral 1052, turn right heading 060, descend and maintain 4,500 feet, QNH 1017, contact tower on 119.7."
+ },
+ {
+  "id": "atc-4-26",
+  "level": 4,
+  "seed": 949695401,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Coral six five three three, taxi to holding point runway two seven via Golf, Bravo, wind one niner zero degrees, one zero knots, Q N H one zero one two, contact departure on one two seven decimal three seven five.",
+  "transcript": "Coral 6533, taxi to holding point runway 27 via G, B, wind 190 degrees 10 knots, QNH 1012, contact departure on 127.375."
+ },
+ {
+  "id": "atc-4-27",
+  "level": 4,
+  "seed": 413289173,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Coral six eight eight, proceed direct Marek, climb and maintain flight level two six zero, reduce speed to one seven zero knots, squawk three one one four.",
+  "transcript": "Coral 688, proceed direct MAREK, climb and maintain flight level 260, reduce speed to 170 knots, squawk 3114."
+ },
+ {
+  "id": "atc-4-28",
+  "level": 4,
+  "seed": 1906072911,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Sierra Air three four seven seven, cleared to descend to flight level one one zero, turn right heading two eight zero, reduce speed to two eight zero knots, contact approach on one two one decimal four.",
+  "transcript": "Sierra Air 3477, cleared to descend to flight level 110, turn right heading 280, reduce speed to 280 knots, contact approach on 121.4."
+ },
+ {
+  "id": "atc-4-29",
+  "level": 4,
+  "seed": 1256114824,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "FlightPath niner two six one, taxi to holding point runway zero five via Whiskey, Mike, wind three six zero degrees, zero four knots, Q N H one zero one zero, contact departure on one three four decimal three seven five.",
+  "transcript": "FlightPath 9261, taxi to holding point runway 05 via W, M, wind 360 degrees 04 knots, QNH 1010, contact departure on 134.375."
+ },
+ {
+  "id": "atc-4-30",
+  "level": 4,
+  "seed": 1865379917,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris six six three, proceed direct Palma, climb and maintain flight level one seven zero, reduce speed to two two zero knots, squawk one five seven five.",
+  "transcript": "Polaris 663, proceed direct PALMA, climb and maintain flight level 170, reduce speed to 220 knots, squawk 1575."
+ },
+ {
+  "id": "atc-5-01",
+  "level": 5,
+  "seed": 242175618,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Northwind one niner one five, climb and maintain flight level two three zero, proceed direct Rivas, squawk two three zero six, reduce speed to two four zero knots, contact radar on one three four decimal two two five.",
+  "transcript": "Northwind 1915, climb and maintain flight level 230, proceed direct RIVAS, squawk 2306, reduce speed to 240 knots, contact radar on 134.225."
+ },
+ {
+  "id": "atc-5-02",
+  "level": 5,
+  "seed": 1305765868,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Bluebird niner one zero one, turn left heading three two zero, cleared to descend to flight level one eight zero, reduce speed to one seven zero knots, contact departure on one three three decimal three five zero.",
+  "transcript": "Bluebird 9101, turn left heading 320, cleared to descend to flight level 180, reduce speed to 170 knots, contact departure on 133.350."
+ },
+ {
+  "id": "atc-5-03",
+  "level": 5,
+  "seed": 1979174789,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Coral one niner one, taxi to holding point runway three zero via Lima, Sierra, wind zero two zero degrees, zero five knots, Q N H one zero two one, squawk six five one seven, contact center on one three four decimal one seven five.",
+  "transcript": "Coral 191, taxi to holding point runway 30 via L, S, wind 020 degrees 05 knots, QNH 1021, squawk 6517, contact center on 134.175."
+ },
+ {
+  "id": "atc-5-04",
+  "level": 5,
+  "seed": 1641235741,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Northwind three niner six two, climb and maintain flight level three two zero, proceed direct Sonex, squawk one seven five five, reduce speed to two two zero knots, contact center on one three three decimal zero two five.",
+  "transcript": "Northwind 3962, climb and maintain flight level 320, proceed direct SONEX, squawk 1755, reduce speed to 220 knots, contact center on 133.025."
+ },
+ {
+  "id": "atc-5-05",
+  "level": 5,
+  "seed": 1271232345,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Northwind four four five two, turn right heading three three zero, cleared to descend to flight level one four zero, reduce speed to two eight zero knots, contact approach on one two zero decimal seven.",
+  "transcript": "Northwind 4452, turn right heading 330, cleared to descend to flight level 140, reduce speed to 280 knots, contact approach on 120.7."
+ },
+ {
+  "id": "atc-5-06",
+  "level": 5,
+  "seed": 1458796128,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Sierra Air four seven seven niner, taxi to holding point runway zero five via Papa, November, wind one two zero degrees, one niner knots, Q N H niner niner eight, squawk five five one zero, contact departure on one two five decimal one two five.",
+  "transcript": "Sierra Air 4779, taxi to holding point runway 05 via P, N, wind 120 degrees 19 knots, QNH 998, squawk 5510, contact departure on 125.125."
+ },
+ {
+  "id": "atc-5-07",
+  "level": 5,
+  "seed": 1559109569,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Northwind niner four five niner, wind two three zero degrees, zero seven knots, runway one eight right, line up and wait, squawk three one seven two, contact radar on one two six decimal three five zero.",
+  "transcript": "Northwind 9459, wind 230 degrees 07 knots, runway 18R, line up and wait, squawk 3172, contact radar on 126.350."
+ },
+ {
+  "id": "atc-5-08",
+  "level": 5,
+  "seed": 1213596095,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Bluebird four three zero eight, wind one one zero degrees, one five knots, runway one eight right, line up and wait, squawk five one three seven, contact approach on one three three decimal one seven five.",
+  "transcript": "Bluebird 4308, wind 110 degrees 15 knots, runway 18R, line up and wait, squawk 5137, contact approach on 133.175."
+ },
+ {
+  "id": "atc-5-09",
+  "level": 5,
+  "seed": 290695243,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Northwind niner two seven niner, hold at Lobos as published, expect further clearance at two two two zero, descend and maintain four thousand feet, reduce speed to one niner zero knots, Q N H one zero two one, contact departure on one two five decimal zero seven five.",
+  "transcript": "Northwind 9279, hold at LOBOS as published, expect further clearance at 2220, descend and maintain 4,000 feet, reduce speed to 190 knots, QNH 1021, contact departure on 125.075."
+ },
+ {
+  "id": "atc-5-10",
+  "level": 5,
+  "seed": 491925366,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "FlightPath four zero four, turn left heading zero three zero, cleared to descend to flight level one zero zero, reduce speed to two zero zero knots, contact radar on one two five decimal one.",
+  "transcript": "FlightPath 404, turn left heading 030, cleared to descend to flight level 100, reduce speed to 200 knots, contact radar on 125.1."
+ },
+ {
+  "id": "atc-5-11",
+  "level": 5,
+  "seed": 1002657318,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Bluebird four four seven seven, cleared to descend to flight level one eight zero, turn left heading one three zero, reduce speed to two eight zero knots, Q N H one zero one five, contact ground on one three three decimal two two five.",
+  "transcript": "Bluebird 4477, cleared to descend to flight level 180, turn left heading 130, reduce speed to 280 knots, QNH 1015, contact ground on 133.225."
+ },
+ {
+  "id": "atc-5-12",
+  "level": 5,
+  "seed": 1432444750,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "FlightPath four six zero four, cleared to descend to flight level one three zero, turn right heading three five zero, reduce speed to two five zero knots, Q N H one zero zero niner, contact departure on one two five decimal three two five.",
+  "transcript": "FlightPath 4604, cleared to descend to flight level 130, turn right heading 350, reduce speed to 250 knots, QNH 1009, contact departure on 125.325."
+ },
+ {
+  "id": "atc-5-13",
+  "level": 5,
+  "seed": 862061155,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "Northwind two one five six, turn right heading one zero zero, cleared to descend to flight level one four zero, reduce speed to two six zero knots, contact departure on one one eight decimal three.",
+  "transcript": "Northwind 2156, turn right heading 100, cleared to descend to flight level 140, reduce speed to 260 knots, contact departure on 118.3."
+ },
+ {
+  "id": "atc-5-14",
+  "level": 5,
+  "seed": 763385097,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Bluebird eight one two one, turn right heading one five zero, cleared to descend to flight level two one zero, reduce speed to two eight zero knots, contact ground on one three one decimal one.",
+  "transcript": "Bluebird 8121, turn right heading 150, cleared to descend to flight level 210, reduce speed to 280 knots, contact ground on 131.1."
+ },
+ {
+  "id": "atc-5-15",
+  "level": 5,
+  "seed": 690118425,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "FlightPath niner seven niner five, climb and maintain flight level one six zero, proceed direct Palma, squawk two two seven seven, reduce speed to one niner zero knots, contact departure on one two five decimal niner.",
+  "transcript": "FlightPath 9795, climb and maintain flight level 160, proceed direct PALMA, squawk 2277, reduce speed to 190 knots, contact departure on 125.9."
+ },
+ {
+  "id": "atc-5-16",
+  "level": 5,
+  "seed": 940160922,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Northwind niner six niner two, turn right heading one two zero, cleared to descend to flight level one seven zero, reduce speed to one seven zero knots, contact ground on one one eight decimal three.",
+  "transcript": "Northwind 9692, turn right heading 120, cleared to descend to flight level 170, reduce speed to 170 knots, contact ground on 118.3."
+ },
+ {
+  "id": "atc-5-17",
+  "level": 5,
+  "seed": 1689870365,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Sierra Air two two seven niner, cleared to descend to flight level two three zero, turn right heading zero eight zero, reduce speed to one niner zero knots, Q N H niner niner niner, contact approach on one two niner decimal zero five zero.",
+  "transcript": "Sierra Air 2279, cleared to descend to flight level 230, turn right heading 080, reduce speed to 190 knots, QNH 999, contact approach on 129.050."
+ },
+ {
+  "id": "atc-5-18",
+  "level": 5,
+  "seed": 1713541278,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Coral seven one eight three, cleared to descend to flight level one five zero, turn right heading one three zero, reduce speed to two two zero knots, Q N H one zero two one, contact departure on one three three decimal two.",
+  "transcript": "Coral 7183, cleared to descend to flight level 150, turn right heading 130, reduce speed to 220 knots, QNH 1021, contact departure on 133.2."
+ },
+ {
+  "id": "atc-5-19",
+  "level": 5,
+  "seed": 1239205407,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Bluebird six four seven four, taxi to holding point runway three six via Sierra, Echo, wind two niner zero degrees, zero seven knots, Q N H niner niner eight, squawk five one one one, contact approach on one one niner decimal one seven five.",
+  "transcript": "Bluebird 6474, taxi to holding point runway 36 via S, E, wind 290 degrees 07 knots, QNH 998, squawk 5111, contact approach on 119.175."
+ },
+ {
+  "id": "atc-5-20",
+  "level": 5,
+  "seed": 1674697770,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air four zero five two, taxi to holding point runway one eight via Papa, Lima, wind one five zero degrees, one three knots, Q N H one zero zero one, squawk six six six five, contact tower on one two two decimal three seven five.",
+  "transcript": "Sierra Air 4052, taxi to holding point runway 18 via P, L, wind 150 degrees 13 knots, QNH 1001, squawk 6665, contact tower on 122.375."
+ },
+ {
+  "id": "atc-5-21",
+  "level": 5,
+  "seed": 1609131660,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris niner one one five, taxi to holding point runway three six via Bravo, Foxtrot, wind one niner zero degrees, one one knots, Q N H one zero zero one, squawk three zero zero one, contact tower on one two eight decimal one.",
+  "transcript": "Polaris 9115, taxi to holding point runway 36 via B, F, wind 190 degrees 11 knots, QNH 1001, squawk 3001, contact tower on 128.1."
+ },
+ {
+  "id": "atc-5-22",
+  "level": 5,
+  "seed": 2058331528,
+  "voice": "Juan",
+  "voiceId": "6b528d43-c056-4a2f-9d82-1591a7ba13b0",
+  "speech": "FlightPath six eight one, climb and maintain flight level three eight zero, proceed direct Colmo, squawk six six three two, reduce speed to two four zero knots, contact approach on one two three decimal eight.",
+  "transcript": "FlightPath 681, climb and maintain flight level 380, proceed direct COLMO, squawk 6632, reduce speed to 240 knots, contact approach on 123.8."
+ },
+ {
+  "id": "atc-5-23",
+  "level": 5,
+  "seed": 95292350,
+  "voice": "Marisol",
+  "voiceId": "75e72cd5-011b-4130-a474-e8b1ab341f04",
+  "speech": "Bluebird six eight one three, climb and maintain flight level two two zero, proceed direct Tulin, squawk one seven four two, reduce speed to one niner zero knots, contact approach on one three five decimal one.",
+  "transcript": "Bluebird 6813, climb and maintain flight level 220, proceed direct TULIN, squawk 1742, reduce speed to 190 knots, contact approach on 135.1."
+ },
+ {
+  "id": "atc-5-24",
+  "level": 5,
+  "seed": 2094538634,
+  "voice": "Luc",
+  "voiceId": "04e867c7-9e41-5cff-80d3-5284e74d7bd1",
+  "speech": "Coral five three one, taxi to holding point runway one four via Kilo, Echo, wind one one zero degrees, one two knots, Q N H one zero zero zero, squawk two six one three, contact ground on one three three decimal four.",
+  "transcript": "Coral 531, taxi to holding point runway 14 via K, E, wind 110 degrees 12 knots, QNH 1000, squawk 2613, contact ground on 133.4."
+ },
+ {
+  "id": "atc-5-25",
+  "level": 5,
+  "seed": 1944301065,
+  "voice": "Alexey",
+  "voiceId": "7c2133e5-68ab-511f-9aed-9a67664382b1",
+  "speech": "Northwind eight two niner five, turn left heading two seven zero, cleared to descend to flight level one seven zero, reduce speed to two five zero knots, contact tower on one two seven decimal four.",
+  "transcript": "Northwind 8295, turn left heading 270, cleared to descend to flight level 170, reduce speed to 250 knots, contact tower on 127.4."
+ },
+ {
+  "id": "atc-5-26",
+  "level": 5,
+  "seed": 1878883785,
+  "voice": "Anika",
+  "voiceId": "4b2dc8f3-5e8b-59a9-9a5c-85620e44c033",
+  "speech": "Sierra Air niner seven eight niner, wind one niner zero degrees, two four knots, runway two two, line up and wait, squawk five zero seven five, contact tower on one one niner decimal one seven five.",
+  "transcript": "Sierra Air 9789, wind 190 degrees 24 knots, runway 22, line up and wait, squawk 5075, contact tower on 119.175."
+ },
+ {
+  "id": "atc-5-27",
+  "level": 5,
+  "seed": 922321995,
+  "voice": "Imogen",
+  "voiceId": "3811e986-0891-47cf-a1f5-78a1d62a547a",
+  "speech": "Coral one eight six five, hold at Marek as published, expect further clearance at one one four zero, descend and maintain three thousand feet, reduce speed to two seven zero knots, Q N H one zero one five, contact ground on one two seven decimal five.",
+  "transcript": "Coral 1865, hold at MAREK as published, expect further clearance at 1140, descend and maintain 3,000 feet, reduce speed to 270 knots, QNH 1015, contact ground on 127.5."
+ },
+ {
+  "id": "atc-5-28",
+  "level": 5,
+  "seed": 1921534699,
+  "voice": "Grady",
+  "voiceId": "e2a2d2e6-9ed2-59cd-82af-feaa27f8a678",
+  "speech": "Polaris five two zero five, cleared to descend to flight level one six zero, turn left heading two four zero, reduce speed to two three zero knots, Q N H one zero one four, contact approach on one two zero decimal three seven five.",
+  "transcript": "Polaris 5205, cleared to descend to flight level 160, turn left heading 240, reduce speed to 230 knots, QNH 1014, contact approach on 120.375."
+ },
+ {
+  "id": "atc-5-29",
+  "level": 5,
+  "seed": 287774216,
+  "voice": "Holden",
+  "voiceId": "3c9d6053-6334-592c-8997-4e325286af3f",
+  "speech": "Sierra Air four zero eight zero, hold at Palma as published, expect further clearance at one two one five, descend and maintain eight thousand feet, reduce speed to two two zero knots, Q N H one zero two six, contact center on one three zero decimal one five zero.",
+  "transcript": "Sierra Air 4080, hold at PALMA as published, expect further clearance at 1215, descend and maintain 8,000 feet, reduce speed to 220 knots, QNH 1026, contact center on 130.150."
+ },
+ {
+  "id": "atc-5-30",
+  "level": 5,
+  "seed": 1224951751,
+  "voice": "Faye",
+  "voiceId": "d198dc0b-c4e5-5198-aa1d-ecf5ca0927c4",
+  "speech": "Polaris four six six niner, hold at Zafir as published, expect further clearance at two three three five, descend and maintain four thousand feet, reduce speed to two eight zero knots, Q N H one zero one six, contact center on one two two decimal eight.",
+  "transcript": "Polaris 4669, hold at ZAFIR as published, expect further clearance at 2335, descend and maintain 4,000 feet, reduce speed to 280 knots, QNH 1016, contact center on 122.8."
+ }
+]

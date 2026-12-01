@@ -1,0 +1,429 @@
+/*
+ * AON · Sudoku de figuras — cuadrícula neón cian/oro (prefijo ax-sudoku-).
+ */
+
+.ax-sudoku {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.ax-sudoku-prompt {
+  margin: 0;
+  max-width: 440px;
+  color: var(--cx-ink-2);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.ax-sudoku-prompt strong {
+  color: var(--cx-gold);
+}
+.ax-sudoku-prompt:focus,
+.fd-shell .ax-sudoku-prompt:focus-visible {
+  /* Recibe el foco sólo para lectores de pantalla al cambiar de reactivo. */
+  outline: none;
+}
+
+/* El chip del marco se oculta en móvil: aquí se repite el avance. */
+.ax-sudoku-count {
+  display: none;
+  color: var(--ax-cyan);
+  font-family: var(--cx-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+@media (max-width: 560px) {
+  .ax-sudoku-count {
+    display: block;
+  }
+}
+
+/* ── Cuadrícula ─────────────────────────────────────────────────────── */
+.ax-sudoku-board {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 350px);
+  padding: 12px;
+  border: 1px solid rgba(95, 212, 230, 0.34);
+  border-radius: 14px;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05), transparent 40%),
+    radial-gradient(120% 100% at 50% 0%, rgba(13, 47, 82, 0.6), rgba(3, 10, 24, 0.8));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 30px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(3, 10, 24, 0.6),
+    0 0 34px -12px rgba(95, 212, 230, 0.6);
+  animation: ax-sudoku-board-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ax-sudoku-board-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ax-sudoku-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.ax-sudoku-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid rgba(95, 212, 230, 0.2);
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 40%, rgba(10, 34, 66, 0.8), rgba(4, 14, 30, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.4);
+  color: #6fe6f5;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.ax-sudoku-cell .ax-sudoku-glyph {
+  width: 68%;
+  height: 68%;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+/* Tubo de neón: halo difuso + núcleo claro. */
+.ax-sudoku-glyph {
+  overflow: visible;
+}
+.ax-sudoku-glyph-halo {
+  opacity: 0.28;
+}
+.ax-sudoku-glyph-core {
+  stroke: rgba(255, 255, 255, 0.85);
+}
+.ax-sudoku-drop,
+.ax-sudoku-reveal {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.ax-sudoku-drop .ax-sudoku-glyph,
+.ax-sudoku-reveal .ax-sudoku-glyph {
+  width: 68%;
+  height: 68%;
+}
+.ax-sudoku-drop {
+  animation: ax-sudoku-drop 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+}
+@keyframes ax-sudoku-drop {
+  from {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* Revelado escalonado de la cadena de deducciones (Práctica/Tutorial). */
+.ax-sudoku-reveal {
+  animation: ax-sudoku-reveal 0.42s ease-out both;
+  animation-delay: calc(0.2s + var(--ax-step, 0) * 0.45s);
+}
+@keyframes ax-sudoku-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+    filter: brightness(2.2);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+}
+.ax-sudoku-cell.is-empty {
+  background: rgba(3, 10, 24, 0.35);
+  border-style: dashed;
+  border-color: rgba(143, 163, 194, 0.18);
+}
+.ax-sudoku-cell.is-line {
+  background: rgba(95, 212, 230, 0.13);
+  animation: ax-sudoku-line 0.5s ease-out both;
+}
+@keyframes ax-sudoku-line {
+  from {
+    background: rgba(95, 212, 230, 0.35);
+  }
+  to {
+    background: rgba(95, 212, 230, 0.13);
+  }
+}
+.ax-sudoku-cell.is-target {
+  border: 1.5px solid var(--cx-gold);
+  background: radial-gradient(circle, rgba(227, 201, 138, 0.16), rgba(227, 201, 138, 0.04) 70%);
+  color: var(--cx-gold);
+  box-shadow:
+    0 0 16px rgba(227, 201, 138, 0.4),
+    inset 0 0 10px rgba(227, 201, 138, 0.15);
+}
+/* Anillo pulsante que señala la celda «?». */
+.ax-sudoku-ring {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid rgba(227, 201, 138, 0.85);
+  border-radius: 11px;
+  pointer-events: none;
+  animation: ax-sudoku-ring 1.5s ease-out infinite;
+}
+@keyframes ax-sudoku-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+.ax-sudoku-cell.is-target .ax-sudoku-glyph {
+  filter: drop-shadow(0 0 5px rgba(227, 201, 138, 0.7));
+}
+.ax-sudoku-cell.is-preview .ax-sudoku-glyph {
+  opacity: 0.75;
+}
+.ax-sudoku-q {
+  color: var(--cx-gold);
+  font-family: var(--cx-mono);
+  font-size: clamp(1.1rem, 5vw, 1.5rem);
+  font-weight: 800;
+  text-shadow: 0 0 10px rgba(227, 201, 138, 0.7);
+  animation: cx-blink 1.6s ease-in-out infinite;
+}
+.ax-sudoku-cell.is-correct {
+  border-color: var(--cx-green);
+  color: var(--cx-green);
+  box-shadow: 0 0 18px rgba(127, 214, 164, 0.4);
+}
+.ax-sudoku-cell.is-wrong {
+  border-color: var(--cx-red);
+  color: var(--cx-green);
+  box-shadow: 0 0 18px rgba(240, 130, 110, 0.4);
+}
+.ax-sudoku-cell.is-correct .ax-sudoku-glyph,
+.ax-sudoku-cell.is-wrong .ax-sudoku-glyph {
+  filter: drop-shadow(0 0 5px rgba(127, 214, 164, 0.7));
+}
+.ax-sudoku-cell.is-aux {
+  border: 1px dashed rgba(227, 201, 138, 0.6);
+  color: rgba(227, 201, 138, 0.8);
+}
+.ax-sudoku-cell.is-aux .ax-sudoku-glyph {
+  filter: none;
+  opacity: 0.85;
+}
+.ax-sudoku-cell.is-aux .ax-sudoku-glyph-core {
+  stroke: rgba(255, 245, 220, 0.6);
+}
+.ax-sudoku-step {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: var(--cx-gold);
+  font-family: var(--cx-mono);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+/* ── Paleta de figuras ──────────────────────────────────────────────── */
+.ax-sudoku-palette {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 440px);
+}
+.ax-sudoku-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 66px;
+  padding: 16px 2px 8px;
+  border: 1px solid rgba(143, 163, 194, 0.28);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(22, 61, 112, 0.35), rgba(5, 15, 34, 0.85));
+  color: var(--ax-cyan);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    transform 0.12s;
+}
+.ax-sudoku-pick:not(:disabled):hover {
+  border-color: rgba(227, 201, 138, 0.5);
+  transform: translateY(-1px);
+}
+.ax-sudoku-pick:disabled {
+  cursor: default;
+}
+.fd-shell .ax-sudoku-pick:disabled {
+  opacity: 1;
+}
+.ax-sudoku-pick {
+  color: #6fe6f5;
+}
+.ax-sudoku-pick .ax-sudoku-glyph {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 0 3px currentColor);
+  transition: transform 0.15s ease;
+}
+.ax-sudoku-pick:not(:disabled):hover .ax-sudoku-glyph {
+  transform: scale(1.08);
+}
+.ax-sudoku-pick:not(:disabled):active {
+  transform: translateY(1px) scale(0.95);
+}
+.ax-sudoku-pick.is-selected .ax-sudoku-glyph {
+  transform: scale(1.12);
+}
+.ax-sudoku-key {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  color: var(--cx-gold);
+  font-family: var(--cx-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+.ax-sudoku-pick-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--cx-ink-3);
+  font-size: 0.64rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ax-sudoku-pick.is-selected {
+  border-color: var(--cx-gold);
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(227, 201, 138, 0.22),
+    rgba(227, 201, 138, 0.05) 75%
+  );
+  color: var(--cx-gold);
+  box-shadow: 0 0 20px -4px rgba(227, 201, 138, 0.55);
+}
+.ax-sudoku-pick.is-selected .ax-sudoku-pick-name {
+  color: var(--cx-gold);
+}
+.ax-sudoku-pick.is-correct {
+  border-color: rgba(127, 214, 164, 0.8);
+  background: rgba(127, 214, 164, 0.12);
+  color: var(--cx-green);
+}
+.ax-sudoku-pick.is-wrong {
+  border-color: rgba(240, 130, 110, 0.8);
+  background: rgba(240, 130, 110, 0.12);
+  color: var(--cx-red);
+}
+.ax-sudoku-pick:focus-visible,
+.ax-sudoku-skip:focus-visible {
+  outline: 2px solid var(--cx-gold);
+  outline-offset: 2px;
+}
+@media (max-width: 400px) {
+  .ax-sudoku-pick-name {
+    display: none;
+  }
+  .ax-sudoku-pick {
+    min-height: 56px;
+  }
+}
+
+/* ── Acciones y retroalimentación ───────────────────────────────────── */
+.ax-sudoku-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  margin-top: 2px;
+}
+.ax-sudoku-skip {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cx-ink-3);
+  font-family: var(--cx-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ax-sudoku-skip:hover {
+  color: var(--cx-ink);
+  border-color: var(--cx-line-strong);
+}
+.ax-sudoku > .cx-feedback {
+  align-self: stretch;
+  margin-top: 0;
+}
+.ax-sudoku-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding-left: 20px;
+}
+.ax-sudoku-steps li {
+  animation: ax-sudoku-step 0.35s ease-out both;
+  animation-delay: calc(0.2s + var(--ax-step, 0) * 0.45s);
+}
+@keyframes ax-sudoku-step {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ax-sudoku-board,
+  .ax-sudoku-drop,
+  .ax-sudoku-reveal,
+  .ax-sudoku-ring,
+  .ax-sudoku-cell.is-line,
+  .ax-sudoku-steps li,
+  .ax-sudoku-q {
+    animation: none;
+  }
+  .ax-sudoku-ring {
+    opacity: 0.6;
+  }
+  .ax-sudoku-pick:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* Pantallas táctiles: «Saltar» con la misma altura táctil que «Responder». */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .ax-sudoku-skip {
+    min-height: 44px;
+  }
+}
