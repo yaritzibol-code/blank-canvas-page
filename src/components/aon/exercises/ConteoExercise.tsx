@@ -18,7 +18,7 @@
  * con estela corta y cónica (sin cabeza: no parece otro punto). Sonidos y
  * efectos vía `useAonFx` (en Examen no revelan aciertos).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CONTEO_TUTORIAL,
   conteoLevelLabel,
@@ -608,6 +608,7 @@ export function ConteoExercise(props: AonRunProps) {
                 }}
                 type="button"
                 className={cls}
+                style={{ "--i": i } as CSSProperties}
                 disabled={phase !== "answer"}
                 onClick={() => choose(i)}
                 aria-label={
