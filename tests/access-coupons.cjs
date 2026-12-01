@@ -1,5 +1,5 @@
 /**
- * Cupones de acceso (YARIS: 14 días de Pro sin tarjeta, una vez por cuenta) y
+ * Cupones de acceso (14FLYFREE: 14 días de Pro sin tarjeta, una vez por cuenta) y
  * la regla compartida de acceso de pago (los accesos de prueba vencen).
  */
 const assert = require("node:assert/strict");
@@ -69,24 +69,26 @@ const esbuild = process.env.FP_TEST_ESBUILD
   );
 
   /* ───────── Cupones ───────── */
-  assert.deepEqual(m.accessCouponFor(" yaris "), { code: "YARIS", days: 14 });
-  assert.equal(m.accessCouponFor("YARIS20"), null);
+  assert.equal(m.accessCouponFor(" 14flyfree ").code, "14FLYFREE");
+  assert.equal(m.accessCouponFor("14FLYFREE").days, 14);
+  assert.equal(m.accessCouponFor("YARIS"), null, "el código anterior ya no se acepta");
+  assert.equal(m.accessCouponFor("14FLYFREE2"), null);
   assert.equal(m.accessCouponFor(""), null);
 
   const nuevo = { plan: "basica", accessStatus: "activo" };
   const opts = { hasActiveSubscription: false, now: NOW };
-  assert.equal(m.couponRejection("yaris", nuevo, opts), null, "cuenta nueva puede canjear");
+  assert.equal(m.couponRejection("14flyfree", nuevo, opts), null, "cuenta nueva puede canjear");
   assert.equal(m.couponRejection("OTRO", nuevo, opts), "desconocido");
   assert.equal(
-    m.couponRejection("YARIS", nuevo, { ...opts, hasActiveSubscription: true }),
+    m.couponRejection("14FLYFREE", nuevo, { ...opts, hasActiveSubscription: true }),
     "ya_es_pro",
   );
   assert.equal(
-    m.couponRejection("YARIS", { plan: "paga", accessStatus: "activo" }, opts),
+    m.couponRejection("14FLYFREE", { plan: "paga", accessStatus: "activo" }, opts),
     "ya_es_pro",
   );
   assert.equal(
-    m.couponRejection("YARIS", { ...nuevo, inscripcionPagada: true }, opts),
+    m.couponRejection("14FLYFREE", { ...nuevo, inscripcionPagada: true }, opts),
     "ya_pago",
     "quien ya pagó Pro antes no usa la prueba",
   );
@@ -94,7 +96,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
   // Canje: Pro de prueba por 14 días y la marca de uso.
   const canjeado = m.applyAccessCoupon(
     { ...nuevo, nombre: "Ana" },
-    m.accessCouponFor("YARIS"),
+    m.accessCouponFor("14FLYFREE"),
     NOW,
   );
   assert.equal(canjeado.plan, "paga");
@@ -102,15 +104,24 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(canjeado.planNombre, "Acceso de prueba");
   assert.equal(canjeado.nombre, "Ana", "conserva el resto del perfil");
   assert.equal(Date.parse(canjeado.accessEnd) - Date.parse(canjeado.accessStart), 14 * DAY);
-  assert.ok(canjeado.cupones.YARIS, "deja la marca de uso");
+  assert.ok(canjeado.cupones["14FLYFREE"], "deja la marca de uso");
   assert.equal(m.hasPaidAccess(canjeado, NOW + 13 * DAY), true, "día 14: sigue en Pro");
   assert.equal(m.hasPaidAccess(canjeado, NOW + 14 * DAY), false, "al cumplir 14 días vence");
 
   // Una vez por cuenta: ni durante la prueba ni después de que venza.
-  assert.equal(m.couponRejection("YARIS", canjeado, opts), "ya_usado");
-  assert.equal(m.couponRejection("YARIS", canjeado, { ...opts, now: NOW + 30 * DAY }), "ya_usado");
+  assert.equal(m.couponRejection("14FLYFREE", canjeado, opts), "ya_usado");
+  assert.equal(
+    m.couponRejection("14FLYFREE", canjeado, { ...opts, now: NOW + 30 * DAY }),
+    "ya_usado",
+  );
 
-  console.log("access-coupons: regla de acceso y cupón YARIS verificados");
+  // Quien canjeó el código anterior (YARIS) no repite la promoción.
+  assert.equal(
+    m.couponRejection("14FLYFREE", { ...nuevo, cupones: { YARIS: { dias: 14 } } }, opts),
+    "ya_usado",
+  );
+
+  console.log("access-coupons: regla de acceso y cupón 14FLYFREE verificados");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

@@ -6,7 +6,7 @@
  * diverjan. La suscripción activa de Stripe y el rol de administración se
  * suman aparte en cada lugar, como antes.
  *
- * Los accesos de prueba (`accessStatus: "prueba"`, p. ej. el cupón YARIS de
+ * Los accesos de prueba (`accessStatus: "prueba"`, p. ej. el cupón 14FLYFREE de
  * 14 días) vencen en `accessEnd`: pasada esa fecha ya no cuentan como Pro.
  * Los estados "activo" (Stripe) y "extendido" (admin) conservan su
  * comportamiento: su vencimiento lo resuelven el webhook y la administración.
