@@ -3,8 +3,8 @@
  *
  * Proyección en perspectiva simple: un punto (x, y) del túnel a profundidad z
  * se dibuja en `centro + (p − cámara) · R · Z_CAM / (z + Z_CAM)`. La cámara
- * sigue parcialmente a la nave (parallax). Es el render original del ejercicio
- * y sólo se usa cuando no se puede crear un contexto WebGL.
+ * sigue a la nave casi por completo (mismo control «mouse-look» que la escena
+ * 3D). Sólo se usa cuando no se puede crear un contexto WebGL.
  */
 import { sectorCenterAt, TUNEL_SHIP_RADIUS, type TunelObstacle } from "@/modules/aon/tunel";
 import { VIEW_DEPTH, type TunelFrame, type TunelRenderer } from "./types";
@@ -12,8 +12,12 @@ import { VIEW_DEPTH, type TunelFrame, type TunelRenderer } from "./types";
 const Z_CAM = 1.2;
 const RING_SPACING = 2;
 /** Fracción del desplazamiento de la nave que sigue la cámara. */
-const CAM_FOLLOW = 0.25;
+const CAM_FOLLOW = 0.94;
+const CAM_TAU = 0.07;
 const HIT_FLASH_SEC = 0.4;
+/** Retroceso al chocar: la escena se aleja un instante (fracción de escala). */
+const RECOIL_K = 0.14;
+const RECOIL_SEC = 0.6;
 
 const CYAN = "#5fd4e6";
 const GOLD = "#e3c98a";
@@ -23,12 +27,22 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-export function createCanvas2DRenderer(canvas: HTMLCanvasElement): TunelRenderer {
+export function createCanvas2DRenderer(
+  canvas: HTMLCanvasElement,
+  opts: { reducedMotion: boolean } = { reducedMotion: false },
+): TunelRenderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D no disponible");
+  const reduced = opts.reducedMotion;
   let w = 640;
   let h = 460;
   let ship = { x: w / 2, y: h / 2 };
+  let camX = 0;
+  let camY = 0;
+  let firstFrame = true;
+  let last = performance.now();
+  let clock = 0;
+  let recoilAt = -10;
 
   const render = (s: TunelFrame) => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -37,16 +51,32 @@ export function createCanvas2DRenderer(canvas: HTMLCanvasElement): TunelRenderer
       canvas.height = Math.round(h * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const now = performance.now();
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+    last = now;
+    clock += dt;
     const sinceHit = s.t - s.hitAt;
     const hitK = sinceHit >= 0 && sinceHit < HIT_FLASH_SEC ? 1 - sinceHit / HIT_FLASH_SEC : 0;
-    // Sacudida (sólo visual; no afecta la simulación).
-    const shakeX = hitK > 0 ? (Math.random() * 2 - 1) * 7 * hitK : 0;
-    const shakeY = hitK > 0 ? (Math.random() * 2 - 1) * 7 * hitK : 0;
+    // Sacudida (sólo visual; no afecta la simulación ni se usa con movimiento reducido).
+    const shakeX = hitK > 0 && !reduced ? (Math.random() * 2 - 1) * 7 * hitK : 0;
+    const shakeY = hitK > 0 && !reduced ? (Math.random() * 2 - 1) * 7 * hitK : 0;
     const cx = w / 2 + shakeX;
     const cy = h / 2 + shakeY;
-    const R = Math.min(w, h) * 0.46;
-    const camX = s.x * CAM_FOLLOW;
-    const camY = s.y * CAM_FOLLOW;
+    const ra = clock - recoilAt;
+    const recoil =
+      ra >= 0 && ra < RECOIL_SEC
+        ? RECOIL_K * (1 - ra / RECOIL_SEC) * (1 - ra / RECOIL_SEC) * (reduced ? 0.3 : 1)
+        : 0;
+    const R = Math.min(w, h) * 0.46 * (1 - recoil);
+    // Cámara: sigue a la nave casi por completo, con un retardo corto.
+    if (firstFrame) {
+      camX = s.x * CAM_FOLLOW;
+      camY = s.y * CAM_FOLLOW;
+      firstFrame = false;
+    }
+    const ac = 1 - Math.exp(-dt / CAM_TAU);
+    camX += (s.x * CAM_FOLLOW - camX) * ac;
+    camY += (s.y * CAM_FOLLOW - camY) * ac;
     const scaleAt = (z: number) => (R * Z_CAM) / (z + Z_CAM);
     const proj = (x: number, y: number, z: number) => {
       const k = scaleAt(z);
@@ -101,7 +131,7 @@ export function createCanvas2DRenderer(canvas: HTMLCanvasElement): TunelRenderer
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       for (const sec of ob.sectors) {
-        const center = sectorCenterAt(sec, s.t);
+        const center = sectorCenterAt(sec, s.rotT);
         ctx.moveTo(c.x, c.y);
         ctx.arc(c.x, c.y, r, -(center + sec.aperture / 2), -(center - sec.aperture / 2));
         ctx.closePath();
@@ -126,7 +156,7 @@ export function createCanvas2DRenderer(canvas: HTMLCanvasElement): TunelRenderer
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.stroke();
       for (const sec of ob.sectors) {
-        const center = sectorCenterAt(sec, s.t);
+        const center = sectorCenterAt(sec, s.rotT);
         const color = sec.omega !== 0 ? GOLD : CYAN;
         ctx.strokeStyle = color;
         ctx.shadowColor = color;
@@ -223,16 +253,11 @@ export function createCanvas2DRenderer(canvas: HTMLCanvasElement): TunelRenderer
       h = nh;
     },
     render,
-    pointerToShip(nx, ny) {
-      const R = Math.min(w, h) * 0.46;
-      return {
-        x: (nx * w) / 2 / R / (1 - CAM_FOLLOW),
-        y: (ny * h) / 2 / R / (1 - CAM_FOLLOW),
-      };
-    },
     shipScreen: () => ship,
     gatePassed() {},
-    gateHit() {},
+    gateHit() {
+      recoilAt = clock;
+    },
     dispose() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     },
