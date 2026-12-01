@@ -8,6 +8,7 @@
  */
 import { deriveSeed, mulberry32, shuffle } from "@/modules/compass/rng";
 import { buildAtcItem } from "./atc";
+import { ATC_BANK, atcAudioUrl } from "./atc-bank";
 import { ENGLISH_EXERCISE_MAP, ENGLISH_MOCK } from "./config";
 import { COMPLETION_BANK } from "./banks/completion";
 import { DEFINITIONS_BANK } from "./banks/definitions";
@@ -21,6 +22,8 @@ export interface PlanItem {
   level: number;
   /** ATC: seed del reactivo procedural. */
   seed?: number;
+  /** ATC: hay grabación en `/audio/atc/<itemId>.mp3`. */
+  recorded?: boolean;
 }
 
 /** Reactivo listo para mostrar, venga del banco o del generador ATC. */
@@ -35,7 +38,7 @@ export interface ResolvedItem {
   explanation: string;
   example?: string;
   category: string;
-  atc?: { speech: string; transcript: string };
+  atc?: { speech: string; transcript: string; audio?: string };
 }
 
 const BANKS: Record<Exclude<EnglishExerciseId, "atc">, EnglishBank> = {
@@ -69,11 +72,41 @@ function pickFromBank(
   return [...fresh, ...seen].slice(0, count).map((q) => ({ exerciseId: id, itemId: q.id, level }));
 }
 
-function atcPlan(level: number, count: number, seed: number): PlanItem[] {
-  return Array.from({ length: count }, (_, i) => {
+/**
+ * ATC: se toman transmisiones del banco grabado (voz real) mezcladas por seed,
+ * evitando las vistas recientemente. Si el banco no alcanzara, se completa con
+ * transmisiones procedurales (voz sintética del navegador como respaldo).
+ */
+function atcPlan(
+  level: number,
+  count: number,
+  seed: number,
+  avoid: ReadonlySet<string>,
+): PlanItem[] {
+  const pool = ATC_BANK.filter((b) => b.level === level);
+  const rng = mulberry32(seed ^ 0x51ed);
+  const fresh = shuffle(
+    rng,
+    pool.filter((b) => !avoid.has(b.id)),
+  );
+  const seen = shuffle(
+    rng,
+    pool.filter((b) => avoid.has(b.id)),
+  );
+  const picked: PlanItem[] = [...fresh, ...seen]
+    .slice(0, count)
+    .map((b) => ({
+      exerciseId: "atc" as const,
+      itemId: b.id,
+      level,
+      seed: b.seed,
+      recorded: true,
+    }));
+  for (let i = picked.length; i < count; i++) {
     const s = deriveSeed(seed, i + level * 101);
-    return { exerciseId: "atc" as const, itemId: `atc-${level}-${s}`, level, seed: s };
-  });
+    picked.push({ exerciseId: "atc", itemId: `atc-${level}-${s}`, level, seed: s });
+  }
+  return picked;
 }
 
 function itemsFor(
@@ -83,7 +116,9 @@ function itemsFor(
   seed: number,
   avoid: ReadonlySet<string>,
 ) {
-  return id === "atc" ? atcPlan(level, count, seed) : pickFromBank(id, level, count, seed, avoid);
+  return id === "atc"
+    ? atcPlan(level, count, seed, avoid)
+    : pickFromBank(id, level, count, seed, avoid);
 }
 
 export function practicePlan(
@@ -127,7 +162,11 @@ export function resolveItem(p: PlanItem): ResolvedItem | null {
       answer: it.answer,
       explanation: it.explanation,
       category: "ATC phraseology",
-      atc: { speech: it.speech, transcript: it.transcript },
+      atc: {
+        speech: it.speech,
+        transcript: it.transcript,
+        audio: p.recorded ? atcAudioUrl(p.itemId) : undefined,
+      },
     };
   }
   const q: EnglishItem | undefined = BANKS[p.exerciseId].find((x) => x.id === p.itemId);

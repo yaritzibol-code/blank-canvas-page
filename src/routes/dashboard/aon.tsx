@@ -34,6 +34,9 @@ import { AonTutorial } from "@/components/aon/AonTutorial";
 import { AonReport } from "@/components/aon/AonReport";
 import { AON_EXERCISE_COMPONENTS } from "@/components/aon/exercises";
 import { SANS } from "@/components/aon/kit";
+import { AonFxProvider } from "@/components/aon/fx";
+import { AonCountdown } from "@/components/aon/AonCountdown";
+import { gameAudio } from "@/lib/game-audio";
 
 export const Route = createFileRoute("/dashboard/aon")({
   component: AonPage,
@@ -43,8 +46,15 @@ type Fase =
   | { t: "hub" }
   | { t: "briefing"; id: AonExerciseId; mode: AonMode }
   | { t: "tutorial"; id: AonExerciseId; mode: AonMode }
+  | { t: "countdown"; id: AonExerciseId; mode: AonMode; level: number; seed: number; key: number }
   | { t: "run"; id: AonExerciseId; mode: AonMode; level: number; seed: number; key: number }
-  | { t: "report"; record: AonSessionRecord };
+  | { t: "report"; record: AonSessionRecord; fresh: boolean };
+
+/** Clic suave en los botones de las pantallas de menú. */
+function clickSound(e: React.MouseEvent) {
+  const el = (e.target as HTMLElement).closest("button, a");
+  if (el && !(el as HTMLButtonElement).disabled) gameAudio.play("ui_click");
+}
 
 function AonPage() {
   const user = useSessionUser();
@@ -66,6 +76,13 @@ function AonPage() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }, [fase.t]);
 
+  // Música por pantalla: ambiente en el hub, foco en Práctica, tensión baja en Examen.
+  const runMode = fase.t === "run" || fase.t === "countdown" ? fase.mode : null;
+  useEffect(() => {
+    gameAudio.music(runMode === "exam" ? "exam" : runMode === "practice" ? "practice" : "hub");
+  }, [runMode]);
+  useEffect(() => () => gameAudio.music(null), []);
+
   if (!user || !stats) return null;
 
   const open = (id: AonExerciseId, mode: AonMode) => {
@@ -76,7 +93,7 @@ function AonPage() {
   const start = (id: AonExerciseId, mode: AonMode, lvl: number) => {
     finished.current = false;
     runKey.current += 1;
-    setFase({ t: "run", id, mode, level: lvl, seed: newSeed(), key: runKey.current });
+    setFase({ t: "countdown", id, mode, level: lvl, seed: newSeed(), key: runKey.current });
   };
 
   const finish = (
@@ -96,8 +113,22 @@ function AonPage() {
       seed,
       outcome,
     });
-    setFase({ t: "report", record });
+    if (mode === "exam") gameAudio.play("exam_end");
+    setFase({ t: "report", record, fresh: true });
   };
+
+  if (fase.t === "countdown") {
+    const f = fase;
+    return (
+      <div style={{ fontFamily: SANS }}>
+        <AonCountdown
+          title={AON_EXERCISE_MAP[f.id].name}
+          mode={f.mode}
+          onDone={() => setFase({ ...f, t: "run" })}
+        />
+      </div>
+    );
+  }
 
   if (fase.t === "run") {
     const def = AON_EXERCISE_MAP[fase.id];
@@ -116,20 +147,22 @@ function AonPage() {
             </div>
           }
         >
-          <Exercise
-            key={fase.key}
-            mode={fase.mode}
-            level={fase.level}
-            seed={fase.seed}
-            examSec={shape.examSec}
-            sessionSec={shape.sessionSec}
-            items={shape.items}
-            onFinish={(o) => finish(fase.id, fase.mode, fase.level, fase.seed, o)}
-            onQuit={() => {
-              finished.current = true;
-              setFase({ t: "briefing", id: fase.id, mode: fase.mode });
-            }}
-          />
+          <AonFxProvider key={fase.key} mode={fase.mode}>
+            <Exercise
+              mode={fase.mode}
+              level={fase.level}
+              seed={fase.seed}
+              examSec={shape.examSec}
+              sessionSec={shape.sessionSec}
+              items={shape.items}
+              onFinish={(o) => finish(fase.id, fase.mode, fase.level, fase.seed, o)}
+              onQuit={() => {
+                finished.current = true;
+                gameAudio.play("ui_back");
+                setFase({ t: "briefing", id: fase.id, mode: fase.mode });
+              }}
+            />
+          </AonFxProvider>
         </Suspense>
       </div>
     );
@@ -138,7 +171,11 @@ function AonPage() {
   if (fase.t === "briefing") {
     const def = AON_EXERCISE_MAP[fase.id];
     return (
-      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 880 }}>
+      <div
+        className="ax-hub"
+        style={{ fontFamily: SANS, maxWidth: 880 }}
+        onClickCapture={clickSound}
+      >
         <AonBriefing
           def={def}
           mode={fase.mode}
@@ -156,7 +193,7 @@ function AonPage() {
   if (fase.t === "tutorial") {
     const def = AON_EXERCISE_MAP[fase.id];
     return (
-      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 1000 }}>
+      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 1000 }} onClickCapture={clickSound}>
         <AonTutorial
           def={def}
           context={fase.mode}
@@ -173,9 +210,14 @@ function AonPage() {
   if (fase.t === "report") {
     const r = fase.record;
     return (
-      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 900 }}>
+      <div
+        className="ax-hub"
+        style={{ fontFamily: SANS, maxWidth: 900 }}
+        onClickCapture={clickSound}
+      >
         <AonReport
           record={r}
+          fresh={fase.fresh}
           previous={aonPreviousAttempts(user.id, r)}
           onHub={() => setFase({ t: "hub" })}
           onRepeat={() => start(r.exerciseId, r.mode, r.mode === "practice" ? r.level : 0)}
@@ -186,12 +228,12 @@ function AonPage() {
   }
 
   return (
-    <div style={{ fontFamily: SANS }}>
+    <div style={{ fontFamily: SANS }} onClickCapture={clickSound}>
       <AonHub
         stats={stats}
         sessions={sessions}
         onOpen={open}
-        onReport={(record) => setFase({ t: "report", record })}
+        onReport={(record) => setFase({ t: "report", record, fresh: false })}
       />
     </div>
   );

@@ -25,7 +25,9 @@ import { storeEnglishExam, type EnglishAnswerRecord, type EnglishExamState } fro
 import "@/components/compass/compass-game.css";
 import "@/components/aon/aon.css";
 import "./english.css";
-import { ENGLISH_STAGE_ART } from "@/components/aon/art";
+import { ENGLISH_STAGE_ART, ENGLISH_VHF_ART } from "@/components/aon/art";
+import { gameAudio, type RadioHandle } from "@/lib/game-audio";
+import { SoundControl } from "@/components/aon/SoundControl";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -161,9 +163,14 @@ export function EnglishRun({
     if (!item || selected === null || (exam && revealed)) return;
     if (!exam) {
       if (!revealed) {
+        // Practice: se revela con sonido de acierto o error.
+        gameAudio.play(selected === item.answer ? "correct" : "wrong");
         setRevealed(true);
         return;
       }
+    } else {
+      // Exam: confirmación neutra, nunca revela si fue correcta.
+      gameAudio.play("ui_confirm", { volume: 0.7 });
     }
     advance(selected);
   };
@@ -186,6 +193,7 @@ export function EnglishRun({
       finish(next);
       return;
     }
+    gameAudio.play("page_turn", { volume: 0.5 });
     setIndex(index + 1);
     setSelected(null);
     setRevealed(false);
@@ -202,6 +210,7 @@ export function EnglishRun({
       const n = LETTERS.indexOf(k) >= 0 ? LETTERS.indexOf(k) : ["1", "2", "3", "4"].indexOf(k);
       if (n >= 0 && !revealed) {
         e.preventDefault();
+        gameAudio.play("ui_select");
         setSelected(n);
       } else if (e.key === "Enter" && selected !== null) {
         e.preventDefault();
@@ -257,6 +266,7 @@ export function EnglishRun({
           ) : (
             <span className="ax-mode-chip">Practice</span>
           )}
+          <SoundControl labels="en" />
         </div>
       </header>
       <div className="ax-progress" aria-hidden="true">
@@ -278,6 +288,7 @@ export function EnglishRun({
             key={item.key}
             speech={item.atc?.speech ?? ""}
             transcript={item.atc?.transcript ?? ""}
+            audio={item.atc?.audio}
             rate={ATC_RATE[level - 1]}
             plays={plays}
             maxPlays={maxPlays}
@@ -309,7 +320,11 @@ export function EnglishRun({
                     role="radio"
                     aria-checked={i === selected}
                     className={`ax-option${state}${isAtc ? " is-long" : ""}`}
-                    onClick={() => !revealed && setSelected(i)}
+                    onClick={() => {
+                      if (revealed) return;
+                      gameAudio.play("ui_select");
+                      setSelected(i);
+                    }}
                     disabled={revealed}
                   >
                     <span className="ax-option-letter">{LETTERS[i]}</span>
@@ -431,6 +446,7 @@ function pickVoice(): SpeechSynthesisVoice | null {
 function AtcAudio({
   speech,
   transcript,
+  audio,
   rate,
   plays,
   maxPlays,
@@ -439,6 +455,8 @@ function AtcAudio({
 }: {
   speech: string;
   transcript: string;
+  /** Grabación con voz real (si existe); si falla, se usa la voz sintética. */
+  audio?: string;
   rate: number;
   plays: number;
   maxPlays: number;
@@ -450,21 +468,58 @@ function AtcAudio({
   const [heardOnce, setHeardOnce] = useState(plays > 0);
   const [reading, setReading] = useState(false);
   const left = Math.max(0, maxPlays - plays);
+  const radio = useRef<RadioHandle | null>(null);
+  const bars = useRef<HTMLDivElement>(null);
+  const freq = useMemo(() => {
+    const m = transcript.match(/on (\d{3}\.\d{1,3})/);
+    return m ? m[1].padEnd(7, "0") : "121.500";
+  }, [transcript]);
 
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(
+    () => () => {
+      radio.current?.stop();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
 
-  const play = () => {
-    if (speaking || left <= 0) return;
-    onPlay();
+  // Ondas del LCD: nivel real de la voz (grabación) o animación (voz sintética).
+  useEffect(() => {
+    if (!speaking) return;
+    let raf = 0;
+    let t = 0;
+    const tick = () => {
+      t += 1;
+      const lvl = audio && !reading ? gameAudio.radioLevel() : 0.35 + 0.3 * Math.sin(t / 5);
+      const el = bars.current;
+      if (el) {
+        const kids = el.children;
+        for (let i = 0; i < kids.length; i++) {
+          const k = kids[i] as HTMLElement;
+          const shape = 0.35 + 0.65 * Math.abs(Math.sin(i * 0.9 + t * 0.21));
+          k.style.transform = `scaleY(${Math.max(0.06, Math.min(1, lvl * shape * 1.4))})`;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [speaking, audio, reading]);
+
+  const finished = () => {
+    setSpeaking(false);
+    setHeardOnce(true);
+  };
+
+  const speakSynthetic = () => {
     if (!supported) {
-      // Sin voz sintética: modo lectura breve que consume una reproducción.
+      // Sin voz: modo lectura breve que también consume la reproducción.
       setReading(true);
       setSpeaking(true);
       const ms = Math.max(3500, (transcript.split(" ").length * 420) / rate);
       window.setTimeout(() => {
         setReading(false);
-        setSpeaking(false);
-        setHeardOnce(true);
+        finished();
       }, ms);
       return;
     }
@@ -476,23 +531,49 @@ function AtcAudio({
     u.lang = v?.lang ?? "en-US";
     u.rate = rate;
     u.pitch = 0.95;
-    u.onstart = () => setSpeaking(true);
-    u.onend = () => {
-      setSpeaking(false);
-      setHeardOnce(true);
-    };
-    u.onerror = () => {
-      setSpeaking(false);
-      setHeardOnce(true);
-    };
+    u.onend = finished;
+    u.onerror = finished;
     setSpeaking(true);
     synth.speak(u);
+  };
+
+  const play = () => {
+    if (speaking || left <= 0) return;
+    onPlay();
+    if (!audio) {
+      speakSynthetic();
+      return;
+    }
+    setSpeaking(true);
+    radio.current = gameAudio.playRadio(audio, {
+      // Las grabaciones ya tienen ritmo natural: se ajusta poco por nivel.
+      rate: 0.92 + (rate - 0.86) * 0.6,
+      onEnd: finished,
+      onError: () => speakSynthetic(),
+    });
   };
 
   return (
     <div className="en-audio">
       <p className="en-prompt">Step 1 of 2 · Listen to the transmission</p>
-      <div className={`en-player${speaking ? " is-on" : ""}`}>
+      <div
+        className={`en-vhf${speaking ? " is-on" : ""}`}
+        style={{ backgroundImage: `url("${ENGLISH_VHF_ART}")` }}
+      >
+        <div className="en-vhf-lcd" aria-hidden="true">
+          <div className="en-vhf-top">
+            <span>COM 1</span>
+            <span className={speaking ? "is-rx" : ""}>{speaking ? "RX" : "STBY"}</span>
+          </div>
+          <div className="en-vhf-freq">{freq}</div>
+          <div className="en-vhf-bars" ref={bars}>
+            {Array.from({ length: 32 }, (_, i) => (
+              <i key={i} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="en-vhf-controls">
         <button
           type="button"
           className="en-play"
@@ -502,37 +583,33 @@ function AtcAudio({
         >
           {speaking ? "❚❚" : "▶"}
         </button>
-        <div className="en-wave" aria-hidden="true">
-          {Array.from({ length: 28 }, (_, i) => (
-            <i key={i} style={{ animationDelay: `${(i % 7) * 0.09}s` }} />
-          ))}
-        </div>
         <div className="en-plays" aria-live="polite">
           <strong>{left}</strong>
           <small>
             {left === 1 ? "play" : "plays"} left of {maxPlays}
           </small>
         </div>
+        <p className="ax-muted en-vhf-note">
+          The answer options are hidden while you listen. Once you continue, the audio is no longer
+          available.
+        </p>
+        <button
+          type="button"
+          className="ax-next-btn"
+          onClick={() => {
+            gameAudio.play("ui_confirm", { volume: 0.7 });
+            onContinue();
+          }}
+          disabled={!heardOnce || speaking}
+        >
+          CONTINUE →
+        </button>
       </div>
       {reading && (
         <p className="en-reading" role="status">
           Audio isn’t available in this browser — reading mode: “{transcript}”
         </p>
       )}
-      <p className="ax-muted" style={{ margin: "14px 0 0" }}>
-        The answer options are hidden while you listen. Once you continue, the audio is no longer
-        available.
-      </p>
-      <div className="ax-actions">
-        <button
-          type="button"
-          className="ax-next-btn"
-          onClick={onContinue}
-          disabled={!heardOnce || speaking}
-        >
-          CONTINUE →
-        </button>
-      </div>
     </div>
   );
 }

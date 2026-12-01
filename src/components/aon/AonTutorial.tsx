@@ -13,6 +13,7 @@ import { aonDurationLabel, aonRunShape, type AonExerciseDef } from "@/modules/ao
 import type { AonMode } from "@/modules/aon/types";
 import { AON_EXERCISE_COMPONENTS } from "./exercises";
 import { CButton, CCard, Eyebrow } from "./kit";
+import { AonFxProvider } from "./fx";
 
 /** Seed fija de la demostración: los ejemplos del tutorial nunca salen del banco real. */
 const TUTORIAL_SEED = 0x7a7051;
@@ -83,17 +84,18 @@ export function AonTutorial({
           </CCard>
         ) : (
           <Suspense fallback={<Loading />}>
-            <Exercise
-              key={demoRun}
-              mode="tutorial"
-              level={1}
-              seed={TUTORIAL_SEED}
-              examSec={null}
-              sessionSec={shape.sessionSec}
-              items={shape.items}
-              onFinish={() => setDemoDone(true)}
-              onQuit={() => setStep(1)}
-            />
+            <AonFxProvider key={demoRun} mode="tutorial">
+              <Exercise
+                mode="tutorial"
+                level={1}
+                seed={TUTORIAL_SEED}
+                examSec={null}
+                sessionSec={shape.sessionSec}
+                items={shape.items}
+                onFinish={() => setDemoDone(true)}
+                onQuit={() => setStep(1)}
+              />
+            </AonFxProvider>
           </Suspense>
         )}
         {alreadyDone && !demoDone && (

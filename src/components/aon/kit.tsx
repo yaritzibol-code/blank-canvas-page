@@ -13,6 +13,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import "@/components/compass/compass-game.css";
 import "./aon.css";
 import { AON_STAGE_ART } from "./art";
+import { FxOverlay } from "./fx";
+import { SoundControl } from "./SoundControl";
+import { gameAudio } from "@/lib/game-audio";
 import type { AonRunMode } from "@/modules/aon/types";
 
 export {
@@ -83,6 +86,16 @@ export function AonFrame({
 }) {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const low = remainingSec !== null && remainingSec !== undefined && remainingSec <= 15;
+  // Últimos 10 segundos del examen: un pip por segundo.
+  const lastPip = useRef<number | null>(null);
+  useEffect(() => {
+    if (remainingSec === null || remainingSec === undefined) return;
+    const sec = Math.ceil(remainingSec);
+    if (sec <= 10 && sec > 0 && lastPip.current !== sec) {
+      lastPip.current = sec;
+      gameAudio.play("timer_warning", { rate: sec <= 3 ? 1.12 : 1 });
+    }
+  }, [remainingSec]);
   const ringFrac =
     remainingSec !== null && remainingSec !== undefined && totalSec
       ? Math.max(0, Math.min(1, remainingSec / totalSec))
@@ -135,6 +148,7 @@ export function AonFrame({
           ) : (
             <span className="ax-mode-chip">{MODE_LABEL[mode]}</span>
           )}
+          <SoundControl />
         </div>
       </header>
       {progress !== null && progress !== undefined && (
@@ -151,6 +165,7 @@ export function AonFrame({
         {children}
       </div>
       {hint && <p className="cx-hint">{hint}</p>}
+      <FxOverlay />
       {confirmQuit && (
         <div className="cx-overlay" role="dialog" aria-label="Abandonar examen">
           <div className="ax-confirm">

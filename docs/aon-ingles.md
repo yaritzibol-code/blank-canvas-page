@@ -62,3 +62,23 @@ node tests/english-atc.cjs
 node tests/english-banks.cjs
 node tests/aon-<ejercicio>.cjs   # uno por ejercicio
 ```
+
+## Capa de juego (audio, efectos y assets)
+
+Producción con Higgsfield + diseño de sonido propio. Todo es estático en `public/`, se carga bajo demanda y tiene respaldo si falta.
+
+### Audio (`src/lib/game-audio.ts`)
+- WebAudio con buses de **efectos**, **música** y **voces** bajo un maestro. Preferencias (silencio y volúmenes) por navegador; control de sonido en la barra de cada ejercicio y en los encabezados de los hubs, con botón «Probar sonido».
+- **Efectos** (`public/audio/sfx/*.mp3`, 40): los tonos de interfaz (clic, selección, acierto/error, cuenta regresiva, avisos, radio) se sintetizan con precisión; los orgánicos (motores, whoosh, radar, fanfarrias de inicio/fin) vienen de Higgsfield (Mirelo), normalizados y recortados.
+- **Música** (`public/audio/music/{hub,practice,exam}.mp3`): tres loops de ElevenLabs Music con fundido de igual potencia para que empalmen sin corte. Se atenúa sola mientras suena una transmisión ATC.
+- **ATC Listening**: 150 transmisiones grabadas (30 por nivel) con voces de ElevenLabs; niveles 3-5 incluyen acentos variados. Cada grabación se verificó con reconocimiento de voz (Whisper) contra la transcripción. Se reproducen por una cadena de radio VHF (banda 300-3400 Hz, saturación leve, estática y squelch). `src/modules/english/atc-bank.ts` lista `{id, level, seed}`; `tests/english-atc-bank.cjs` falla si el generador deja de producir exactamente el texto grabado (registro en `tests/fixtures/atc-bank-recorded.json`). Si una grabación no carga, se usa la voz sintética del navegador.
+
+### Efectos visuales (`src/components/aon/fx.tsx`)
+Partículas, destellos, vibración, textos flotantes, rachas en Práctica, banners de fase en Examen, conteo 3-2-1 antes de cada ejercicio, pips de los últimos 10 s y reporte animado (puntuación que cuenta, alas de oro/plata/bronce, confeti ≥ 85). **Regla central**: en Examen `feedback()` sólo emite una confirmación neutra; nunca revela si la respuesta fue correcta.
+
+### Assets visuales
+- `public/aon/sprites/`: avión cenital y obstáculos renderizados desde modelos 3D (Meshy/Tripo) con Three.js.
+- `public/aon/models/`: nave del Túnel 3D y balizas (GLB con meshopt + texturas WebP).
+- `public/aon/tex/`: radar, carcasa de instrumento, mapa nocturno repetible, paneles del túnel, núcleo de luz.
+- `public/media/`: tres loops cinemáticos (Seedance, mismo cuadro inicial y final) para los encabezados y el reporte; con «reducir movimiento» se muestra sólo el póster.
+- `public/aon/wings-*.webp`, `public/ingles/vhf.webp`: insignias y panel de radio.

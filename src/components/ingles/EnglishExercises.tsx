@@ -33,6 +33,9 @@ import { examPlan, mockPlan, practicePlan, type PlanItem } from "@/modules/engli
 import type { EnglishExerciseId, EnglishMode } from "@/modules/english/types";
 import { newSeed } from "@/modules/compass/rng";
 import { CButton, CCard, Eyebrow } from "@/components/aon/kit";
+import { gameAudio } from "@/lib/game-audio";
+import { HeroLoop } from "@/components/aon/HeroLoop";
+import { SoundControl } from "@/components/aon/SoundControl";
 import { ENGLISH_COVER_ART } from "@/components/aon/art";
 import { EnglishRun } from "./EnglishRun";
 import { EnglishReport, englishSessionName } from "./EnglishReport";
@@ -54,7 +57,7 @@ type Fase =
       resume?: EnglishExamState | null;
       key: number;
     }
-  | { t: "report"; record: EnglishSessionRecord };
+  | { t: "report"; record: EnglishSessionRecord; fresh?: boolean };
 
 export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
   const user = useSessionUser();
@@ -99,6 +102,13 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
   useEffect(() => {
     onBusyChange?.(fase.t === "run" && fase.mode === "exam");
   }, [fase, onBusyChange]);
+
+  // Música por pantalla (la radio de ATC la atenúa automáticamente).
+  const runMode = fase.t === "run" ? fase.mode : null;
+  useEffect(() => {
+    gameAudio.music(runMode === "exam" ? "exam" : runMode === "practice" ? "practice" : "hub");
+  }, [runMode]);
+  useEffect(() => () => gameAudio.music(null), []);
 
   useEffect(() => {
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
@@ -153,7 +163,8 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
             answers,
             dur,
           );
-          setFase({ t: "report", record });
+          if (fase.mode === "exam") gameAudio.play("exam_end");
+          setFase({ t: "report", record, fresh: true });
         }}
       />
     );
@@ -165,6 +176,7 @@ export function EnglishExercises({ onBusyChange }: { onBusyChange?: (busy: boole
       <div className="en-wrap">
         <EnglishReport
           record={r}
+          fresh={fase.fresh}
           history={sessions.filter((s) => s.exerciseId === r.exerciseId && s.mode === r.mode)}
           onHub={() => setFase({ t: "hub" })}
           onRepeat={() => start(r.exerciseId, r.mode, r.level || 1)}
@@ -252,16 +264,18 @@ function Hub({
   );
   return (
     <div className="en-wrap is-hub">
-      <div className="ax-hub-head">
-        <div>
-          <h2>English exercises</h2>
-          <p>
-            Five exercises from B1 to C1 with aviation vocabulary. Train freely in{" "}
-            <strong>Practice</strong> (10 questions, any level, instant feedback) or measure
-            yourself in a timed <strong>Exam</strong> that moves from Level 1 to Level 5.
-          </p>
+      <HeroLoop src="/media/loop-ingles.mp4" poster="/media/loop-ingles.webp" className="is-banner">
+        <div className="ax-hero-tools">
+          <SoundControl labels="en" />
         </div>
-      </div>
+        <span className="ax-hero-kicker">English · B1 → C1</span>
+        <h2>English exercises</h2>
+        <p>
+          Five exercises with aviation vocabulary and real controller voices. Train freely in{" "}
+          <strong>Practice</strong> (10 questions, any level, instant feedback) or measure yourself
+          in a timed <strong>Exam</strong> that moves from Level 1 to Level 5.
+        </p>
+      </HeroLoop>
       <div className="ax-grid">
         {ENGLISH_EXERCISES.map((def) => (
           <ExerciseCard key={def.id} def={def} sessions={sessions} onOpen={onOpen} />

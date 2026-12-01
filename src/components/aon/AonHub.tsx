@@ -16,6 +16,8 @@ import { levelName } from "@/modules/aon/levels";
 import type { AonExerciseId, AonMode } from "@/modules/aon/types";
 import type { AonExerciseStats, AonSessionRecord } from "@/lib/store";
 import { AonCover } from "./AonCover";
+import { HeroLoop } from "./HeroLoop";
+import { SoundControl } from "./SoundControl";
 import "@/components/compass/compass-game.css";
 import "./aon.css";
 
@@ -36,16 +38,18 @@ export function AonHub({
 }) {
   return (
     <div className="ax-hub">
-      <div className="ax-hub-head">
-        <div>
-          <h2>Ejercicios de selección</h2>
-          <p>
-            Cada ejercicio se inicia de forma independiente: entrena en <strong>Práctica</strong>{" "}
-            con el nivel que elijas y mide tu desempeño en <strong>Examen</strong> con tiempo y
-            progresión fija.
-          </p>
+      <HeroLoop src="/media/loop-aon.mp4" poster="/media/loop-aon.webp" className="is-banner">
+        <div className="ax-hero-tools">
+          <SoundControl />
         </div>
-      </div>
+        <span className="ax-hero-kicker">AON · 9 ejercicios</span>
+        <h2>Ejercicios de selección</h2>
+        <p>
+          Cada ejercicio se inicia de forma independiente: entrena en <strong>Práctica</strong> con
+          el nivel que elijas y mide tu desempeño en <strong>Examen</strong> con tiempo y progresión
+          fija.
+        </p>
+      </HeroLoop>
       <div className="ax-grid">
         {AON_EXERCISES.map((def) => (
           <ExerciseCard

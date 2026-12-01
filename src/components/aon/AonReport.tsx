@@ -6,7 +6,11 @@
  * desempeño por habilidad/categoría, áreas a reforzar y la comparación con
  * intentos anteriores comparables (mismo ejercicio, modalidad y nivel).
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Confetti } from "@/components/shared/Confetti";
+import { gameAudio } from "@/lib/game-audio";
+import { WINGS_ART } from "./art";
+import { HeroLoop } from "./HeroLoop";
 import { AON_EXERCISE_MAP } from "@/modules/aon/config";
 import { fmtSec, pct } from "@/modules/aon/report";
 import { levelName } from "@/modules/aon/levels";
@@ -23,14 +27,54 @@ function fmtDate(iso: string) {
   });
 }
 
+/** Banda de la insignia según la puntuación. */
+export function wingsTier(score: number): "gold" | "silver" | "bronze" {
+  return score >= 85 ? "gold" : score >= 60 ? "silver" : "bronze";
+}
+
+const TIER_LABEL = {
+  gold: "Alas de oro",
+  silver: "Alas de plata",
+  bronze: "Alas de bronce",
+} as const;
+
+/** Cuenta la puntuación hacia arriba con un tic sonoro (sólo en un reporte recién terminado). */
+export function useCountUp(target: number, run: boolean): number {
+  const [v, setV] = useState(run ? 0 : target);
+  useEffect(() => {
+    if (!run || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setV(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const dur = 900 + target * 8;
+    let last = -1;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / dur);
+      const val = Math.round(target * (1 - Math.pow(1 - k, 3)));
+      if (val !== last && val % 3 === 0) gameAudio.play("score_tick", { rate: 0.9 + val / 220 });
+      last = val;
+      setV(val);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, run]);
+  return v;
+}
+
 export function AonReport({
   record,
+  fresh = false,
   previous,
   onRepeat,
   onPracticeWeak,
   onHub,
 }: {
   record: AonSessionRecord;
+  /** true al llegar desde un ejercicio recién terminado (anima y celebra). */
+  fresh?: boolean;
   /** Intentos previos comparables, del más reciente al más antiguo. */
   previous: AonSessionRecord[];
   onRepeat: () => void;
@@ -38,6 +82,22 @@ export function AonReport({
   onHub: () => void;
 }) {
   const def = AON_EXERCISE_MAP[record.exerciseId];
+  const shown = useCountUp(record.score, fresh);
+  const tier = wingsTier(record.score);
+  const [revealed, setRevealed] = useState(!fresh);
+  useEffect(() => {
+    if (!fresh) return;
+    const t = window.setTimeout(
+      () => {
+        setRevealed(true);
+        gameAudio.play(
+          tier === "gold" ? "result_good" : tier === "silver" ? "result_ok" : "result_low",
+        );
+      },
+      950 + record.score * 8,
+    );
+    return () => window.clearTimeout(t);
+  }, [fresh, record.score, tier]);
   const exam = record.mode === "exam";
   const last = previous[0] ?? null;
   const best = previous.length ? Math.max(...previous.map((p) => p.score)) : null;
@@ -98,56 +158,74 @@ export function AonReport({
 
   return (
     <>
-      <CCard style={{ padding: "28px 26px", marginBottom: 14 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center" }}>
-          <ScoreRing score={record.score} label="Puntuación" />
-          <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-            <Eyebrow>
-              Reporte · {def.name} · {exam ? "Examen" : `Práctica · nivel ${record.level}`} ·{" "}
-              {fmtDate(record.date)}
-            </Eyebrow>
-            <div
-              style={{
-                fontFamily: "'Instrument Serif', serif",
-                fontStyle: "italic",
-                fontSize: "1.7rem",
-                color: "var(--cx-ink)",
-                lineHeight: 1.15,
-                marginBottom: 10,
-              }}
+      <CCard style={{ padding: 0, marginBottom: 14, overflow: "hidden" }}>
+        <HeroLoop src="/media/loop-radar.mp4" poster="/media/loop-radar.webp" className="is-report">
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 24,
+              alignItems: "center",
+              padding: "28px 26px",
+            }}
+          >
+            <ScoreRing score={shown} label="Puntuación" />
+            <figure
+              className={`ax-wings is-${tier}${revealed ? " is-on" : ""}`}
+              title={TIER_LABEL[tier]}
             >
-              {record.score >= 85
-                ? "Desempeño sólido."
-                : record.score >= 60
-                  ? "Base estable, con margen claro."
-                  : "Sesión de aprendizaje: aquí está el mapa."}
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="cx-chip-mini">
-                {exam ? "Resultado de evaluación" : "Resultado de entrenamiento"}
-              </span>
-              {delta !== null && (
-                <span
-                  className="cx-chip-mini"
-                  style={{ color: delta > 0 ? GREEN : delta < 0 ? RED : undefined }}
-                  title="Contra tu intento anterior comparable"
-                >
-                  {delta > 0 ? "▲" : delta < 0 ? "▼" : "="} {Math.abs(delta)} vs intento anterior
+              <img src={WINGS_ART[tier]} alt={TIER_LABEL[tier]} />
+              <figcaption>{TIER_LABEL[tier]}</figcaption>
+            </figure>
+            {fresh && revealed && tier === "gold" && <Confetti count={150} duration={4200} />}
+            <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+              <Eyebrow>
+                Reporte · {def.name} · {exam ? "Examen" : `Práctica · nivel ${record.level}`} ·{" "}
+                {fmtDate(record.date)}
+              </Eyebrow>
+              <div
+                style={{
+                  fontFamily: "'Instrument Serif', serif",
+                  fontStyle: "italic",
+                  fontSize: "1.7rem",
+                  color: "var(--cx-ink)",
+                  lineHeight: 1.15,
+                  marginBottom: 10,
+                }}
+              >
+                {record.score >= 85
+                  ? "Desempeño sólido."
+                  : record.score >= 60
+                    ? "Base estable, con margen claro."
+                    : "Sesión de aprendizaje: aquí está el mapa."}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <span className="cx-chip-mini">
+                  {exam ? "Resultado de evaluación" : "Resultado de entrenamiento"}
                 </span>
-              )}
-              {best !== null && <span className="cx-chip-mini">Mejor previo {best}</span>}
-              {previous.length === 0 && (
-                <span className="cx-chip-mini">Primer intento comparable</span>
-              )}
-              {record.interruptions > 0 && (
-                <span className="cx-chip-mini is-alert">
-                  {record.interruptions}{" "}
-                  {record.interruptions === 1 ? "interrupción" : "interrupciones"}
-                </span>
-              )}
+                {delta !== null && (
+                  <span
+                    className="cx-chip-mini"
+                    style={{ color: delta > 0 ? GREEN : delta < 0 ? RED : undefined }}
+                    title="Contra tu intento anterior comparable"
+                  >
+                    {delta > 0 ? "▲" : delta < 0 ? "▼" : "="} {Math.abs(delta)} vs intento anterior
+                  </span>
+                )}
+                {best !== null && <span className="cx-chip-mini">Mejor previo {best}</span>}
+                {previous.length === 0 && (
+                  <span className="cx-chip-mini">Primer intento comparable</span>
+                )}
+                {record.interruptions > 0 && (
+                  <span className="cx-chip-mini is-alert">
+                    {record.interruptions}{" "}
+                    {record.interruptions === 1 ? "interrupción" : "interrupciones"}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </HeroLoop>
       </CCard>
 
       <CCard style={{ padding: "22px 24px", marginBottom: 14 }}>

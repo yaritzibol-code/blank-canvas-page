@@ -3,7 +3,12 @@
  * errores, precisión, tiempo, nivel alcanzado, reproducciones (ATC),
  * desglose por nivel o por ejercicio, historial y evolución.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Confetti } from "@/components/shared/Confetti";
+import { gameAudio } from "@/lib/game-audio";
+import { WINGS_ART } from "@/components/aon/art";
+import { HeroLoop } from "@/components/aon/HeroLoop";
+import { useCountUp, wingsTier } from "@/components/aon/AonReport";
 import { ENGLISH_EXERCISE_MAP, ENGLISH_LEVELS } from "@/modules/english/config";
 import type { EnglishExerciseId } from "@/modules/english/types";
 import type { EnglishSessionRecord } from "@/lib/store";
@@ -20,19 +25,40 @@ export function englishSessionName(id: EnglishExerciseId | "mock") {
   return id === "mock" ? "Full Mock Test" : ENGLISH_EXERCISE_MAP[id].name;
 }
 
+const TIER_LABEL = { gold: "Gold wings", silver: "Silver wings", bronze: "Bronze wings" } as const;
+
 export function EnglishReport({
   record,
+  fresh = false,
   history,
   onRepeat,
   onHub,
 }: {
   record: EnglishSessionRecord;
+  /** true al llegar desde una sesión recién terminada (anima y celebra). */
+  fresh?: boolean;
   /** Intentos previos del mismo ejercicio y modalidad (recientes primero). */
   history: EnglishSessionRecord[];
   onRepeat: () => void;
   onHub: () => void;
 }) {
   const exam = record.mode === "exam";
+  const shown = useCountUp(record.score, fresh);
+  const tier = wingsTier(record.score);
+  const [revealed, setRevealed] = useState(!fresh);
+  useEffect(() => {
+    if (!fresh) return;
+    const t = window.setTimeout(
+      () => {
+        setRevealed(true);
+        gameAudio.play(
+          tier === "gold" ? "result_good" : tier === "silver" ? "result_ok" : "result_low",
+        );
+      },
+      950 + record.score * 8,
+    );
+    return () => window.clearTimeout(t);
+  }, [fresh, record.score, tier]);
   const prev = history.filter((h) => h.id !== record.id);
   const delta = prev[0] ? record.score - prev[0].score : null;
 
@@ -104,7 +130,15 @@ export function EnglishReport({
     <>
       <CCard style={{ padding: "26px 24px", marginBottom: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center" }}>
-          <ScoreRing score={record.score} label="Score" />
+          <ScoreRing score={shown} label="Score" />
+          <figure
+            className={`ax-wings is-${tier}${revealed ? " is-on" : ""}`}
+            title={TIER_LABEL[tier]}
+          >
+            <img src={WINGS_ART[tier]} alt={TIER_LABEL[tier]} />
+            <figcaption>{TIER_LABEL[tier]}</figcaption>
+          </figure>
+          {fresh && revealed && tier === "gold" && <Confetti count={150} duration={4200} />}
           <div style={{ flex: "1 1 260px", minWidth: 0 }}>
             <Eyebrow>
               Results · {englishSessionName(record.exerciseId)} ·{" "}
