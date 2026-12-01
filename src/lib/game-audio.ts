@@ -393,13 +393,21 @@ class GameAudio {
       shaper.oversample = "2x";
       const out = ctx.createGain();
       out.gain.value = 0.95;
+      // Medidor del LCD: el analizador va en línea para que siempre se procese.
+      if (!this.analyser) {
+        this.analyser = ctx.createAnalyser();
+        this.analyser.fftSize = 1024;
+        this.analyser.smoothingTimeConstant = 0.6;
+        this.analyserData = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
+        this.analyser.connect(this.buses.voice);
+      }
       src
         .connect(hp)
         .connect(lp)
         .connect(presence)
         .connect(shaper)
         .connect(out)
-        .connect(this.buses.voice);
+        .connect(this.analyser);
     }
     el.addEventListener("ended", finish);
     el.addEventListener("error", () => {
