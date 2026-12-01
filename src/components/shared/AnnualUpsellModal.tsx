@@ -4,7 +4,7 @@
  * sigue el flujo normal con el mensual.
  */
 import { useEffect, useState } from "react";
-import type { PlanPrice } from "@/lib/pricing";
+import { ENROLLMENT_PROMO, isEnrollmentWaived, type PlanPrice } from "@/lib/pricing";
 
 const FONT = "'Manrope', sans-serif";
 const DISPLAY = "'Bricolage Grotesque', 'Manrope', sans-serif";
@@ -97,7 +97,9 @@ export function AnnualUpsellModal({
           </div>
         )}
         <div style={{ textAlign: "center", marginTop: 4, fontSize: "0.75rem", color: "rgba(255,255,255,0.45)" }}>
-          La inscripción de {mxn(setup.amount)} es igual en ambos planes.
+          {isEnrollmentWaived()
+            ? `${ENROLLMENT_PROMO.badge} en ambos planes.`
+            : `La inscripción de ${mxn(setup.amount)} es igual en ambos planes.`}
         </div>
 
         <button

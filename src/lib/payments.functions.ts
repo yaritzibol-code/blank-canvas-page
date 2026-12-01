@@ -11,8 +11,10 @@ import {
   PRO_ANNUAL_LOOKUP_KEY,
   PRO_MONTHLY_LOOKUP_KEY,
   PRO_SETUP_LOOKUP_KEY,
+  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
+import { enrollmentWaiverMetadata, shouldChargeEnrollment } from "@/lib/enrollment-waiver";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import type { Attribution } from "@/lib/meta";
 import {
@@ -195,6 +197,9 @@ export const startFlashOffer = createServerFn({ method: "POST" })
     origen: data?.origen === "rechazo_oferta" ? ("rechazo_oferta" as const) : ("checkout" as const),
   }))
   .handler(async ({ data, context }): Promise<{ expiresAt: number } | { none: true }> => {
+    // Sin inscripción que descontar (promoción vigente) no se arranca: así la
+    // oferta no se gasta y vuelve a estar disponible cuando termine.
+    if (isEnrollmentWaived()) return { none: true };
     const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("profiles")
@@ -358,8 +363,13 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       // Pro se cobra como inscripción única + mensualidad: en la suscripción
       // mensual se añade el pago único como segunda línea del mismo checkout.
       // Si el usuario ya pagó la inscripción antes, no se vuelve a cobrar.
+      // Con la promoción "sin costo de inscripción" (`@/lib/pricing`) la línea
+      // nunca se agrega: lo decide el servidor, no el navegador.
+      const isProRecurring =
+        isRecurring && (data.priceId === PRO_MONTHLY_LOOKUP_KEY || data.priceId === PRO_ANNUAL_LOOKUP_KEY);
+      const enrollmentWaived = isProRecurring && isEnrollmentWaived();
       let setupPriceId: string | null = null;
-      if (isRecurring && (data.priceId === PRO_MONTHLY_LOOKUP_KEY || data.priceId === PRO_ANNUAL_LOOKUP_KEY)) {
+      if (shouldChargeEnrollment({ waived: enrollmentWaived, alreadyPaid: false, isProRecurring })) {
         const setup = await stripe.prices.list({ lookup_keys: [PRO_SETUP_LOOKUP_KEY] });
         setupPriceId = setup.data[0]?.id ?? null;
       }
@@ -383,7 +393,16 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         .maybeSingle();
       const perfilData = (perfilPrevio?.data ?? {}) as Record<string, unknown>;
 
-      if (setupPriceId && perfilData.inscripcionPagada === true) setupPriceId = null;
+      if (
+        setupPriceId &&
+        !shouldChargeEnrollment({
+          waived: enrollmentWaived,
+          alreadyPaid: perfilData.inscripcionPagada === true,
+          isProRecurring,
+        })
+      ) {
+        setupPriceId = null;
+      }
 
       if (setupPriceId) {
         try {
@@ -414,6 +433,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       // Cupones: si llega un código lo resolvemos y lo aplicamos directo;
       // si no, el checkout deja escribir uno. Stripe no admite las dos cosas a
       // la vez (`discounts` y `allow_promotion_codes` son excluyentes).
+      // La relámpago y el 20% sólo descuentan la inscripción: sin línea de
+      // inscripción (ya pagada o condonada por la promoción) no aplican y el
+      // checkout conserva `allow_promotion_codes`.
       let discounts: Array<{ promotion_code: string } | { coupon: string }> | null = null;
       if (data.promoCode) {
         const found = await stripe.promotionCodes.list({
@@ -482,10 +504,23 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         // El `lookup_key` viaja en la metadata para que el webhook sepa QUÉ se
         // compró sin volver a pedirle las líneas a Stripe. Sin esto, un pago
         // único de minutos RTARI sería indistinguible de la inscripción.
-        metadata: { ...attrMeta.session, userId: context.userId, priceLookupKey: data.priceId },
+        // `enrollmentWaived` deja constancia de la promoción para que el webhook
+        // marque la inscripción como cubierta aunque llegue tarde.
+        metadata: {
+          ...attrMeta.session,
+          userId: context.userId,
+          priceLookupKey: data.priceId,
+          ...enrollmentWaiverMetadata(enrollmentWaived),
+        },
         ...(discounts ? { discounts } : { allow_promotion_codes: true }),
         ...(isRecurring && {
-          subscription_data: { metadata: { ...attrMeta.subscription, userId: context.userId } },
+          subscription_data: {
+            metadata: {
+              ...attrMeta.subscription,
+              userId: context.userId,
+              ...enrollmentWaiverMetadata(enrollmentWaived),
+            },
+          },
         }),
       });
 
@@ -498,6 +533,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           price_lookup_key: data.priceId,
           stripe_price_id: stripePrice.id,
           setup_price_id: setupPriceId,
+          enrollment_waived: enrollmentWaived,
           promo_code: data.promoCode ?? null,
           discount_coupon: discounts && "coupon" in discounts[0] ? discounts[0].coupon : null,
           customer: customerId,

@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { loadRouteProfile } from "@/lib/route-auth.server";
+import { isEnrollmentWaived } from "@/lib/pricing";
 import {
   OFERTA_PRO_VIGENCIA_MS,
   contarDiasActivos,
@@ -29,6 +30,10 @@ export type RevisionOfertaPro = { intento: IntentoOferta; venceEn: number } | { 
 export const revisarOfertaPro = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<RevisionOfertaPro> => {
+    // El 20% es sobre la inscripción: con la promoción sin costo de inscripción
+    // no hay nada que descontar. No se consume ningún intento, así que la
+    // escalera sigue intacta cuando la promoción termine.
+    if (isEnrollmentWaived()) return { intento: null };
     const { supabase, userId } = context;
     const perfil = await loadRouteProfile({ supabase, userId });
     if (perfil.isPro || perfil.isAdmin) return { intento: null };

@@ -45,6 +45,7 @@ import { mountReferenceMotion } from "@/components/landing/reference-motion";
 import "@/components/landing/reference-home.css";
 import "@/components/landing/landing-motion.css";
 import { useSessionUser } from "@/lib/store";
+import { PromoBanner } from "@/components/shared/PromoBanner";
 import { SIM_TOTAL_QS } from "@/lib/store/materias";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
@@ -58,7 +59,10 @@ import {
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
   PRO_SETUP_LIST_PRICE,
+  ENROLLMENT_PROMO,
+  enrollmentFaq,
   formatPrice,
+  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
 
@@ -205,9 +209,14 @@ const FAQS = [
     q: "¿Puedo probar antes de pagar?",
     a: "Sí. La cuenta Básica es gratis y sin tarjeta: tienes una muestra del banco por materia, un simulador al mes y tu bitácora de estudio.",
   },
+  // Sin la promoción, el texto de siempre; con ella, "sin costo de inscripción".
   {
-    q: "¿Por qué hay un pago de inscripción?",
-    a: "La inscripción es un pago único que cubre la activación de tu cuenta y el acceso al material del curso. Después eliges cómo continuar: mensualidad o anualidad.",
+    get q() {
+      return enrollmentFaq().q;
+    },
+    get a() {
+      return enrollmentFaq().a;
+    },
   },
   {
     q: "¿Puedo cancelar cuando quiera?",
@@ -394,6 +403,7 @@ function LandingPage() {
   return (
     <div ref={root} className="flightpath-redesign">
       <header className={`lp-header${scrolled ? " is-scrolled" : ""}`}>
+        <PromoBanner prices={{ monthly, annual, setup }} />
         <div className="lp-header-in">
           <span className="lp-brand">
             <img src="/redesign/3585687c1b6a244a.png" alt="" width={32} height={32} />
@@ -1058,6 +1068,24 @@ function Oferta({
                 )}
               </p>
 
+              {isEnrollmentWaived() ? (
+                <div className="lp-setup">
+                  <div className="lp-setup-k">Inscripción</div>
+                  <div className="lp-setup-v">
+                    <strong>$0</strong>
+                    <s>
+                      <span className="sr-only">Precio regular: </span>
+                      {formatPrice(setup)}
+                    </s>
+                    <em>{ENROLLMENT_PROMO.badge}</em>
+                  </div>
+                  <p>
+                    Oferta especial por Black Friday, Cyber Monday y la nueva convocatoria de
+                    Aeroméxico: solo pagas ${precio.amount.toLocaleString("es-MX")} {precio.currency}
+                    {anual ? "/año" : "/mes"}.
+                  </p>
+                </div>
+              ) : (
               <div className="lp-setup">
                 <div className="lp-setup-k">Inscripción · pago único</div>
                 <div className="lp-setup-v">
@@ -1074,6 +1102,7 @@ function Oferta({
                   del curso.
                 </p>
               </div>
+              )}
 
               <BuyLink buy={buy} className="btn btn-gold rd-10 lp-shine">
                 {cta}

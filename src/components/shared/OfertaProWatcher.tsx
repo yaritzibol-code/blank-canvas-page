@@ -30,6 +30,7 @@ import {
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
   formatPriceWithInterval,
+  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
 import { generoDe, isPaid, listo, useSessionUser } from "@/lib/store";
@@ -89,7 +90,9 @@ export function OfertaProWatcher() {
   const revisando = useRef(false);
   const ctaRef = useRef<HTMLButtonElement>(null);
 
-  const candidato = !!user && user.role !== "admin" && !isPaid(user);
+  // El 20% es sobre la inscripción: mientras la promoción "sin costo de
+  // inscripción" está vigente no hay popup (el servidor tampoco lo ofrece).
+  const candidato = !!user && user.role !== "admin" && !isPaid(user) && !isEnrollmentWaived();
   const rutaLibre = !RUTAS_SIN_POPUP.test(pathname);
   const userId = user?.id;
 

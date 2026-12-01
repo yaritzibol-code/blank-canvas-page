@@ -27,6 +27,7 @@ export type BillingAuditEvent =
   | "webhook_received"
   | "webhook_processed"
   | "webhook_failed"
+  | "enrollment_marked_paid"
   | "subscription_cancel_requested"
   | "subscription_cancel_failed"
   | "subscription_resumed"

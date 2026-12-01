@@ -14,6 +14,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Nav, Footer, SectionHead, Btn, Pill, Icon, PlaneField } from "@/components/landing/shared";
 import { useSessionUser } from "@/lib/store";
+import { PromoBanner } from "@/components/shared/PromoBanner";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
   getPublicPricing,
@@ -25,7 +26,10 @@ import {
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
   PRO_SETUP_LIST_PRICE,
+  ENROLLMENT_PROMO,
+  enrollmentFaq,
   formatPrice,
+  isEnrollmentWaived,
   type PlanPrice,
 } from "@/lib/pricing";
 
@@ -42,9 +46,14 @@ const FAQS = [
     q: "¿Qué desbloquea FlightPath Pro?",
     a: "Todo el banco de preguntas (CIAAC y Línea Aérea: ATP, Jeppesen y Handbook), simuladores y cuestionarios ilimitados, Yaris con IA conversacional, análisis por materia, biblioteca completa y los módulos nuevos conforme se liberan.",
   },
+  // Sin la promoción, el texto de siempre; con ella, "sin costo de inscripción".
   {
-    q: "¿Por qué hay un pago de inscripción?",
-    a: "La inscripción es un pago único que cubre la activación de tu cuenta y el acceso al material del curso. Después eliges cómo continuar: mensualidad o anualidad.",
+    get q() {
+      return enrollmentFaq().q;
+    },
+    get a() {
+      return enrollmentFaq().a;
+    },
   },
   {
     q: "¿Puedo cancelar cuando quiera?",
@@ -131,6 +140,7 @@ function PreciosPage() {
   const precioPro = anual ? annual : monthly;
   const periodo = anual ? "/ año" : "/ mes";
   const equivalente = anual ? Math.round(annual.amount / 12) : monthly.amount;
+  const sinInscripcion = isEnrollmentWaived();
 
   /** A dónde manda el botón de compra según haya sesión o no, conservando el
    *  ciclo elegido para que el checkout abra exactamente el plan mostrado. */
@@ -156,6 +166,7 @@ function PreciosPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }}
       />
+      <PromoBanner prices={{ monthly, annual, setup }} />
       <Nav />
 
       {/* ── Hero ─────────────────────────────────────────────── */}
@@ -276,6 +287,34 @@ function PreciosPage() {
                   )}
                 </div>
 
+                {sinInscripcion ? (
+                  <div className="mt-5 rounded-2xl border border-dashed border-coral-400/60 bg-coral-400/10 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">
+                        Inscripción
+                      </div>
+                      <span className="rounded-full bg-coral-400 px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                        {ENROLLMENT_PROMO.badge}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2">
+                      <span className="font-display text-2xl text-white">$0</span>
+                      <span className="text-[13px] text-white/40 line-through">
+                        <span className="sr-only">Precio regular: </span>
+                        {formatPrice(setup)}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">
+                      Oferta especial por Black Friday, Cyber Monday y la nueva convocatoria de
+                      Aeroméxico: solo pagas{" "}
+                      <b className="text-white">
+                        ${precioPro.amount.toLocaleString("es-MX")} {precioPro.currency}
+                        {anual ? "/año" : "/mes"}
+                      </b>
+                      .
+                    </p>
+                  </div>
+                ) : (
                 <div className="mt-5 rounded-2xl border border-white/12 bg-white/5 p-4">
                   <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
                     Inscripción · pago único
@@ -293,6 +332,7 @@ function PreciosPage() {
                     del curso.
                   </p>
                 </div>
+                )}
 
                 <Btn
                   kind="primary"

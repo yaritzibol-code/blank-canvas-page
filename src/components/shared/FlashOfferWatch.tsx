@@ -14,7 +14,7 @@ import {
   markFlashSeen,
   useFlashOffer,
 } from "@/lib/flash-offer";
-import { BENEFICIOS_PRO } from "@/lib/pricing";
+import { BENEFICIOS_PRO, isEnrollmentWaived } from "@/lib/pricing";
 import { isPaid, useSessionUser } from "@/lib/store";
 import { Confetti } from "@/components/shared/Confetti";
 import { Icon } from "@/components/ui/fp-icon";
@@ -35,7 +35,10 @@ export function FlashOfferWatch() {
     if (active && state && !state.seen) setPopup(true);
   }, [active, state]);
 
-  if (!active || (user && isPaid(user))) return null;
+  // La oferta descuenta la inscripción: con la promoción "sin costo de
+  // inscripción" no hay nada que descontar, así que no se muestra (vuelve sola
+  // cuando el interruptor de `@/lib/pricing` se apaga).
+  if (!active || (user && isPaid(user)) || isEnrollmentWaived()) return null;
 
   const irAlPago = () => {
     markFlashSeen();
