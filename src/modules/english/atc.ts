@@ -603,12 +603,7 @@ export interface AtcItem {
   explanation: string;
 }
 
-function render(
-  callsign: string,
-  instrs: AtcInstruction[],
-  spoken: boolean,
-  end = ".",
-): string {
+function render(callsign: string, instrs: AtcInstruction[], spoken: boolean, end = "."): string {
   const cs = spoken ? speakCallsign(callsign) : callsign;
   const body = instrs.map((i) => (spoken ? speech(i) : text(i))).join(", ");
   return `${cs ? `${cs}, ` : ""}${body}${end}`;
@@ -730,7 +725,10 @@ export function buildAtcItem(seed: number, level: EnglishLevel): AtcItem {
 const UNIT_RE = UNITS.join("|");
 /** Patrones de `text()`: cada tramo reconocido se vuelve a escribir igual. */
 const PARSERS: { re: RegExp; make: (m: RegExpMatchArray) => AtcInstruction }[] = [
-  { re: /^climb and maintain flight level (\d{2,3})$/, make: (m) => ({ kind: "climb", p: { fl: m[1] } }) },
+  {
+    re: /^climb and maintain flight level (\d{2,3})$/,
+    make: (m) => ({ kind: "climb", p: { fl: m[1] } }),
+  },
   {
     re: /^cleared to descend to flight level (\d{2,3})$/,
     make: (m) => ({ kind: "descendFl", p: { fl: m[1] } }),
@@ -813,7 +811,11 @@ export function parseAtcTranscript(transcript: string): ParsedTranscript {
   const end = /[.!]$/.test(t) ? t.slice(-1) : "";
   const parts = (end ? t.slice(0, -1) : t).split(", ");
   let callsign = "";
-  if (parts.length > 1 && /^[A-Za-z][A-Za-z .'-]*\s\d+[A-Z]{0,2}(?: heavy| super)?$/i.test(parts[0]) && !parsePart(parts[0])) {
+  if (
+    parts.length > 1 &&
+    /^[A-Za-z][A-Za-z .'-]*\s\d+[A-Z]{0,2}(?: heavy| super)?$/i.test(parts[0]) &&
+    !parsePart(parts[0])
+  ) {
     callsign = parts.shift() ?? "";
   }
   const instrs: AtcInstruction[] = [];

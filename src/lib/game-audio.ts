@@ -12,7 +12,10 @@
  *
  * Voz de radio (ATC Listening): `playRadio` reproduce una transmisión grabada
  * a través de una cadena de filtro VHF (banda 300-3400 Hz, leve saturación),
- * con estática de fondo y squelch al abrir y cerrar.
+ * con estática de fondo y squelch al abrir y cerrar. Con `degrade` (0-1) la
+ * transmisión llega peor: más estática y chasquidos, banda más estrecha, algo
+ * más de saturación y caídas breves de nivel, todo sembrado por transmisión
+ * (repetirla suena igual) y sin tapar nunca un dato por completo.
  */
 
 export type SfxName =
@@ -107,6 +110,124 @@ export interface LoopHandle {
 
 export interface RadioHandle {
   stop: () => void;
+}
+
+export interface RadioOptions {
+  rate?: number;
+  /** Degradación de la señal, 0 (limpia) a 1 (muy mala). */
+  degrade?: number;
+  /** Semilla del ruido y los cortes (misma semilla, mismo resultado). */
+  seed?: number;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: () => void;
+}
+
+/** Caída breve de nivel (segundos de audio original). */
+export interface RadioDropout {
+  t: number;
+  dur: number;
+  gainDb: number;
+}
+
+/** Ráfaga de chasquidos bajo la voz. */
+export interface RadioCrackle {
+  t: number;
+  dur: number;
+  gain: number;
+}
+
+export interface RadioDegradePlan {
+  amount: number;
+  dropouts: RadioDropout[];
+  crackles: RadioCrackle[];
+  /** Ganancia del bucle de estática (1 = normal). */
+  staticGain: number;
+  /** Nivel del lecho de ruido con chasquidos dentro de la banda de radio. */
+  bedGain: number;
+  highpassHz: number;
+  lowpassHz: number;
+  /** Factor de la curva de saturación. */
+  drive: number;
+}
+
+/** Reglas para que la transmisión siga siendo respondible. */
+export const RADIO_DROPOUT_RULES = {
+  /** Sin cortes al principio (el identificador). */
+  leadSec: 0.4,
+  /** Como mucho un corte cada 2 s (nunca dos sobre el mismo dato). */
+  minGapSec: 2,
+  minDurSec: 0.08,
+  maxDurSec: 0.25,
+  /** Atenuación máxima: baja el nivel, nunca silencia. */
+  maxDepthDb: -18,
+  /** Sin cortes en el último tramo. */
+  tailSec: 0.3,
+} as const;
+
+function radioRng(seed: number): () => number {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Plan determinista de degradación para una transmisión de `durationSec`
+ * segundos. Puro: se prueba en Node y se aplica en `playRadio`.
+ */
+export function planRadioDegrade(
+  seed: number,
+  durationSec: number,
+  amount: number,
+): RadioDegradePlan {
+  const a = Math.max(0, Math.min(1, amount || 0));
+  const R = RADIO_DROPOUT_RULES;
+  const plan: RadioDegradePlan = {
+    amount: a,
+    dropouts: [],
+    crackles: [],
+    staticGain: 1 + 1.8 * a,
+    bedGain: a > 0 ? 0.035 + 0.09 * a : 0,
+    highpassHz: 320 + 260 * a,
+    lowpassHz: 3300 - 900 * a,
+    drive: 2.2 + 5 * a,
+  };
+  if (a <= 0 || !(durationSec > 0)) return plan;
+  const rng = radioRng(seed);
+  const end = durationSec - R.tailSec;
+  let t = R.leadSec + rng() * 0.6;
+  while (t < end) {
+    if (rng() < 0.4 + 0.45 * a) {
+      const dur = Math.min(
+        R.maxDurSec,
+        R.minDurSec + (0.06 + 0.11 * a) * rng(),
+        Math.max(R.minDurSec, end - t),
+      );
+      const gainDb = Math.max(R.maxDepthDb, -(7 + 11 * a) - 2 * rng());
+      plan.dropouts.push({ t: round3(t), dur: round3(dur), gainDb: Math.round(gainDb * 10) / 10 });
+      t += R.minGapSec + rng() * (2.4 - 1.4 * a);
+    } else {
+      t += 0.5 + rng() * 0.9;
+    }
+  }
+  const n = Math.round(durationSec * (0.2 + 0.7 * a) * (0.7 + 0.6 * rng()));
+  for (let i = 0; i < n; i++) {
+    plan.crackles.push({
+      t: round3(0.1 + rng() * Math.max(0, durationSec - 0.2)),
+      dur: round3(0.03 + 0.09 * rng()),
+      gain: Math.round((0.25 + (0.15 + 0.35 * a) * rng()) * 1000) / 1000,
+    });
+  }
+  plan.crackles.sort((x, y) => x.t - y.t);
+  return plan;
+}
+
+function round3(x: number): number {
+  return Math.round(x * 1000) / 1000;
 }
 
 class GameAudio {
@@ -352,47 +473,31 @@ class GameAudio {
    * velocidad sin alterar el tono. Llama `onStart`/`onEnd`; si el archivo no
    * carga, llama `onError` para usar la voz sintética de respaldo.
    */
-  playRadio(
-    url: string,
-    opts: { rate?: number; onStart?: () => void; onEnd?: () => void; onError?: () => void } = {},
-  ): RadioHandle {
+  playRadio(url: string, opts: RadioOptions = {}): RadioHandle {
     const ctx = this.ensure();
+    const amount = Math.max(0, Math.min(1, opts.degrade ?? 0));
+    const rate = opts.rate ?? 1;
+    const seed = opts.seed ?? 1;
     const el = new Audio();
     el.crossOrigin = "anonymous";
     el.preload = "auto";
     el.src = url;
-    el.playbackRate = opts.rate ?? 1;
+    el.playbackRate = rate;
     (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
     let staticLoop: LoopHandle | null = null;
+    let chain: RadioChain | null = null;
     let ended = false;
     const finish = () => {
       if (ended) return;
       ended = true;
       staticLoop?.stop(0.15);
+      chain?.stop();
       this.play("squelch_off", { volume: 0.7 });
       this.duckMusic(false);
       opts.onEnd?.();
     };
     if (ctx && this.buses.voice) {
       const src = ctx.createMediaElementSource(el);
-      const hp = ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 320;
-      hp.Q.value = 0.8;
-      const lp = ctx.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 3300;
-      lp.Q.value = 0.9;
-      const presence = ctx.createBiquadFilter();
-      presence.type = "peaking";
-      presence.frequency.value = 1900;
-      presence.gain.value = 5;
-      presence.Q.value = 1.1;
-      const shaper = ctx.createWaveShaper();
-      shaper.curve = radioCurve();
-      shaper.oversample = "2x";
-      const out = ctx.createGain();
-      out.gain.value = 0.95;
       // Medidor del LCD: el analizador va en línea para que siempre se procese.
       if (!this.analyser) {
         this.analyser = ctx.createAnalyser();
@@ -401,26 +506,36 @@ class GameAudio {
         this.analyserData = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
         this.analyser.connect(this.buses.voice);
       }
-      src
-        .connect(hp)
-        .connect(lp)
-        .connect(presence)
-        .connect(shaper)
-        .connect(out)
-        .connect(this.analyser);
+      chain = buildRadioChain(ctx, src, this.analyser, amount, seed);
+      // Al empezar a sonar se conocen la duración y el reloj: se programan los cortes.
+      el.addEventListener(
+        "playing",
+        () => {
+          const dur = Number.isFinite(el.duration) ? el.duration : 8;
+          chain?.schedule(
+            planRadioDegrade(seed, dur, amount),
+            ctx.currentTime - el.currentTime / rate,
+            rate,
+          );
+        },
+        { once: true },
+      );
     }
     el.addEventListener("ended", finish);
     el.addEventListener("error", () => {
       if (ended) return;
       ended = true;
       staticLoop?.stop(0.1);
+      chain?.stop();
       this.duckMusic(false);
       opts.onError?.();
     });
     // Squelch de apertura, estática y luego la voz.
     this.duckMusic(true);
     this.play("squelch_on", { volume: 0.7 });
-    staticLoop = ctx ? this.loop("radio_static", { volume: 1 }) : null;
+    staticLoop = ctx
+      ? this.loop("radio_static", { volume: planRadioDegrade(seed, 0, amount).staticGain })
+      : null;
     window.setTimeout(() => {
       if (ended) return;
       el.play()
@@ -429,6 +544,7 @@ class GameAudio {
           if (ended) return;
           ended = true;
           staticLoop?.stop(0.1);
+          chain?.stop();
           opts.onError?.();
         });
     }, 260);
@@ -438,22 +554,155 @@ class GameAudio {
         ended = true;
         el.pause();
         staticLoop?.stop(0.1);
+        chain?.stop();
         this.duckMusic(false);
       },
     };
   }
 }
 
-/** Curva de saturación suave (carácter de radio). */
-function radioCurve(): Float32Array<ArrayBuffer> {
+export interface RadioChain {
+  /**
+   * Programa los cortes y chasquidos del plan. `t0` es el instante del reloj
+   * del contexto en que sonaría el segundo 0 del audio; `rate`, la velocidad.
+   */
+  schedule: (plan: RadioDegradePlan, t0: number, rate: number) => void;
+  stop: () => void;
+}
+
+/**
+ * Cadena de radio VHF: paso alto → paso bajo → presencia → saturación →
+ * (caídas) → salida, más un lecho de ruido con chasquidos dentro de la banda
+ * cuando hay degradación. Sirve igual para un AudioContext en vivo y para un
+ * OfflineAudioContext (medición).
+ */
+export function buildRadioChain(
+  ctx: BaseAudioContext,
+  input: AudioNode,
+  output: AudioNode,
+  amount: number,
+  seed: number,
+): RadioChain {
+  const base = planRadioDegrade(seed, 0, amount);
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = base.highpassHz;
+  hp.Q.value = 0.8;
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = base.lowpassHz;
+  lp.Q.value = 0.9;
+  const presence = ctx.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 1900;
+  presence.gain.value = 5 + 2 * base.amount;
+  presence.Q.value = 1.1;
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = radioCurve(base.drive);
+  shaper.oversample = "2x";
+  const out = ctx.createGain();
+  // Compensa el volumen que añade la saturación extra.
+  out.gain.value = 0.95 * (1 - 0.2 * base.amount);
+  out.connect(output);
+  input.connect(hp).connect(lp).connect(presence).connect(shaper);
+  if (base.amount <= 0) {
+    shaper.connect(out);
+    return { schedule: () => {}, stop: () => {} };
+  }
+  // Las caídas van después de la saturación (si no, la curva las comprime).
+  const drop = ctx.createGain();
+  shaper.connect(drop).connect(out);
+  // Lecho de ruido con chasquidos, limitado a la misma banda; no cae con la voz.
+  const nhp = ctx.createBiquadFilter();
+  nhp.type = "highpass";
+  nhp.frequency.value = base.highpassHz;
+  const nlp = ctx.createBiquadFilter();
+  nlp.type = "lowpass";
+  nlp.frequency.value = base.lowpassHz;
+  const bed = ctx.createGain();
+  bed.gain.value = base.bedGain;
+  const noise = ctx.createBufferSource();
+  noise.buffer = crackleBuffer(ctx, seed);
+  noise.loop = true;
+  noise.connect(nhp).connect(nlp).connect(bed).connect(out);
+  noise.start();
+  let stopped = false;
+  return {
+    schedule: (plan, t0, rate) => {
+      if (stopped) return;
+      const now = ctx.currentTime;
+      const at = (t: number) => Math.max(now, t0 + t / rate);
+      const lift = plan.bedGain * 1.8;
+      for (const d of plan.dropouts) {
+        const s0 = at(d.t);
+        const s1 = s0 + d.dur / rate;
+        const g = Math.pow(10, d.gainDb / 20);
+        drop.gain.setValueAtTime(1, s0);
+        drop.gain.linearRampToValueAtTime(g, s0 + 0.012);
+        drop.gain.setValueAtTime(g, s1 - 0.018);
+        drop.gain.linearRampToValueAtTime(1, s1);
+        // Cuando la señal cae, sube el ruido (como un desvanecimiento real).
+        bed.gain.setValueAtTime(plan.bedGain, s0);
+        bed.gain.linearRampToValueAtTime(lift, s0 + 0.012);
+        bed.gain.setValueAtTime(lift, s1 - 0.018);
+        bed.gain.linearRampToValueAtTime(plan.bedGain, s1);
+      }
+      for (const c of plan.crackles) {
+        const s0 = at(c.t);
+        const near = plan.dropouts.some(
+          (d) => s0 >= at(d.t) - 0.05 && s0 <= at(d.t + d.dur) + 0.05,
+        );
+        if (near) continue;
+        bed.gain.setValueAtTime(plan.bedGain, s0);
+        bed.gain.linearRampToValueAtTime(c.gain, s0 + 0.006);
+        bed.gain.linearRampToValueAtTime(plan.bedGain, s0 + c.dur / rate);
+      }
+    },
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      const t = ctx.currentTime;
+      drop.gain.cancelScheduledValues(t);
+      bed.gain.cancelScheduledValues(t);
+      bed.gain.setTargetAtTime(0, t, 0.03);
+      try {
+        noise.stop(t + 0.2);
+      } catch {
+        /* ya detenido */
+      }
+    },
+  };
+}
+
+/** Curva de saturación suave (carácter de radio); `k` más alto satura más. */
+function radioCurve(k = 2.2): Float32Array<ArrayBuffer> {
   const n = 1024;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const k = 2.2;
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / n - 1;
     curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
   }
   return curve;
+}
+
+/**
+ * Ruido de radio sembrado (2 s en bucle): soplido suave con chasquidos
+ * dispersos. Pasa por el mismo filtro que la voz.
+ */
+function crackleBuffer(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, Math.floor(sr * 2), sr);
+  const d = buf.getChannelData(0);
+  const rng = radioRng(seed ^ 0x5eed);
+  for (let i = 0; i < d.length; i++) d[i] = (rng() * 2 - 1) * 0.35;
+  const pops = 90;
+  for (let p = 0; p < pops; p++) {
+    const at = Math.floor(rng() * (d.length - 64));
+    const amp = (rng() < 0.5 ? -1 : 1) * (0.5 + 0.5 * rng());
+    const len = 4 + Math.floor(rng() * 40);
+    for (let j = 0; j < len; j++) d[at + j] += amp * Math.exp(-j / (len / 4));
+  }
+  return buf;
 }
 
 /** Instancia única para toda la app. */

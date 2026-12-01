@@ -7,8 +7,17 @@
  * - Mock: los cinco ejercicios en secuencia, cada uno de Level 1 a Level 5.
  */
 import { deriveSeed, mulberry32, shuffle } from "@/modules/compass/rng";
-import { buildAtcItem } from "./atc";
-import { ATC_BANK, atcAudioUrl } from "./atc-bank";
+import { buildAtcItem, buildAtcItemFromTranscript, type AtcItem } from "./atc";
+import {
+  ATC_BANK,
+  atcDegrade,
+  atcDegradeSeed,
+  atcEntryAudio,
+  atcHash,
+  isRealAtc,
+  type AtcBankEntry,
+  type AtcRealEntry,
+} from "./atc-bank";
 import { ENGLISH_EXERCISE_MAP, ENGLISH_MOCK } from "./config";
 import { COMPLETION_BANK } from "./banks/completion";
 import { DEFINITIONS_BANK } from "./banks/definitions";
@@ -22,7 +31,7 @@ export interface PlanItem {
   level: number;
   /** ATC: seed del reactivo procedural. */
   seed?: number;
-  /** ATC: hay grabación en `/audio/atc/<itemId>.mp3`. */
+  /** ATC: hay grabación del banco (`ATC_BANK`, id = itemId). */
   recorded?: boolean;
 }
 
@@ -38,7 +47,17 @@ export interface ResolvedItem {
   explanation: string;
   example?: string;
   category: string;
-  atc?: { speech: string; transcript: string; audio?: string };
+  atc?: {
+    speech: string;
+    transcript: string;
+    audio?: string;
+    /** "ai" (voz generada) o "real" (grabación real). */
+    kind?: "ai" | "real";
+    /** Degradación de radio 0-1 (solo IA desde nivel 3; 0 = limpia). */
+    degrade?: number;
+    /** Semilla del ruido de radio: repetir la transmisión suena igual. */
+    degradeSeed?: number;
+  };
 }
 
 const BANKS: Record<Exclude<EnglishExerciseId, "atc">, EnglishBank> = {
@@ -97,7 +116,7 @@ function atcPlan(
     exerciseId: "atc" as const,
     itemId: b.id,
     level,
-    seed: b.seed,
+    seed: isRealAtc(b) ? undefined : b.seed,
     recorded: true,
   }));
   for (let i = picked.length; i < count; i++) {
@@ -146,10 +165,46 @@ export function mockPlan(seed: number, avoid: ReadonlySet<string> = new Set()): 
   );
 }
 
+const ATC_BY_ID = new Map<string, AtcBankEntry>(ATC_BANK.map((b) => [b.id, b]));
+
+/**
+ * Reactivo de una grabación real: la transcripción fija es la opción correcta;
+ * los distractores vienen escritos en la entrada o se generan desde la
+ * transcripción cambiando solo datos concretos.
+ */
+export function realAtcItem(e: AtcRealEntry): AtcItem {
+  if (e.distractors) {
+    const rng = mulberry32(e.distractorSeed ?? atcHash(e.id));
+    const options = shuffle(rng, [e.transcript, ...e.distractors]) as AtcItem["options"];
+    const answer = options.indexOf(e.transcript) as AtcItem["answer"];
+    const letters = ["A", "B", "C", "D"];
+    return {
+      id: e.id,
+      level: e.level,
+      transcript: e.transcript,
+      speech: e.speech ?? e.transcript,
+      options,
+      answer,
+      diffs: options.map((o) => (o === e.transcript ? null : "different data")),
+      explanation: `Correct: ${letters[answer]}. The transmission said: “${e.transcript}”`,
+    };
+  }
+  const it = buildAtcItemFromTranscript(
+    e.transcript,
+    e.level,
+    e.distractorSeed ?? atcHash(e.id),
+    e.id,
+  );
+  return e.speech ? { ...it, speech: e.speech } : it;
+}
+
 export function resolveItem(p: PlanItem): ResolvedItem | null {
   const def = ENGLISH_EXERCISE_MAP[p.exerciseId];
   if (p.exerciseId === "atc") {
-    const it = buildAtcItem(p.seed ?? 1, p.level as EnglishLevel);
+    const entry = p.recorded ? ATC_BY_ID.get(p.itemId) : undefined;
+    const real = entry && isRealAtc(entry) ? entry : undefined;
+    const it = real ? realAtcItem(real) : buildAtcItem(p.seed ?? 1, p.level as EnglishLevel);
+    const kind = real ? "real" : "ai";
     return {
       key: p.itemId,
       exerciseId: "atc",
@@ -163,7 +218,12 @@ export function resolveItem(p: PlanItem): ResolvedItem | null {
       atc: {
         speech: it.speech,
         transcript: it.transcript,
-        audio: p.recorded ? atcAudioUrl(p.itemId) : undefined,
+        audio: entry ? atcEntryAudio(entry) : undefined,
+        kind,
+        // Estática y cortes solo en grabaciones de IA (las sintéticas del
+        // navegador y las reales suenan tal cual).
+        degrade: entry ? atcDegrade(entry.id, it.level, kind) : 0,
+        degradeSeed: atcDegradeSeed(p.itemId),
       },
     };
   }

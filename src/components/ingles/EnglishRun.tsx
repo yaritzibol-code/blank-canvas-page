@@ -289,6 +289,8 @@ export function EnglishRun({
             speech={item.atc?.speech ?? ""}
             transcript={item.atc?.transcript ?? ""}
             audio={item.atc?.audio}
+            degrade={item.atc?.degrade}
+            degradeSeed={item.atc?.degradeSeed}
             rate={ATC_RATE[level - 1]}
             plays={plays}
             maxPlays={maxPlays}
@@ -447,6 +449,8 @@ function AtcAudio({
   speech,
   transcript,
   audio,
+  degrade = 0,
+  degradeSeed,
   rate,
   plays,
   maxPlays,
@@ -457,6 +461,10 @@ function AtcAudio({
   transcript: string;
   /** Grabación con voz real (si existe); si falla, se usa la voz sintética. */
   audio?: string;
+  /** Estática y cortes breves (0-1) para grabaciones de IA desde nivel 3. */
+  degrade?: number;
+  /** Semilla de esa degradación: cada repetición suena igual. */
+  degradeSeed?: number;
   rate: number;
   plays: number;
   maxPlays: number;
@@ -548,6 +556,8 @@ function AtcAudio({
     radio.current = gameAudio.playRadio(audio, {
       // Las grabaciones ya tienen ritmo natural: se ajusta poco por nivel.
       rate: 0.92 + (rate - 0.86) * 0.6,
+      degrade,
+      seed: degradeSeed,
       onEnd: finished,
       onError: () => speakSynthetic(),
     });

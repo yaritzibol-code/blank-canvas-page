@@ -1,19 +1,61 @@
 /**
- * Banco de transmisiones ATC grabadas (voces realistas generadas con
- * ElevenLabs vía Higgsfield, verificadas con reconocimiento de voz).
+ * Banco de transmisiones ATC grabadas.
  *
- * Cada entrada se reconstruye con `buildAtcItem(seed, level)`: la transcripción,
- * las opciones y los distractores salen del generador determinista y el audio
- * en `/audio/atc/<id>.mp3` dice exactamente ese texto. La prueba
- * `tests/english-atc-bank.cjs` falla si el generador cambia y deja de coincidir
- * con lo grabado. Los niveles 3-5 incluyen acentos variados (spec 10.3).
+ * Dos tipos de entrada:
+ *  - "ai" (por defecto): voz generada con IA. Se reconstruye con
+ *    `buildAtcItem(seed, level)`: transcripción, opciones y distractores salen
+ *    del generador determinista y el audio en `/audio/atc/<id>.mp3` dice
+ *    exactamente ese texto (verificado con reconocimiento de voz). Niveles 1-2:
+ *    voces claras; niveles 3-5: acentos no nativos marcados (indio, árabe,
+ *    ruso, francés, italiano, español de México, japonés, chino, portugués de
+ *    Brasil, coreano), más fuertes y variados en 4-5. La prueba
+ *    `tests/english-atc-bank.cjs` falla si el generador deja de coincidir.
+ *  - "real": grabación real con transcripción fija. Los distractores se
+ *    generan desde la transcripción (`buildAtcItemFromTranscript`) cambiando
+ *    solo datos concretos, o se dan a mano en `distractors`.
+ *
+ * Degradación de radio (`atcDegrade`): desde nivel 3, parte de las
+ * transmisiones de IA suenan con algo de estática, cortes breves y banda más
+ * estrecha. Se decide de forma determinista por id; las reales nunca se
+ * degradan (ya traen su propio ruido).
  */
 import type { EnglishLevel } from "./types";
 
-export interface AtcBankEntry {
+/** Transmisión con voz de IA, reconstruida por el generador desde su seed. */
+export interface AtcAiEntry {
   id: string;
   level: EnglishLevel;
+  /** Por defecto "ai". */
+  kind?: "ai";
   seed: number;
+}
+
+/** Grabación real con transcripción fija (la añade el coordinador). */
+export interface AtcRealEntry {
+  id: string;
+  level: EnglishLevel;
+  kind: "real";
+  /** Transcripción escrita exacta: es la opción correcta. */
+  transcript: string;
+  /**
+   * Origen de los distractores: tres alternativas escritas a mano, o se
+   * generan desde la transcripción con `distractorSeed` (por defecto, un hash
+   * del id).
+   */
+  distractors?: readonly [string, string, string];
+  distractorSeed?: number;
+  /** Texto para la voz sintética de respaldo si el audio no carga. */
+  speech?: string;
+  /** URL del audio si no está en `/audio/atc/<id>.mp3`. */
+  audio?: string;
+  /** Fuente / licencia de la grabación. */
+  source?: string;
+}
+
+export type AtcBankEntry = AtcAiEntry | AtcRealEntry;
+
+export function isRealAtc(e: AtcBankEntry): e is AtcRealEntry {
+  return e.kind === "real";
 }
 
 export const ATC_BANK: readonly AtcBankEntry[] = [
@@ -47,6 +89,36 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-1-28", level: 1, seed: 110009664 },
   { id: "atc-1-29", level: 1, seed: 1696915571 },
   { id: "atc-1-30", level: 1, seed: 342780231 },
+  { id: "atc-1-31", level: 1, seed: 143908539 },
+  { id: "atc-1-32", level: 1, seed: 1475407712 },
+  { id: "atc-1-33", level: 1, seed: 1919375989 },
+  { id: "atc-1-34", level: 1, seed: 328007638 },
+  { id: "atc-1-35", level: 1, seed: 1029608282 },
+  { id: "atc-1-36", level: 1, seed: 807436626 },
+  { id: "atc-1-37", level: 1, seed: 1886411335 },
+  { id: "atc-1-38", level: 1, seed: 627984611 },
+  { id: "atc-1-39", level: 1, seed: 888146825 },
+  { id: "atc-1-40", level: 1, seed: 1498213280 },
+  { id: "atc-1-41", level: 1, seed: 669975733 },
+  { id: "atc-1-42", level: 1, seed: 1344354658 },
+  { id: "atc-1-43", level: 1, seed: 2129510383 },
+  { id: "atc-1-44", level: 1, seed: 1951906731 },
+  { id: "atc-1-45", level: 1, seed: 619510581 },
+  { id: "atc-1-46", level: 1, seed: 2024189656 },
+  { id: "atc-1-47", level: 1, seed: 2009205288 },
+  { id: "atc-1-48", level: 1, seed: 329278208 },
+  { id: "atc-1-49", level: 1, seed: 898058973 },
+  { id: "atc-1-50", level: 1, seed: 1034944807 },
+  { id: "atc-1-51", level: 1, seed: 752626556 },
+  { id: "atc-1-52", level: 1, seed: 1539780025 },
+  { id: "atc-1-53", level: 1, seed: 273894645 },
+  { id: "atc-1-54", level: 1, seed: 608039007 },
+  { id: "atc-1-55", level: 1, seed: 713658239 },
+  { id: "atc-1-56", level: 1, seed: 1531058454 },
+  { id: "atc-1-57", level: 1, seed: 913816998 },
+  { id: "atc-1-58", level: 1, seed: 952848189 },
+  { id: "atc-1-59", level: 1, seed: 711840135 },
+  { id: "atc-1-60", level: 1, seed: 210524658 },
   { id: "atc-2-01", level: 2, seed: 97362618 },
   { id: "atc-2-02", level: 2, seed: 1096713853 },
   { id: "atc-2-03", level: 2, seed: 1855015977 },
@@ -77,6 +149,36 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-2-28", level: 2, seed: 1753070353 },
   { id: "atc-2-29", level: 2, seed: 865899639 },
   { id: "atc-2-30", level: 2, seed: 1367252619 },
+  { id: "atc-2-31", level: 2, seed: 220790666 },
+  { id: "atc-2-32", level: 2, seed: 1386423153 },
+  { id: "atc-2-33", level: 2, seed: 1299848965 },
+  { id: "atc-2-34", level: 2, seed: 1490918829 },
+  { id: "atc-2-35", level: 2, seed: 445490180 },
+  { id: "atc-2-36", level: 2, seed: 2128116245 },
+  { id: "atc-2-37", level: 2, seed: 74228382 },
+  { id: "atc-2-38", level: 2, seed: 168465945 },
+  { id: "atc-2-39", level: 2, seed: 1547304407 },
+  { id: "atc-2-40", level: 2, seed: 1970687526 },
+  { id: "atc-2-41", level: 2, seed: 1094697642 },
+  { id: "atc-2-42", level: 2, seed: 330729742 },
+  { id: "atc-2-43", level: 2, seed: 1974090770 },
+  { id: "atc-2-44", level: 2, seed: 2002476846 },
+  { id: "atc-2-45", level: 2, seed: 1631420719 },
+  { id: "atc-2-46", level: 2, seed: 125847063 },
+  { id: "atc-2-47", level: 2, seed: 1178563636 },
+  { id: "atc-2-48", level: 2, seed: 1445553027 },
+  { id: "atc-2-49", level: 2, seed: 1128501951 },
+  { id: "atc-2-50", level: 2, seed: 754659303 },
+  { id: "atc-2-51", level: 2, seed: 931081861 },
+  { id: "atc-2-52", level: 2, seed: 626392753 },
+  { id: "atc-2-53", level: 2, seed: 820289185 },
+  { id: "atc-2-54", level: 2, seed: 1541621289 },
+  { id: "atc-2-55", level: 2, seed: 1879201471 },
+  { id: "atc-2-56", level: 2, seed: 607754439 },
+  { id: "atc-2-57", level: 2, seed: 1829579036 },
+  { id: "atc-2-58", level: 2, seed: 1837561019 },
+  { id: "atc-2-59", level: 2, seed: 1100585346 },
+  { id: "atc-2-60", level: 2, seed: 877335734 },
   { id: "atc-3-01", level: 3, seed: 145633618 },
   { id: "atc-3-02", level: 3, seed: 1166397858 },
   { id: "atc-3-03", level: 3, seed: 464746483 },
@@ -107,6 +209,36 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-3-28", level: 3, seed: 603991114 },
   { id: "atc-3-29", level: 3, seed: 1470105087 },
   { id: "atc-3-30", level: 3, seed: 1993023120 },
+  { id: "atc-3-31", level: 3, seed: 2055909055 },
+  { id: "atc-3-32", level: 3, seed: 249504143 },
+  { id: "atc-3-33", level: 3, seed: 1366776016 },
+  { id: "atc-3-34", level: 3, seed: 858023606 },
+  { id: "atc-3-35", level: 3, seed: 1554548253 },
+  { id: "atc-3-36", level: 3, seed: 1315674597 },
+  { id: "atc-3-37", level: 3, seed: 494842155 },
+  { id: "atc-3-38", level: 3, seed: 1829825224 },
+  { id: "atc-3-39", level: 3, seed: 556170881 },
+  { id: "atc-3-40", level: 3, seed: 406730966 },
+  { id: "atc-3-41", level: 3, seed: 226998630 },
+  { id: "atc-3-42", level: 3, seed: 1172582507 },
+  { id: "atc-3-43", level: 3, seed: 1822117151 },
+  { id: "atc-3-44", level: 3, seed: 739259577 },
+  { id: "atc-3-45", level: 3, seed: 669334418 },
+  { id: "atc-3-46", level: 3, seed: 420508071 },
+  { id: "atc-3-47", level: 3, seed: 1596511871 },
+  { id: "atc-3-48", level: 3, seed: 1298260809 },
+  { id: "atc-3-49", level: 3, seed: 663116855 },
+  { id: "atc-3-50", level: 3, seed: 505329628 },
+  { id: "atc-3-51", level: 3, seed: 1174060765 },
+  { id: "atc-3-52", level: 3, seed: 1534492117 },
+  { id: "atc-3-53", level: 3, seed: 555667442 },
+  { id: "atc-3-54", level: 3, seed: 1687437296 },
+  { id: "atc-3-55", level: 3, seed: 951018182 },
+  { id: "atc-3-56", level: 3, seed: 1408552785 },
+  { id: "atc-3-57", level: 3, seed: 223429205 },
+  { id: "atc-3-58", level: 3, seed: 1624454757 },
+  { id: "atc-3-59", level: 3, seed: 1530387835 },
+  { id: "atc-3-60", level: 3, seed: 1523366875 },
   { id: "atc-4-01", level: 4, seed: 193904618 },
   { id: "atc-4-02", level: 4, seed: 1236081863 },
   { id: "atc-4-03", level: 4, seed: 1221960636 },
@@ -137,6 +269,36 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-4-28", level: 4, seed: 1906072911 },
   { id: "atc-4-29", level: 4, seed: 1256114824 },
   { id: "atc-4-30", level: 4, seed: 1865379917 },
+  { id: "atc-4-31", level: 4, seed: 406639978 },
+  { id: "atc-4-32", level: 4, seed: 1921281313 },
+  { id: "atc-4-33", level: 4, seed: 53195502 },
+  { id: "atc-4-34", level: 4, seed: 425217423 },
+  { id: "atc-4-35", level: 4, seed: 31032139 },
+  { id: "atc-4-36", level: 4, seed: 1947622664 },
+  { id: "atc-4-37", level: 4, seed: 376374798 },
+  { id: "atc-4-38", level: 4, seed: 1756345625 },
+  { id: "atc-4-39", level: 4, seed: 248990362 },
+  { id: "atc-4-40", level: 4, seed: 216302882 },
+  { id: "atc-4-41", level: 4, seed: 949195020 },
+  { id: "atc-4-42", level: 4, seed: 20816297 },
+  { id: "atc-4-43", level: 4, seed: 1761273657 },
+  { id: "atc-4-44", level: 4, seed: 610802240 },
+  { id: "atc-4-45", level: 4, seed: 1110839165 },
+  { id: "atc-4-46", level: 4, seed: 1991742721 },
+  { id: "atc-4-47", level: 4, seed: 1994997938 },
+  { id: "atc-4-48", level: 4, seed: 1672335716 },
+  { id: "atc-4-49", level: 4, seed: 138331459 },
+  { id: "atc-4-50", level: 4, seed: 1006061443 },
+  { id: "atc-4-51", level: 4, seed: 987034221 },
+  { id: "atc-4-52", level: 4, seed: 2110710107 },
+  { id: "atc-4-53", level: 4, seed: 747750652 },
+  { id: "atc-4-54", level: 4, seed: 4892598 },
+  { id: "atc-4-55", level: 4, seed: 982778314 },
+  { id: "atc-4-56", level: 4, seed: 1483169678 },
+  { id: "atc-4-57", level: 4, seed: 1658782775 },
+  { id: "atc-4-58", level: 4, seed: 864588465 },
+  { id: "atc-4-59", level: 4, seed: 1882913488 },
+  { id: "atc-4-60", level: 4, seed: 653410524 },
   { id: "atc-5-01", level: 5, seed: 242175618 },
   { id: "atc-5-02", level: 5, seed: 1305765868 },
   { id: "atc-5-03", level: 5, seed: 1979174789 },
@@ -167,8 +329,86 @@ export const ATC_BANK: readonly AtcBankEntry[] = [
   { id: "atc-5-28", level: 5, seed: 1921534699 },
   { id: "atc-5-29", level: 5, seed: 287774216 },
   { id: "atc-5-30", level: 5, seed: 1224951751 },
+  { id: "atc-5-31", level: 5, seed: 569033665 },
+  { id: "atc-5-32", level: 5, seed: 1889259788 },
+  { id: "atc-5-33", level: 5, seed: 2091931383 },
+  { id: "atc-5-34", level: 5, seed: 2008597247 },
+  { id: "atc-5-35", level: 5, seed: 1416703862 },
+  { id: "atc-5-36", level: 5, seed: 1584944430 },
+  { id: "atc-5-37", level: 5, seed: 123854513 },
+  { id: "atc-5-38", level: 5, seed: 915036973 },
+  { id: "atc-5-39", level: 5, seed: 2050948008 },
+  { id: "atc-5-40", level: 5, seed: 1828798198 },
+  { id: "atc-5-41", level: 5, seed: 1750676879 },
+  { id: "atc-5-42", level: 5, seed: 1836870619 },
+  { id: "atc-5-43", level: 5, seed: 294365662 },
+  { id: "atc-5-44", level: 5, seed: 1282617513 },
+  { id: "atc-5-45", level: 5, seed: 303585933 },
+  { id: "atc-5-46", level: 5, seed: 260075425 },
+  { id: "atc-5-47", level: 5, seed: 854773451 },
+  { id: "atc-5-48", level: 5, seed: 1294472109 },
+  { id: "atc-5-49", level: 5, seed: 1768350551 },
+  { id: "atc-5-50", level: 5, seed: 1141187826 },
+  { id: "atc-5-51", level: 5, seed: 144577312 },
+  { id: "atc-5-52", level: 5, seed: 681455189 },
+  { id: "atc-5-53", level: 5, seed: 1638438282 },
+  { id: "atc-5-54", level: 5, seed: 900896421 },
+  { id: "atc-5-55", level: 5, seed: 326962388 },
+  { id: "atc-5-56", level: 5, seed: 681920812 },
+  { id: "atc-5-57", level: 5, seed: 173518242 },
+  { id: "atc-5-58", level: 5, seed: 847104901 },
+  { id: "atc-5-59", level: 5, seed: 1185439086 },
+  { id: "atc-5-60", level: 5, seed: 1533900646 },
 ];
 
 export function atcAudioUrl(id: string): string {
   return `/audio/atc/${id}.mp3`;
+}
+
+/** URL del audio de una entrada (las reales pueden traer la suya). */
+export function atcEntryAudio(e: AtcBankEntry): string {
+  return (isRealAtc(e) && e.audio) || atcAudioUrl(e.id);
+}
+
+/** Hash FNV-1a de 32 bits (estable entre plataformas). */
+export function atcHash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Proporción de transmisiones degradadas por nivel y rango de intensidad
+ * (0-1): nivel 3 ligera, nivel 4 media, nivel 5 media-fuerte.
+ */
+export const ATC_DEGRADE_SCHEDULE: Record<
+  EnglishLevel,
+  { share: number; min: number; max: number }
+> = {
+  1: { share: 0, min: 0, max: 0 },
+  2: { share: 0, min: 0, max: 0 },
+  3: { share: 0.35, min: 0.25, max: 0.4 },
+  4: { share: 0.55, min: 0.45, max: 0.6 },
+  5: { share: 0.7, min: 0.6, max: 0.8 },
+};
+
+/**
+ * Intensidad de degradación de radio (0 = limpia) para una transmisión de IA,
+ * determinista por id. Las grabaciones reales y los niveles 1-2 devuelven 0.
+ */
+export function atcDegrade(id: string, level: EnglishLevel, kind: "ai" | "real" = "ai"): number {
+  const rule = ATC_DEGRADE_SCHEDULE[level];
+  if (kind === "real" || !rule || rule.share <= 0) return 0;
+  const h = atcHash(`degrade:${id}`);
+  if ((h % 10000) / 10000 >= rule.share) return 0;
+  const t = (Math.floor(h / 10000) % 1000) / 999;
+  return Math.round((rule.min + (rule.max - rule.min) * t) * 100) / 100;
+}
+
+/** Semilla del ruido de radio de una transmisión (repetirla suena igual). */
+export function atcDegradeSeed(id: string): number {
+  return atcHash(`radio:${id}`) || 1;
 }
