@@ -157,7 +157,10 @@ export function AonTutorial({
               <div className="ax-info">
                 <small>Duración</small>
                 <ul>
-                  <li>Práctica: {aonDurationLabel(def, "practice")}, sin presión de tiempo.</li>
+                  <li>
+                    Práctica: {aonDurationLabel(def, "practice")}, con el nivel que elijas y sin
+                    calificación oficial.
+                  </li>
                   <li>
                     Examen: {aonDurationLabel(def, "exam")} con dificultad progresiva y reto final.
                   </li>
