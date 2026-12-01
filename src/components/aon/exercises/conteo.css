@@ -25,6 +25,16 @@
   text-align: center;
   color: var(--cx-ink-3);
 }
+/* Resumen discreto de la ronda anterior (Práctica): no bloquea la siguiente. */
+.ax-conteo-status.is-ok {
+  color: #9fe3bd;
+}
+.ax-conteo-status.is-bad {
+  color: #f3a99a;
+}
+.ax-conteo-status.is-miss {
+  color: #f3d58c;
+}
 .ax-conteo-caps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -110,6 +120,14 @@
   font-size: 1.15rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  /* Valores nuevos en cada ronda: entrada muy corta (no retrasa la respuesta). */
+  animation: ax-conteo-val-in 0.14s ease-out both;
+}
+@keyframes ax-conteo-val-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(3px);
+  }
 }
 .ax-conteo-cap:disabled {
   cursor: default;
@@ -119,14 +137,6 @@
 }
 .ax-conteo-cap:disabled .ax-conteo-cap-v {
   color: var(--cx-ink-3);
-}
-.ax-conteo-cap.is-selected {
-  border-color: var(--cx-gold);
-  background: rgba(227, 201, 138, 0.12);
-  box-shadow: 0 0 18px rgba(227, 201, 138, 0.3);
-}
-.ax-conteo-cap.is-selected .ax-conteo-cap-v {
-  color: var(--cx-gold);
 }
 .ax-conteo-cap.is-correct {
   border-color: rgba(127, 214, 164, 0.85);
@@ -142,17 +152,28 @@
 .ax-conteo-cap.is-wrong .ax-conteo-cap-v {
   color: #ffe4de;
 }
+/* Práctica: tras un error u omisión se marca brevemente la cápsula correcta. */
+.ax-conteo-cap.is-reveal {
+  border-color: rgba(127, 214, 164, 0.85);
+  box-shadow: 0 0 16px -4px rgba(127, 214, 164, 0.7);
+}
+.ax-conteo-cap.is-reveal .ax-conteo-cap-v {
+  color: #bff0d3;
+}
 .ax-conteo-cap.is-dim {
   opacity: 0.45;
 }
-.fd-shell .ax-conteo-cap.is-dim {
+.fd-shell /* Práctica: tras un error u omisión se marca brevemente la cápsula correcta. */
+.ax-conteo-cap.is-reveal {
+  border-color: rgba(127, 214, 164, 0.85);
+  box-shadow: 0 0 16px -4px rgba(127, 214, 164, 0.7);
+}
+.ax-conteo-cap.is-reveal .ax-conteo-cap-v {
+  color: #bff0d3;
+}
+.ax-conteo-cap.is-dim {
   opacity: 0.45;
 }
-.ax-conteo .cx-feedback {
-  width: 100%;
-  max-width: 520px;
-}
-
 @media (max-width: 480px) {
   .ax-conteo-caps {
     gap: 6px;
@@ -174,9 +195,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ax-conteo-cap,
   .ax-conteo-cap:not(:disabled),
-  .ax-conteo-cap.is-press {
+  .ax-conteo-cap.is-press,
+  .ax-conteo-cap-v {
     animation: none;
     transition: none;
   }
 }
-

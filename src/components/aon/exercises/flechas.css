@@ -164,15 +164,6 @@ img.ax-flechas-plane {
   stroke: rgba(8, 26, 53, 0.6);
   stroke-width: 1;
 }
-.ax-flechas-plane.is-mini {
-  width: 44px;
-  height: 44px;
-}
-.ax-flechas-plane.is-step {
-  width: 24px;
-  height: 24px;
-  flex: none;
-}
 .ax-flechas-arrow {
   display: block;
   width: 100%;
@@ -214,59 +205,6 @@ img.ax-flechas-plane {
   color: rgba(139, 241, 255, 0.75);
   text-shadow: 0 0 14px rgba(95, 212, 230, 0.7);
   animation: ax-flechas-in 0.25s ease-out both;
-}
-.ax-flechas-ref {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--cx-line);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(10, 32, 60, 0.6), rgba(3, 10, 24, 0.6));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  opacity: 0.85;
-}
-.ax-flechas-ref small {
-  font-family: var(--cx-mono);
-  font-size: 0.55rem;
-  letter-spacing: 0.14em;
-  color: var(--cx-ink-3);
-}
-.ax-flechas-seq {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ax-flechas-seq li {
-  width: clamp(38px, 11vw, 50px);
-  aspect-ratio: 1;
-  padding: 6px;
-  border: 1px solid rgba(95, 212, 230, 0.34);
-  border-radius: 10px;
-  background: radial-gradient(circle at 50% 30%, rgba(13, 47, 82, 0.8), rgba(3, 10, 24, 0.7));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 0 14px -6px rgba(95, 212, 230, 0.6);
-  animation: ax-flechas-chip 0.3s ease-out both;
-  animation-delay: calc(var(--ax-i, 0) * 45ms);
-}
-@keyframes ax-flechas-chip {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 .ax-flechas-q {
   margin: 4px 0 0;
@@ -406,49 +344,45 @@ img.ax-flechas-plane {
   width: 100%;
   max-width: 560px;
 }
-.ax-flechas-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.ax-flechas-steps li {
-  animation: ax-flechas-chip 0.3s ease-out both;
-  animation-delay: calc(var(--ax-i, 0) * 70ms);
+/* Práctica: revelado breve del rumbo real (no bloquea: el viaje sigue solo). */
+.ax-flechas-result-slot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border: 1px solid var(--cx-line);
-  border-radius: 8px;
-  background: rgba(3, 10, 24, 0.45);
+  justify-content: center;
+  min-height: 2.4em;
+  width: 100%;
+  max-width: 560px;
+}
+.ax-flechas-result {
+  margin: 0;
   font-family: var(--cx-mono);
-  font-size: 0.66rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  color: var(--cx-ink);
+  letter-spacing: 0.04em;
+  text-align: center;
+  animation: ax-flechas-in 0.15s ease-out both;
 }
-.ax-flechas-steps li span {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
+.ax-flechas-result.is-ok {
+  color: #9fe3bd;
 }
-.ax-flechas-steps small {
-  font-size: 0.52rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+.ax-flechas-result.is-bad {
+  color: #f3a99a;
+}
+/* Tutorial: «rumbo anterior + flecha = rumbo nuevo». */
+.ax-flechas-eq {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--cx-mono);
+  font-size: 0.8rem;
+}
+.ax-flechas-eq small {
+  font-size: 0.66rem;
   color: var(--cx-ink-3);
 }
 
 @media (max-width: 480px) {
-  .ax-flechas-ref {
-    padding: 6px;
-  }
-  .ax-flechas-plane.is-mini {
-    width: 32px;
-    height: 32px;
-  }
   .ax-flechas-pad {
     grid-template-columns: repeat(3, minmax(60px, 84px));
   }
@@ -458,8 +392,7 @@ img.ax-flechas-plane {
   .ax-flechas-qmark,
   .ax-flechas-plane-wrap,
   .ax-flechas-dial-pulse,
-  .ax-flechas-seq li,
-  .ax-flechas-steps li,
+  .ax-flechas-result,
   .ax-flechas-key.is-pressed,
   .ax-flechas-key.is-pressed .ax-flechas-key-ripple {
     animation: none;

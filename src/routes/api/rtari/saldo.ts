@@ -27,8 +27,27 @@ export const Route = createFileRoute("/api/rtari/saldo")({
         const { asegurarSaldo } = await import("@/lib/rtari-saldo.server");
         const saldo = await asegurarSaldo(auth.userId, profile.isPro, profile.isAdmin);
 
+        // Vuelta del checkout de un paquete (`?compra=<checkout id>`): se dice
+        // si ESE pago ya se acreditó. Comparar el saldo contra el anterior no
+        // sirve: quien ya tenía minutos comprados veía "listo" antes de que el
+        // webhook acreditara nada. El webhook usa el id del checkout como ref.
+        const compra = new URL(request.url).searchParams.get("compra");
+        let compraAcreditada: boolean | undefined;
+        if (compra && compra.length <= 255) {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { data, error } = await supabaseAdmin
+            .from("rtari_movimientos")
+            .select("id")
+            .eq("user_id", auth.userId)
+            .eq("tipo", "compra")
+            .eq("ref", compra)
+            .limit(1);
+          if (!error) compraAcreditada = (data ?? []).length > 0;
+        }
+
         return json({
           saldo,
+          ...(compraAcreditada === undefined ? {} : { compraAcreditada }),
           esPro: profile.isPro,
           minutosIncluidosPro: RTARI_MINUTOS_INCLUIDOS_PRO,
         });

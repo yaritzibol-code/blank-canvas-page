@@ -115,6 +115,11 @@ export interface InterviewResult {
   audio: Blob | null;
   /** Duración y consumo reportado, para liquidar los minutos reservados. */
   cierre: RtariCierre;
+  /**
+   * La entrevista se colgó sola: se acabó el tiempo reservado o se cayó la
+   * conexión. Ausente si el alumno la terminó con el botón.
+   */
+  motivo?: "tiempo" | "conexion";
 }
 
 export function InterviewStage({
@@ -140,6 +145,7 @@ export function InterviewStage({
   const [nivelMic, setNivelMic] = useState(0);
   const [transcurrido, setTranscurrido] = useState(0);
   const [actual, setActual] = useState(-1);
+  const [cerrando, setCerrando] = useState(false);
 
   const sesionRef = useRef<RtariRealtimeSession | null>(null);
   const finishingRef = useRef(false);
@@ -147,16 +153,34 @@ export function InterviewStage({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Las props llegan del padre y no cambian durante la entrevista; se guardan
   // en refs para que el efecto de arranque corra UNA sola vez.
-  const cfg = useRef({ questions, voice, nivel, onFinish, onError });
-  cfg.current = { questions, voice, nivel, onFinish, onError };
+  const cfg = useRef({ questions, voice, nivel, onFinish, onError, onCancel });
+  cfg.current = { questions, voice, nivel, onFinish, onError, onCancel };
 
   useEffect(() => {
-    const sesion = new RtariRealtimeSession({
-      onEstado: setEstado,
-      onSpeaking: setHablando,
-      onExaminerPartial: setParcial,
-      onError: (err) => cfg.current.onError(err),
+    // Una sesión ya descartada (un montaje anterior, que se sigue cerrando en
+    // segundo plano) no escribe en la pantalla: su "terminada" tardía se
+    // confundía con la de la sesión vigente.
+    const vigente = () => sesionRef.current === sesion;
+    const sesion: RtariRealtimeSession = new RtariRealtimeSession({
+      onEstado: (e) => {
+        if (vigente()) setEstado(e);
+      },
+      onSpeaking: (v) => {
+        if (vigente()) setHablando(v);
+      },
+      onExaminerPartial: (t) => {
+        if (vigente()) setParcial(t);
+      },
+      onError: (err) => {
+        if (!vigente()) return;
+        // Una caída a media entrevista no la tira: el efecto de abajo la cierra
+        // como el botón y se evalúa lo que alcanzó a contestar. Antes se volvía
+        // a la preparación y se perdía la transcripción ya pagada.
+        if (!err.fatal && err.code === "red" && sesion.motivoCierre === "conexion") return;
+        cfg.current.onError(err);
+      },
       onTurn: (t) => {
+        if (!vigente()) return;
         turnsRef.current = [...turnsRef.current, t];
         setTurns(turnsRef.current);
         if (t.role === "examiner") {
@@ -165,7 +189,9 @@ export function InterviewStage({
         }
       },
     });
-    sesion.onLevel(setNivelMic);
+    sesion.onLevel((n) => {
+      if (vigente()) setNivelMic(n);
+    });
     sesionRef.current = sesion;
 
     void sesion
@@ -185,6 +211,7 @@ export function InterviewStage({
       // el consumo nunca se bitacoriza dos veces.
       const cierre = sesion.tomarCierre();
       sesion.stop();
+      if (sesionRef.current === sesion) sesionRef.current = null;
       if (cierre) void settleSession(cierre);
     };
   }, []);
@@ -206,6 +233,8 @@ export function InterviewStage({
     const sesion = sesionRef.current;
     if (!sesion || finishingRef.current) return;
     finishingRef.current = true;
+    setCerrando(true);
+    const motivo = sesion.motivoCierre ?? undefined;
     // El cierre se toma ANTES de colgar: `finish()` detiene el cronómetro.
     // Tomarlo aquí también le quita el turno a la limpieza al desmontar: la
     // liquidación la hace la pantalla, que sí puede usar el saldo devuelto.
@@ -219,12 +248,25 @@ export function InterviewStage({
         durationSec: cierre.durationSec,
         cierre,
         audio,
+        ...(motivo ? { motivo } : {}),
       });
     });
   }, []);
 
+  // La sesión se colgó sola (tope de minutos, caída de red o la pestaña se
+  // ocultó): se cierra igual que con el botón. Sin esto, al llegar al tope la
+  // pantalla seguía diciendo "Tu turno" con el sinodal ya colgado.
+  useEffect(() => {
+    if (estado !== "terminada" || finishingRef.current) return;
+    const sesion = sesionRef.current;
+    if (!sesion || sesion.getEstado() !== "terminada") return;
+    if (sesion.elapsed() > 0) terminar();
+    else cfg.current.onCancel();
+  }, [estado, terminar]);
+
   const respuestas = turns.filter((t) => t.role === "candidate").length;
   const conectando = estado === "conectando";
+  const colgada = cerrando || estado === "terminando" || estado === "terminada";
   // El tope real es el que el servidor reservó con el saldo del alumno, que
   // puede ser menor que el máximo del módulo si le quedan pocos minutos.
   const topeMin = sesionRef.current?.maxMinutos || RTARI_MAX_MINUTOS;
@@ -253,7 +295,7 @@ export function InterviewStage({
               width: 10,
               height: 10,
               borderRadius: "50%",
-              background: conectando ? "#E7C27D" : hablando ? ROSE : "#4ade80",
+              background: conectando || colgada ? "#E7C27D" : hablando ? ROSE : "#4ade80",
               boxShadow: hablando ? `0 0 0 6px ${ROSE}33` : "none",
               transition: "box-shadow .2s",
               flexShrink: 0,
@@ -271,9 +313,11 @@ export function InterviewStage({
           >
             {conectando
               ? "Conectando con el sinodal…"
-              : hablando
-                ? "El sinodal está hablando"
-                : "Tu turno — habla en inglés"}
+              : colgada
+                ? "Cerrando la entrevista…"
+                : hablando
+                  ? "El sinodal está hablando"
+                  : "Tu turno — habla en inglés"}
           </span>
           <span
             style={{
@@ -420,6 +464,7 @@ export function InterviewStage({
 
           <button
             onClick={conectando ? onCancel : terminar}
+            disabled={colgada}
             style={{
               marginLeft: "auto",
               display: "inline-flex",
@@ -432,7 +477,8 @@ export function InterviewStage({
               color: "white",
               fontWeight: 700,
               fontSize: "0.85rem",
-              cursor: "pointer",
+              cursor: colgada ? "progress" : "pointer",
+              opacity: colgada ? 0.6 : 1,
               fontFamily: "inherit",
             }}
           >

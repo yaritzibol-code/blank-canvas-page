@@ -1,27 +1,36 @@
 /**
  * AON · Conteo en movimiento.
  *
- * Un anillo cian con N puntos lima que se mueven a la vez, rebotan en el
+ * Un anillo de radar con N puntos lima que se mueven a la vez, rebotan en el
  * borde y cambian de dirección (física en `@/modules/aon/conteo`, paso fijo
- * vía use-game-loop, canvas escalado por devicePixelRatio). Al terminar la
- * observación los puntos desaparecen y se habilitan cinco cápsulas con
- * totales (clic o teclas 1-5 según la posición). La ventana de respuesta es
- * limitada: sin respuesta, la ronda cuenta como omitida.
+ * vía use-game-loop, canvas escalado por devicePixelRatio).
  *
- * Práctica/Tutorial: tras cada ronda se revelan los puntos congelados, el
- * total real y la diferencia. Examen: reloj global, 10 rondas con progresión
- * fija (1,2,2,3,3,4,4,5,reto,reto), sin retroalimentación.
+ * Se califica por rapidez: desde el primer cuadro de cada ronda se ven los
+ * puntos en movimiento Y las cinco cápsulas con totales (clic o teclas 1-5),
+ * y la ventana de respuesta (arco dorado) corre de inmediato. Los puntos no se
+ * detienen ni se ocultan. Al responder o al agotarse la ventana empieza la
+ * ronda siguiente sin descanso:
+ *  - Práctica/Tutorial: destello/partículas de `fx` y marca breve en la
+ *    cápsula (si fallas, también se marca la correcta); la ronda siguiente
+ *    entra a los ≈0.2 s (≈0.4 s tras un error u omisión). Una línea discreta
+ *    resume la ronda anterior sin bloquear.
+ *  - Examen: continuo hasta que se acaba el reloj, confirmación neutra y la
+ *    ronda siguiente al instante. El nivel lo fija el tiempo transcurrido
+ *    (1→5→reto final); el banner de fase se superpone arriba sin pausar.
  *
  * Presentación: pantalla de radar (textura CRT con bisel) cuyo círculo verde
  * coincide con el círculo de rebote de la física; barrido giratorio dibujado
  * SIEMPRE debajo de los puntos (nunca los tapa) y puntos como ecos de fósforo
- * con estela corta y cónica (sin cabeza: no parece otro punto). Sonidos y
- * efectos vía `useAonFx` (en Examen no revelan aciertos).
+ * con estela corta y cónica (sin cabeza: no parece otro punto).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  CONTEO_MIN_CREDIT,
   CONTEO_TUTORIAL,
+  conteoCredit,
+  conteoExamRound,
   conteoLevelLabel,
+  conteoScore,
   conteoSession,
   stepDots,
   type ConteoRound,
@@ -31,13 +40,14 @@ import { mulberry32, type Rng } from "@/modules/compass/rng";
 import { fmtSec, mean, pct, tallyRow } from "@/modules/aon/report";
 import type { AonBreakdownRow, AonLevel, AonRunProps } from "@/modules/aon/types";
 import { useGameLoop } from "@/components/compass/use-game-loop";
-import { AonFrame, FeedbackBox, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
+import { AonFrame, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
 import { useAonFx } from "../fx";
 import { AON_TEXTURES } from "../art";
 import { useImages } from "../use-image";
 import "./conteo.css";
 
-type Phase = "observe" | "answer" | "feedback" | "gap";
+/** run = ronda en curso · mark = marca breve de Práctica antes de la siguiente · done = terminado. */
+type SimPhase = "run" | "mark" | "done";
 
 interface Rec {
   level: AonLevel;
@@ -45,14 +55,24 @@ interface Rec {
   chosen: number | null;
   rt: number | null;
   ok: boolean;
+  /** Crédito por rapidez (0-1). */
+  credit: number;
+  /** Acierto dentro del tiempo de crédito completo. */
+  fast: boolean;
 }
 
 interface Sim {
   dots: Dot[];
   rng: Rng;
+  /** Segundos simulados desde el primer cuadro de la ronda. */
   t: number;
-  phase: Phase;
-  answerStart: number;
+  phase: SimPhase;
+}
+
+interface Mark {
+  /** Índice de la cápsula elegida (null = sin respuesta). */
+  chosen: number | null;
+  ok: boolean;
 }
 
 const CYAN = "#5fd4e6";
@@ -67,8 +87,13 @@ const GOLD = "#e3c98a";
 const RADAR_TEX = { size: 1024, screenR: 334, bezelR: 452 };
 /** Periodo del barrido del radar (s). */
 const SWEEP_SEC = 3.6;
-/** Pausa extra en Examen cuando cambia el nivel: el banner de fase se ve sin tapar puntos. */
-const PHASE_GAP_MS = 1900;
+/** Práctica: pausa hasta la ronda siguiente tras un acierto / error u omisión (ms). */
+const BEAT_OK_MS = 220;
+const BEAT_MISS_MS = 400;
+/** Práctica/Tutorial: tras la última ronda, la marca se ve un instante antes del reporte. */
+const LAST_BEAT_MS = 700;
+/** Examen sin `examSec` (no debería ocurrir): duración de respaldo. */
+const EXAM_FALLBACK_SEC = 150;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -82,32 +107,43 @@ function makeSim(r: ConteoRound): Sim {
     dots: r.dots.map((d) => ({ ...d })),
     rng: mulberry32(r.simSeed),
     t: 0,
-    phase: "observe",
-    answerStart: 0,
+    phase: "run",
   };
 }
 
 export function ConteoExercise(props: AonRunProps) {
-  const { mode, level, seed, examSec, items, onFinish, onQuit } = props;
+  const { mode, level, seed, examSec, sessionSec, items, onFinish, onQuit } = props;
   const exam = mode === "exam";
   const tutorial = mode === "tutorial";
-  const rounds = useMemo(
-    () => (tutorial ? CONTEO_TUTORIAL : conteoSession(seed, mode, level, Math.max(1, items || 6))),
-    [tutorial, seed, mode, level, items],
+  const examLen = examSec ?? (sessionSec > 0 ? sessionSec : EXAM_FALLBACK_SEC);
+  /** Rondas planeadas (Práctica/Tutorial). En Examen se generan al vuelo: null. */
+  const planned = useMemo(
+    () =>
+      tutorial
+        ? CONTEO_TUTORIAL
+        : exam
+          ? null
+          : conteoSession(seed, level, Math.max(1, items || 10)),
+    [tutorial, exam, seed, level, items],
+  );
+  const firstRound = useMemo(
+    () => (planned ? planned[0] : conteoExamRound(seed, 0, 0, examLen)),
+    [planned, seed, examLen],
   );
 
   const [idx, setIdx] = useState(0);
-  const [phase, setPhase] = useState<Phase>("observe");
-  const [choice, setChoice] = useState<number | null>(null);
+  const [round, setRound] = useState<ConteoRound>(firstRound);
+  const [mark, setMark] = useState<Mark | null>(null);
+  const [last, setLast] = useState<Rec | null>(null);
   const [size, setSize] = useState(340);
-  const round = rounds[idx];
 
   const idxRef = useRef(0);
-  const sim = useRef<Sim>(makeSim(rounds[0]));
+  const roundRef = useRef<ConteoRound>(firstRound);
+  const sim = useRef<Sim>(makeSim(firstRound));
   const records = useRef<Rec[]>([]);
-  const maxLevel = useRef<AonLevel>(rounds[0].level);
+  const maxLevel = useRef<AonLevel>(firstRound.level);
   const finished = useRef(false);
-  const gapTimer = useRef<number | null>(null);
+  const beatTimer = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const elapsed = useElapsed();
@@ -120,26 +156,38 @@ export function ConteoExercise(props: AonRunProps) {
   radarImg.current = imgs.radar;
   const reducedMotion = useRef(prefersReducedMotion());
   const capRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  /** Inicio (performance.now) de la observación actual, para el pulso de inicio. */
+  /** Inicio (performance.now) de la ronda actual, para el pulso de inicio. */
   const roundStartAt = useRef(performance.now());
 
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
-    if (gapTimer.current !== null) window.clearTimeout(gapTimer.current);
+    // Examen: la ronda que corta el reloj no se contabiliza (no se agotó su ventana).
+    const cutoff = sim.current.phase === "run" && records.current.length === idxRef.current ? 1 : 0;
+    sim.current.phase = "done";
+    if (beatTimer.current !== null) window.clearTimeout(beatTimer.current);
     const recs = records.current;
-    const total = rounds.length;
+    const total = planned ? planned.length : recs.length;
     const answered = recs.filter((r) => r.chosen !== null);
-    const correct = recs.filter((r) => r.ok).length;
+    const hits = recs.filter((r) => r.ok);
+    const correct = hits.length;
     const incorrect = answered.length - correct;
     const omitted = total - correct - incorrect;
+    const timeouts = recs.length - answered.length;
     const rts = answered.map((r) => r.rt ?? 0);
+    const hitRts = hits.map((r) => r.rt ?? 0);
+    const fastHits = hits.filter((r) => r.fast).length;
+    const credits = recs.map((r) => r.credit);
+    const score = conteoScore(credits, total);
+    const speedIndex = mean(hits.map((r) => r.credit));
     const diffs = answered.map((r) => (r.chosen ?? 0) - r.count);
     const absMean = mean(diffs.map((d) => Math.abs(d)));
     const signed = mean(diffs);
     const breakdown: AonBreakdownRow[] = [];
     for (const r of recs) tallyRow(breakdown, "Nivel", conteoLevelLabel(r.level), r.ok);
-    const avgRt = mean(rts);
+    for (const r of recs)
+      tallyRow(breakdown, "Respuesta rápida", conteoLevelLabel(r.level), r.ok && r.fast);
+    const avgHitRt = mean(hitRts);
     const bias =
       signed === null || Math.abs(signed) < 0.25
         ? "Sin sesgo"
@@ -154,13 +202,55 @@ export function ConteoExercise(props: AonRunProps) {
       responseTimesSec: rts,
       durationSec: elapsed(),
       levelReached: maxLevel.current,
+      score,
       metrics: [
         {
-          key: "correct",
-          label: "Respuestas correctas",
-          value: `${correct}/${total}`,
+          key: "rt_correct",
+          label: "Tiempo en aciertos",
+          value: fmtSec(avgHitRt),
+          hint: "Promedio desde que aparece la ronda hasta tu respuesta correcta.",
+          higherIsBetter: false,
+        },
+        {
+          key: "accuracy",
+          label: "Precisión",
+          value: `${pct(correct, total)}%`,
           higherIsBetter: true,
         },
+        {
+          key: "speed_index",
+          label: "Índice de rapidez",
+          value: speedIndex === null ? "—" : `${Math.round(speedIndex * 100)}%`,
+          hint: `Crédito medio de tus aciertos: 100 % si respondes rápido, ${Math.round(
+            CONTEO_MIN_CREDIT * 100,
+          )} % al final de la ventana.`,
+          higherIsBetter: true,
+        },
+        {
+          key: "fast_hits",
+          label: "Aciertos rápidos",
+          value: `${fastHits}/${correct}`,
+          hint: "Aciertos con crédito completo (dentro del tiempo rápido del nivel).",
+          higherIsBetter: true,
+        },
+        {
+          key: "omitted",
+          label: "Omisiones",
+          value: String(omitted),
+          hint: "Rondas en las que se agotó la ventana sin responder.",
+          higherIsBetter: false,
+        },
+        ...(exam
+          ? [
+              {
+                key: "rounds",
+                label: "Rondas completadas",
+                value: String(total),
+                hint: "El examen es continuo: responder rápido permite completar más rondas.",
+                higherIsBetter: true,
+              },
+            ]
+          : []),
         {
           key: "mean_diff",
           label: "Diferencia media",
@@ -168,130 +258,121 @@ export function ConteoExercise(props: AonRunProps) {
           hint: "Distancia promedio entre el total elegido y el real.",
           higherIsBetter: false,
         },
-        { key: "incorrect", label: "Incorrectas", value: String(incorrect), higherIsBetter: false },
-        {
-          key: "omitted",
-          label: "Omisiones",
-          value: String(omitted),
-          hint: "Rondas sin respuesta dentro de la ventana o no alcanzadas.",
-          higherIsBetter: false,
-        },
-        { key: "rt", label: "Tiempo de respuesta", value: fmtSec(avgRt), higherIsBetter: false },
-        {
-          key: "accuracy",
-          label: "Precisión general",
-          value: `${pct(correct, total)}%`,
-          higherIsBetter: true,
-        },
         { key: "bias", label: "Tendencia", value: bias, hint: "Signo medio del error de conteo." },
       ],
       breakdown,
       interruptions: interruptions.current,
       raw: {
         rounds: total,
-        presented: recs.length,
         answered: answered.length,
-        timeouts: recs.length - answered.length,
-        unreached: total - recs.length,
+        timeouts,
+        cutoff,
+        sumCredit: credits.reduce((a, c) => a + c, 0),
+        minCredit: CONTEO_MIN_CREDIT,
+        meanRtCorrect: avgHitRt ?? 0,
+        fastCorrect: fastHits,
         sumAbsDiff: diffs.reduce((a, d) => a + Math.abs(d), 0),
         meanSignedDiff: signed ?? 0,
         over: diffs.filter((d) => d > 0).length,
         under: diffs.filter((d) => d < 0).length,
       },
     });
-  }, [rounds, onFinish, elapsed, interruptions]);
+  }, [planned, exam, onFinish, elapsed, interruptions]);
 
-  const remaining = useExamClock(exam ? examSec : null, finish);
+  const remaining = useExamClock(exam ? examLen : null, finish);
 
-  const startRound = useCallback(
-    (i: number) => {
-      const r = rounds[i];
-      idxRef.current = i;
-      sim.current = makeSim(r);
-      if (r.level > maxLevel.current) maxLevel.current = r.level;
-      setIdx(i);
-      setChoice(null);
-      setPhase("observe");
-    },
-    [rounds],
-  );
+  const startRound = useCallback((i: number, r: ConteoRound) => {
+    idxRef.current = i;
+    roundRef.current = r;
+    sim.current = makeSim(r);
+    if (r.level > maxLevel.current) maxLevel.current = r.level;
+    roundStartAt.current = performance.now();
+    // Examen: el banner de fase (si cambia el nivel) se superpone sin pausar la ronda.
+    fxRef.current.phase(r.level);
+    fxRef.current.sfx("radar_ping", { volume: 0.6 });
+    setIdx(i);
+    setRound(r);
+    setMark(null);
+  }, []);
 
-  const next = useCallback(() => {
+  const advance = useCallback(() => {
+    beatTimer.current = null;
     if (finished.current) return;
     const i = idxRef.current + 1;
-    if (i >= rounds.length) finish();
-    else startRound(i);
-  }, [rounds.length, finish, startRound]);
+    if (planned) {
+      if (i >= planned.length) finish();
+      else startRound(i, planned[i]);
+    } else {
+      startRound(i, conteoExamRound(seed, i, elapsed(), examLen, roundRef.current));
+    }
+  }, [planned, finish, startRound, seed, elapsed, examLen]);
 
   const resolve = useCallback(
     (opt: number | null) => {
       const s = sim.current;
-      if (s.phase !== "answer" || finished.current) return;
-      const i = idxRef.current;
-      const r = rounds[i];
+      if (s.phase !== "run" || finished.current) return;
+      const r = roundRef.current;
       const chosen = opt === null ? null : r.options[opt];
-      records.current.push({
+      const ok = chosen === r.count;
+      const rt = opt === null ? null : Math.min(s.t, r.params.answerSec ?? Infinity);
+      const credit = conteoCredit(ok, rt, r.params);
+      const rec: Rec = {
         level: r.level,
         count: r.count,
         chosen,
-        rt: opt === null ? null : (performance.now() - s.answerStart) / 1000,
-        ok: chosen === r.count,
-      });
+        rt,
+        ok,
+        credit,
+        fast: ok && credit >= 1,
+      };
+      records.current.push(rec);
       // Respuesta: en Examen `fx` sólo confirma (sin color ni sonido de acierto).
       if (opt === null) fxRef.current.feedback("timeout", wrapRef.current);
-      else fxRef.current.feedback(chosen === r.count ? "correct" : "wrong", capRefs.current[opt]);
-      s.phase = exam ? "gap" : "feedback";
-      setChoice(opt);
-      setPhase(s.phase);
+      else fxRef.current.feedback(ok ? "correct" : "wrong", capRefs.current[opt]);
       if (exam) {
-        // Cambio de nivel: el banner de fase se anuncia en la pausa entre rondas.
-        const nxt = rounds[i + 1];
-        const levelChange = !!nxt && nxt.level !== r.level;
-        if (levelChange) fxRef.current.phase(nxt.level);
-        gapTimer.current = window.setTimeout(next, levelChange ? PHASE_GAP_MS : 450);
+        // Sin descanso: la ronda siguiente empieza en este mismo cuadro.
+        advance();
+        return;
       }
+      s.phase = "mark";
+      setMark({ chosen: opt, ok });
+      setLast(rec);
+      const isLast = !!planned && idxRef.current >= planned.length - 1;
+      beatTimer.current = window.setTimeout(
+        advance,
+        isLast ? LAST_BEAT_MS : ok ? BEAT_OK_MS : BEAT_MISS_MS,
+      );
     },
-    [rounds, exam, next],
+    [exam, planned, advance],
   );
 
   useEffect(
     () => () => {
-      if (gapTimer.current !== null) window.clearTimeout(gapTimer.current);
+      if (beatTimer.current !== null) window.clearTimeout(beatTimer.current);
     },
     [],
   );
 
-  // Fase inicial (registra el nivel 1 sin banner: lo anuncia el conteo de inicio).
-  useEffect(() => {
-    fxRef.current.phase(rounds[0].level);
-  }, [rounds]);
-
-  // Inicio de cada ronda: ping del radar.
+  // Primera ronda: registra el nivel inicial (sin banner: lo anuncia el conteo de inicio) y ping.
   useEffect(() => {
     roundStartAt.current = performance.now();
-    fxRef.current.sfx("radar_ping", { volume: 0.7 });
-  }, [idx]);
+    fxRef.current.phase(firstRound.level);
+    fxRef.current.sfx("radar_ping", { volume: 0.6 });
+  }, [firstRound]);
 
   const onStep = useCallback(
     (_t: number, dt: number) => {
       const s = sim.current;
-      const r = rounds[idxRef.current];
-      if (s.phase === "observe") {
-        stepDots(s.dots, dt, r.params, s.rng);
-        s.t += dt;
-        if (s.t >= r.params.observeSec) {
-          s.phase = "answer";
-          s.t = 0;
-          s.answerStart = performance.now();
-          fxRef.current.sfx("freeze", { volume: 0.7 });
-          setPhase("answer");
-        }
-      } else if (s.phase === "answer") {
-        s.t += dt;
-        if (r.params.answerSec !== null && s.t >= r.params.answerSec) resolve(null);
+      if (s.phase === "done") return;
+      const r = roundRef.current;
+      // Los puntos nunca se detienen: siguen moviéndose mientras respondes.
+      stepDots(s.dots, dt, r.params, s.rng);
+      s.t += dt;
+      if (s.phase === "run" && r.params.answerSec !== null && s.t >= r.params.answerSec) {
+        resolve(null);
       }
     },
-    [rounds, resolve],
+    [resolve],
   );
 
   // Tamaño cuadrado responsivo.
@@ -299,8 +380,8 @@ export function ConteoExercise(props: AonRunProps) {
     const el = wrapRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const byH = Math.max(260, Math.round(window.innerHeight * 0.56));
-      setSize(Math.max(240, Math.min(460, el.clientWidth, byH)));
+      const byH = Math.max(250, Math.round(window.innerHeight * 0.52));
+      setSize(Math.max(230, Math.min(440, el.clientWidth, byH)));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -321,7 +402,7 @@ export function ConteoExercise(props: AonRunProps) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     const s = sim.current;
-    const r = rounds[idxRef.current];
+    const r = roundRef.current;
     const c = size / 2;
     const img = radarImg.current;
     const reduced = reducedMotion.current;
@@ -380,7 +461,7 @@ export function ConteoExercise(props: AonRunProps) {
     ctx.beginPath();
     ctx.arc(c, c, inner, 0, Math.PI * 2);
     ctx.clip();
-    if (!reduced && (s.phase === "observe" || s.phase === "answer")) {
+    if (!reduced) {
       const a = ((now / 1000) * Math.PI * 2) / SWEEP_SEC;
       const wedge = 1.25;
       const conic = typeof ctx.createConicGradient === "function";
@@ -413,7 +494,7 @@ export function ConteoExercise(props: AonRunProps) {
       ctx.stroke();
     }
     const sinceStart = (now - roundStartAt.current) / 1000;
-    if (s.phase === "observe" && sinceStart < 0.7 && !reduced) {
+    if (sinceStart < 0.7 && !reduced) {
       const k = sinceStart / 0.7;
       ctx.strokeStyle = `rgba(170,255,200,${(0.45 * (1 - k)).toFixed(3)})`;
       ctx.lineWidth = 2;
@@ -424,7 +505,7 @@ export function ConteoExercise(props: AonRunProps) {
     ctx.restore();
 
     // Ventana de respuesta: arco dorado que se vacía (en el aro oscuro del CRT).
-    if (s.phase === "answer" && r.params.answerSec !== null) {
+    if (s.phase === "run" && r.params.answerSec !== null) {
       const frac = Math.max(0, 1 - s.t / r.params.answerSec);
       const ar = img ? inner * 1.065 : inner + 15;
       ctx.save();
@@ -443,99 +524,72 @@ export function ConteoExercise(props: AonRunProps) {
       ctx.restore();
     }
 
-    const showDots = s.phase === "observe" || s.phase === "feedback";
-    if (showDots) {
-      const dr = Math.max(3.2, r.params.dotR * inner);
-      const moving = s.phase === "observe";
-      // 1) Estelas cónicas (debajo de todos los puntos, sin cabeza redonda).
-      if (moving) {
-        for (const d of s.dots) {
-          const x = c + d.x * inner;
-          const y = c + d.y * inner;
-          const sp = Math.hypot(d.vx, d.vy) || 1;
-          const len = Math.min(dr * 4.5, sp * inner * 0.16);
-          const ux = d.vx / sp;
-          const uy = d.vy / sp;
-          const tx = x - ux * len;
-          const ty = y - uy * len;
-          const g = ctx.createLinearGradient(x, y, tx, ty);
-          g.addColorStop(0, "rgba(200,245,96,0.34)");
-          g.addColorStop(1, "rgba(200,245,96,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.moveTo(x - uy * dr * 0.8, y + ux * dr * 0.8);
-          ctx.lineTo(x + uy * dr * 0.8, y - ux * dr * 0.8);
-          ctx.lineTo(tx, ty);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-      // 2) Halo de fósforo (aditivo) y 3) núcleo nítido.
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      for (const d of s.dots) {
-        const x = c + d.x * inner;
-        const y = c + d.y * inner;
-        const hr = dr * 2.6;
-        const g = ctx.createRadialGradient(x, y, dr * 0.6, x, y, hr);
-        g.addColorStop(0, moving ? "rgba(200,245,96,0.42)" : "rgba(200,245,96,0.3)");
-        g.addColorStop(1, "rgba(200,245,96,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, hr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      for (const d of s.dots) {
-        const x = c + d.x * inner;
-        const y = c + d.y * inner;
-        const g = ctx.createRadialGradient(x - dr * 0.3, y - dr * 0.3, 0, x, y, dr);
-        g.addColorStop(0, "#fbffe8");
-        g.addColorStop(0.5, LIME);
-        g.addColorStop(1, "#86b52a");
-        ctx.globalAlpha = moving ? 1 : 0.9;
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, dr, 0, Math.PI * 2);
-        ctx.fill();
-        if (!moving) {
-          // Revisión (Práctica): aro fino alrededor de cada punto congelado.
-          ctx.strokeStyle = "rgba(244,255,214,0.55)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.arc(x, y, dr + 3, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-      ctx.globalAlpha = 1;
-    } else if (s.phase === "answer") {
-      ctx.save();
-      ctx.shadowColor = "rgba(150,255,190,0.8)";
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = "rgba(190,255,210,0.8)";
-      ctx.font = `400 ${Math.round(inner * 0.5)}px 'Instrument Serif', serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("?", c, c + inner * 0.03);
-      ctx.restore();
+    // Puntos siempre visibles y en movimiento (también mientras respondes).
+    const dr = Math.max(3.2, r.params.dotR * inner);
+    // 1) Estelas cónicas (debajo de todos los puntos, sin cabeza redonda).
+    for (const d of s.dots) {
+      const x = c + d.x * inner;
+      const y = c + d.y * inner;
+      const sp = Math.hypot(d.vx, d.vy) || 1;
+      const len = Math.min(dr * 4.5, sp * inner * 0.16);
+      const ux = d.vx / sp;
+      const uy = d.vy / sp;
+      const tx = x - ux * len;
+      const ty = y - uy * len;
+      const g = ctx.createLinearGradient(x, y, tx, ty);
+      g.addColorStop(0, "rgba(200,245,96,0.34)");
+      g.addColorStop(1, "rgba(200,245,96,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - uy * dr * 0.8, y + ux * dr * 0.8);
+      ctx.lineTo(x + uy * dr * 0.8, y - ux * dr * 0.8);
+      ctx.lineTo(tx, ty);
+      ctx.closePath();
+      ctx.fill();
     }
-  }, [size, rounds]);
+    // 2) Halo de fósforo (aditivo) y 3) núcleo nítido.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const d of s.dots) {
+      const x = c + d.x * inner;
+      const y = c + d.y * inner;
+      const hr = dr * 2.6;
+      const g = ctx.createRadialGradient(x, y, dr * 0.6, x, y, hr);
+      g.addColorStop(0, "rgba(200,245,96,0.42)");
+      g.addColorStop(1, "rgba(200,245,96,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, hr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    for (const d of s.dots) {
+      const x = c + d.x * inner;
+      const y = c + d.y * inner;
+      const g = ctx.createRadialGradient(x - dr * 0.3, y - dr * 0.3, 0, x, y, dr);
+      g.addColorStop(0, "#fbffe8");
+      g.addColorStop(0.5, LIME);
+      g.addColorStop(1, "#86b52a");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, dr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [size]);
 
-  useGameLoop({ running: phase === "observe" || phase === "answer", onStep, onFrame: draw });
-  useEffect(() => draw(), [draw, phase, idx, imgs]);
+  useGameLoop({ running: true, onStep, onFrame: draw });
+  useEffect(() => draw(), [draw, round, imgs]);
 
   useKeys((e) => {
-    if (phase === "answer" && /^[1-5]$/.test(e.key)) {
+    if (/^[1-5]$/.test(e.key)) {
       e.preventDefault();
-      choose(Number(e.key) - 1);
-    } else if (phase === "feedback" && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      next();
+      // Mantener la tecla pulsada no debe responder las rondas siguientes.
+      if (!e.repeat) choose(Number(e.key) - 1);
     }
   });
 
   function choose(i: number) {
-    if (sim.current.phase !== "answer") return;
+    if (sim.current.phase !== "run" || finished.current) return;
     const el = capRefs.current[i];
     if (el) {
       el.classList.remove("is-press");
@@ -546,30 +600,39 @@ export function ConteoExercise(props: AonRunProps) {
     resolve(i);
   }
 
-  const rec = phase === "feedback" ? records.current[records.current.length - 1] : null;
-  const last = idx === rounds.length - 1;
-  const status =
-    phase === "observe"
-      ? "Observa y cuenta los puntos…"
-      : phase === "answer"
-        ? "¿Cuántos puntos había? Elige el total (teclas 1-5)."
-        : "";
+  const total = planned ? planned.length : null;
+  let status: string;
+  let statusTone = "";
+  if (exam || !last) {
+    status = exam
+      ? "Cuenta y responde: la ronda siguiente empieza al instante."
+      : "Cuenta los puntos y elige el total cuanto antes (teclas 1-5).";
+  } else if (last.chosen === null) {
+    status = `Anterior: sin respuesta · eran ${last.count}`;
+    statusTone = " is-miss";
+  } else if (last.ok) {
+    status = `Anterior: ✓ ${last.count} · ${fmtSec(last.rt)} · crédito ${Math.round(last.credit * 100)} %`;
+    statusTone = " is-ok";
+  } else {
+    status = `Anterior: ✗ elegiste ${last.chosen} · eran ${last.count}`;
+    statusTone = " is-bad";
+  }
 
   const tag = exam
     ? "EXAMEN · CONTEO EN MOVIMIENTO"
     : tutorial
-      ? `TUTORIAL · RONDA ${idx + 1} DE ${rounds.length}`
+      ? `TUTORIAL · RONDA ${idx + 1} DE ${total ?? 0}`
       : `PRÁCTICA · NIVEL ${round.level}`;
 
   return (
     <AonFrame
       title="Conteo en movimiento"
       mode={mode}
-      badge={exam ? `RONDA ${idx + 1}` : `RONDA ${idx + 1}/${rounds.length}`}
+      badge={total === null ? `RONDA ${idx + 1}` : `RONDA ${idx + 1}/${total}`}
       remainingSec={remaining}
-      totalSec={examSec}
+      totalSec={exam ? examLen : null}
       tag={tag}
-      hint="Cuenta los puntos en movimiento y selecciona el total · Clic o teclado numérico (1-5)"
+      hint="Cuenta los puntos en movimiento y elige el total cuanto antes · Clic o teclas 1-5"
       onQuit={onQuit}
     >
       <div className="ax-conteo">
@@ -579,75 +642,43 @@ export function ConteoExercise(props: AonRunProps) {
             className="ax-conteo-canvas"
             style={{ width: size, height: size }}
             role="img"
-            aria-label={
-              phase === "observe"
-                ? "Círculo con puntos en movimiento"
-                : phase === "feedback"
-                  ? `Había ${round.count} puntos`
-                  : "Círculo sin puntos visibles"
-            }
+            aria-label="Círculo de radar con puntos en movimiento"
           />
         </div>
-        <p className="ax-conteo-status" aria-live="polite">
-          {status}
-        </p>
         <div className="ax-conteo-caps" role="group" aria-label="Opciones de total">
           {round.options.map((v, i) => {
-            const reveal = phase !== "observe";
             let cls = "ax-conteo-cap";
-            if (phase === "feedback") {
-              if (i === round.answerIndex) cls += " is-correct";
-              else if (i === choice) cls += " is-wrong";
+            if (mark) {
+              if (i === mark.chosen) cls += mark.ok ? " is-correct" : " is-wrong";
+              else if (!mark.ok && i === round.answerIndex) cls += " is-reveal";
               else cls += " is-dim";
-            } else if (phase === "gap" && i === choice) cls += " is-selected";
+            }
             return (
               <button
-                key={`${idx}-${i}`}
+                key={i}
                 ref={(el) => {
                   capRefs.current[i] = el;
                 }}
                 type="button"
                 className={cls}
                 style={{ "--i": i } as CSSProperties}
-                disabled={phase !== "answer"}
+                disabled={mark !== null}
                 onClick={() => choose(i)}
-                aria-label={
-                  reveal
-                    ? `${v} puntos (tecla ${i + 1})`
-                    : `Opción ${i + 1}, disponible al terminar la observación`
-                }
+                aria-label={`${v} puntos (tecla ${i + 1})`}
               >
                 <span className="ax-conteo-cap-n" aria-hidden="true">
                   {i + 1}
                 </span>
-                <span className="ax-conteo-cap-v">{reveal ? v : "·"}</span>
+                <span key={idx} className="ax-conteo-cap-v">
+                  {v}
+                </span>
               </button>
             );
           })}
         </div>
-        {rec && (
-          <FeedbackBox
-            ok={rec.chosen === null ? false : rec.ok}
-            title={rec.chosen === null ? "Sin respuesta" : rec.ok ? "Correcto" : "Incorrecto"}
-            onNext={next}
-            nextLabel={
-              last
-                ? tutorial
-                  ? "Terminar (Enter)"
-                  : "Ver resultados (Enter)"
-                : "Siguiente (Enter)"
-            }
-          >
-            Había <strong>{rec.count}</strong> puntos.{" "}
-            {rec.chosen === null
-              ? "Se agotó la ventana de respuesta: la ronda cuenta como omitida."
-              : rec.ok
-                ? `Elegiste ${rec.chosen}: conteo exacto.`
-                : `Elegiste ${rec.chosen}: diferencia de ${Math.abs(rec.chosen - rec.count)} ${
-                    Math.abs(rec.chosen - rec.count) === 1 ? "punto" : "puntos"
-                  } (${rec.chosen > rec.count ? "de más" : "de menos"}).`}
-          </FeedbackBox>
-        )}
+        <p className={`ax-conteo-status${statusTone}`} aria-live="polite">
+          {status}
+        </p>
       </div>
     </AonFrame>
   );

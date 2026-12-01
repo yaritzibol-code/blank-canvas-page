@@ -1,4 +1,4 @@
-// AON · Dirección con flechas — validación de la lógica pura (spec 5.5).
+// AON · Dirección con flechas — lógica pura del viaje continuo (spec 5.5).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -80,15 +80,6 @@ assert.equal(F.HEADING_LABEL[F.stepHeadings(U, ["right", "right"])[0]], "DERECHA
 // El avión mirando ABAJO que recibe → queda mirando a la IZQUIERDA de la pantalla.
 assert.equal(F.finalHeading(D, ["right"]), L);
 checks += 4;
-// Los ejemplos del tutorial son exactamente los de la spec.
-assert.equal(F.FLECHAS_TUTORIAL.length, 4);
-F.FLECHAS_TUTORIAL.forEach((it, i) => {
-  assert.equal(it.initial, spec[i][0]);
-  assert.deepEqual(it.arrows, spec[i][1]);
-  assert.equal(it.answer, spec[i][2]);
-  assert.equal(F.finalHeading(it.initial, it.arrows), it.answer);
-  checks += 4;
-});
 assert.deepEqual(
   F.FLECHAS_SPEC_EXAMPLES.map((e) => F.finalHeading(e.initial, e.arrows)),
   F.FLECHAS_SPEC_EXAMPLES.map((e) => e.answer),
@@ -133,125 +124,203 @@ for (let n = 0; n <= 6; n++) {
 }
 checks += exhaustive;
 
-// 4) Sesiones aleatorias contra el simulador, para miles de seeds.
+// 4) Viaje continuo: la orientación real acumula cada flecha (contra el simulador).
 const LV = F.FLECHAS_LEVELS;
-const lenRange = [
-  [2, 3],
-  [3, 4],
-  [4, 5],
-  [5, 6],
-  [6, 8],
-  [7, 9],
-];
-const stats = { items: 0, withDown: 0, downEligible: 0, sameAsInitial: 0 };
-function checkItem(it, prev, prev2) {
-  const p = LV[it.level - 1];
-  const b = brute(it.initial, it.arrows);
-  ok(it.answer === b.final, `respuesta ≠ simulador (${it.initial} ${it.arrows})`);
-  ok(F.finalHeading(it.initial, it.arrows) === b.final, "finalHeading ≠ simulador");
-  const [mn, mx] = lenRange[it.level - 1];
+const stats = { arrows: 0, byArrow: { up: 0, right: 0, left: 0, down: 0 }, eligibleDown: 0 };
+function checkTrip(trip, mode, lv, n) {
+  const st = trip.steps;
+  ok(st.length === n, `viaje de ${n} pasos`);
+  ok(ORDER.includes(trip.initial), "orientación inicial inválida");
+  // Paso 0: sin flecha, la respuesta es la orientación inicial (el avión se ve).
+  ok(st[0].arrow === null && st[0].heading === trip.initial && st[0].index === 0, "paso 0");
+  // Sólo el paso 0 carece de flecha: el avión no vuelve a mostrarse.
   ok(
-    it.arrows.length >= mn && it.arrows.length <= mx,
-    `longitud fuera de rango nivel ${it.level}: ${it.arrows.length}`,
+    st.slice(1).every((s) => s.arrow !== null),
+    "una flecha por paso tras el 0",
   );
-  ok(
-    it.arrows.every((a) => p.allowed.includes(a)),
-    `flecha no permitida en nivel ${it.level}`,
-  );
-  if (it.level <= 2) ok(!it.arrows.includes("down"), "↓ en niveles 1-2");
-  if (it.level === 1) ok(it.initial === 0, "nivel 1 debe iniciar ARRIBA");
-  ok(ORDER.includes(it.initial), "orientación inicial inválida");
-  ok(F.isAcceptableSequence(p, it.arrows), `secuencia trivial: ${it.arrows}`);
-  ok(!it.arrows.every((a) => a === "up"), "todo ↑");
-  ok(F.turnCount(it.arrows) >= 2, "menos de 2 giros");
-  if (prev)
+  const arrows = st.slice(1).map((s) => s.arrow);
+  const b = brute(trip.initial, arrows);
+  st.slice(1).forEach((s, i) => {
+    ok(s.index === i + 1, "índice");
+    ok(s.heading === b.steps[i], `rumbo acumulado ≠ simulador en paso ${i + 1}`);
     ok(
-      !(prev.initial === it.initial && prev.arrows.join() === it.arrows.join()),
-      "secuencia repetida",
+      s.heading === F.applyArrow(st[i].heading, s.arrow),
+      "cada paso aplica su flecha al anterior",
     );
-  if (prev && prev2)
-    ok(
-      !(prev.answer === it.answer && prev2.answer === it.answer),
-      "misma respuesta 3 veces seguidas",
-    );
-  stats.items++;
-  if (p.maxDown > 0) {
-    stats.downEligible++;
-    if (it.arrows.includes("down")) stats.withDown++;
+    const p = LV[s.level - 1];
+    ok(p.allowed.includes(s.arrow), `flecha ${s.arrow} no permitida en nivel ${s.level}`);
+    ok(F.isAcceptableNext(p, arrows.slice(0, i), s.arrow), `secuencia trivial en paso ${i + 1}`);
+    if (s.level === 1) ok(s.arrow === "right" || s.arrow === "left", "nivel 1: sólo ← →");
+    if (s.level <= 2) ok(s.arrow !== "down", "↓ antes del nivel 3");
+    stats.arrows++;
+    stats.byArrow[s.arrow]++;
+    if (p.allowed.includes("down")) stats.eligibleDown++;
+  });
+  ok(F.finalHeading(trip.initial, arrows) === st[st.length - 1].heading, "rumbo final");
+  // Reglas anti-trivialidad sobre todo el viaje.
+  for (let i = 2; i < arrows.length; i++)
+    ok(!(arrows[i] === arrows[i - 1] && arrows[i] === arrows[i - 2]), "tres flechas iguales");
+  for (let i = 1; i < arrows.length; i++) {
+    ok(!(arrows[i] === "up" && arrows[i - 1] === "up"), "↑↑");
+    ok(!(arrows[i] === "down" && arrows[i - 1] === "down"), "↓↓");
   }
-  if (it.answer === it.initial) stats.sameAsInitial++;
+  // Niveles: fijo en Práctica; en Examen recorre 1→5→reto sobre el MISMO viaje.
+  if (mode === "practice")
+    ok(
+      st.every((s) => s.level === lv),
+      "nivel de práctica fijo",
+    );
+  else {
+    ok(st[0].level === 1 && st[n - 1].level === 6, "progresión exam 1→6");
+    ok(
+      st.every((s, i) => i === 0 || s.level >= st[i - 1].level),
+      "progresión monótona",
+    );
+    ok(new Set(st.map((s) => s.level)).size === 6, "todas las fases en un viaje");
+  }
 }
-const initialsL2 = new Set();
+const initials = new Set();
+const EXAM_STEPS = 45;
 for (let seed = 1; seed <= 2500; seed++) {
-  const exam = F.flechasSession(seed, "exam", 1, 18);
-  assert.equal(exam.length, 18);
-  exam.forEach((it, i) => {
-    ok(it.index === i, "índice");
-    checkItem(it, exam[i - 1], exam[i - 2]);
-  });
-  // Progresión de Exam: no decreciente, empieza en 1 y termina en el reto final.
-  ok(exam[0].level === 1 && exam[17].level === 6, "progresión exam 1→6");
-  ok(
-    exam.every((it, i) => i === 0 || it.level >= exam[i - 1].level),
-    "progresión monótona",
-  );
+  const exam = F.flechasTrip(seed, "exam", 1, EXAM_STEPS);
+  checkTrip(exam, "exam", 0, EXAM_STEPS);
+  initials.add(exam.initial);
   const lv = ((seed - 1) % 5) + 1;
-  const pr = F.flechasSession(seed, "practice", lv, 8);
-  pr.forEach((it, i) => {
-    ok(it.level === lv, "nivel de práctica fijo");
-    checkItem(it, pr[i - 1], pr[i - 2]);
-    if (lv === 2) initialsL2.add(it.initial);
-  });
+  checkTrip(F.flechasTrip(seed, "practice", lv, 20), "practice", lv, 20);
 }
+assert.equal(initials.size, 4, "la orientación inicial varía");
 // Determinismo.
-assert.deepEqual(F.flechasSession(77, "exam", 1, 18), F.flechasSession(77, "exam", 1, 18));
-assert.notDeepEqual(F.flechasSession(77, "exam", 1, 18), F.flechasSession(78, "exam", 1, 18));
-// Variedad: el nivel 2+ usa las cuatro orientaciones iniciales.
-assert.equal(initialsL2.size, 4);
-// Medias vueltas presentes en una parte sustancial (≈65 %) de las secuencias con ↓ permitido.
-const downRate = stats.withDown / stats.downEligible;
-ok(downRate > 0.5 && downRate < 0.8, `tasa de ↓ ${downRate}`);
-// La respuesta rara vez coincide con la orientación inicial (no se anula «siempre»).
-const sameRate = stats.sameAsInitial / stats.items;
-ok(sameRate < 0.2, `respuestas = inicial ${sameRate}`);
+assert.deepEqual(F.flechasTrip(77, "exam", 1, 45), F.flechasTrip(77, "exam", 1, 45));
+assert.notDeepEqual(F.flechasTrip(77, "exam", 1, 45), F.flechasTrip(78, "exam", 1, 45));
+// Mezcla: los giros dominan, ↑ y ↓ aparecen pero menos.
+const share = (a) => stats.byArrow[a] / stats.arrows;
+ok(share("right") > 0.25 && share("left") > 0.25, "giros ← → dominantes");
+ok(share("up") > 0.03 && share("up") < 0.2, `↑ ${share("up")}`);
+ok(
+  stats.byArrow.down / stats.eligibleDown > 0.08 && stats.byArrow.down / stats.eligibleDown < 0.3,
+  "↓ salpicado",
+);
+// Viaje mínimo: sólo el paso 0.
+{
+  const t = F.flechasTrip(5, "practice", 3, 1);
+  assert.equal(t.steps.length, 1);
+  assert.equal(t.steps[0].arrow, null);
+}
 
-// 5) Parámetros de presentación.
-assert.equal(LV[0].fixedInitial, 0);
-for (let i = 1; i < 6; i++) assert.equal(LV[i].fixedInitial, null);
-assert.deepEqual([...LV[0].allowed].sort(), ["left", "right", "up"]);
+// 5) Calificación contra el rumbo REAL, aunque el usuario se equivoque.
+{
+  const trip = F.flechasTrip(123, "practice", 4, 20);
+  const truth = trip.steps.map((s) => s.heading);
+  // Todo correcto.
+  let g = F.gradeTrip(trip, truth);
+  assert.equal(g.correct, 20);
+  assert.equal(g.incorrect + g.omitted, 0);
+  // Un error en el paso 3: el paso 4 sigue calificándose contra el rumbo real
+  // (si el usuario sigue desde el rumbo REAL acierta; si arrastra su error, falla).
+  const wrong3 = ORDER.find((h) => h !== truth[3]);
+  const resync = truth.slice();
+  resync[3] = wrong3;
+  g = F.gradeTrip(trip, resync);
+  assert.equal(g.correct, 19);
+  assert.equal(g.incorrect, 1);
+  assert.deepEqual(
+    g.ok.map((x, i) => x || i),
+    truth.map((_, i) => (i === 3 ? 3 : true)),
+  );
+  // Usuario que arrastra su error: aplica las flechas siguientes a SU rumbo equivocado.
+  const drift = truth.slice(0, 3);
+  let mine = wrong3;
+  drift.push(mine);
+  for (let i = 4; i < trip.steps.length; i++) {
+    mine = F.applyArrow(mine, trip.steps[i].arrow);
+    drift.push(mine);
+  }
+  g = F.gradeTrip(trip, drift);
+  assert.equal(g.correct, 3, "tras desincronizarse todos los pasos son incorrectos");
+  ok(
+    g.ok.slice(3).every((x) => !x),
+    "deriva: incorrecto contra el rumbo real",
+  );
+  // Omisiones (null) y respuestas que faltan cuentan como omitidas.
+  g = F.gradeTrip(trip, [truth[0], null, truth[2]]);
+  assert.equal(g.correct, 2);
+  assert.equal(g.incorrect, 0);
+  assert.equal(g.omitted, 18);
+  // Exhaustivo en viajes cortos: para TODA combinación de respuestas, cada paso es
+  // correcto si y sólo si coincide con el rumbo real (independiente del resto).
+  const short = F.flechasTrip(9, "practice", 5, 4);
+  const opts = [null, ...ORDER];
+  let combos = 0;
+  for (const a0 of opts)
+    for (const a1 of opts)
+      for (const a2 of opts)
+        for (const a3 of opts) {
+          const ans = [a0, a1, a2, a3];
+          const r = F.gradeTrip(short, ans);
+          ans.forEach((x, i) => assert.equal(r.ok[i], x === short.steps[i].heading));
+          assert.equal(r.correct + r.incorrect + r.omitted, 4);
+          assert.equal(r.omitted, ans.filter((x) => x === null).length);
+          combos++;
+        }
+  checks += combos;
+}
+assert.equal(F.longestStreak([true, true, false, true, true, true, false]), 3);
+assert.equal(F.longestStreak([]), 0);
+assert.equal(F.longestStreak([false, false]), 0);
+
+// 6) Parámetros por nivel.
+assert.deepEqual([...LV[0].allowed].sort(), ["left", "right"]);
 assert.deepEqual([...LV[1].allowed].sort(), ["left", "right", "up"]);
 for (let i = 2; i < 6; i++)
   assert.deepEqual([...LV[i].allowed].sort(), ["down", "left", "right", "up"]);
-for (let i = 0; i < 3; i++) assert.equal(LV[i].presentation, "all");
-for (let i = 3; i < 6; i++) assert.equal(LV[i].presentation, "sequential");
-assert.ok(Math.abs(LV[3].showSec + LV[3].gapSec - 1) < 1e-9, "nivel 4 ≈1 s por flecha");
-assert.ok(Math.abs(LV[4].showSec + LV[4].gapSec - 0.75) < 1e-9, "nivel 5 ≈0.75 s por flecha");
-assert.ok(LV[5].showSec + LV[5].gapSec < 0.75, "reto final más rápido");
-assert.ok(
-  LV[4].answerSec !== null && LV[5].answerSec < LV[4].answerSec,
-  "respuesta limitada y menor en reto",
+assert.equal(LV[0].arrowSec, null, "nivel 1: flecha visible hasta responder");
+assert.equal(LV[1].arrowSec, null);
+for (let i = 2; i < 6; i++) {
+  assert.ok(LV[i].arrowSec > 0, `nivel ${i + 1}: la flecha se apaga`);
+  assert.ok(LV[i].arrowSec < LV[i].answerSec, "se apaga antes de cerrar la ventana");
+  if (i > 2) assert.ok(LV[i].arrowSec < LV[i - 1].arrowSec, "flecha visible menos tiempo");
+}
+for (let i = 0; i < 6; i++) {
+  assert.ok(LV[i].answerSec > 0, "ventana definida en todos los niveles");
+  if (i > 0) assert.ok(LV[i].answerSec < LV[i - 1].answerSec, "ventana cada vez menor");
+}
+assert.equal(F.FLECHAS_TUTORIAL_PARAMS.answerSec, null, "tutorial sin límite");
+assert.equal(F.FLECHAS_TUTORIAL_PARAMS.arrowSec, null, "tutorial con la flecha visible");
+assert.equal(F.flechasParams(9), LV[5]);
+assert.equal(F.flechasParams(0), LV[0]);
+// Examen de 45 pasos cabe en 240 s aun respondiendo siempre al límite (+ pausa entre pasos).
+const worst = F.flechasTrip(5, "exam", 1, EXAM_STEPS).steps.reduce(
+  (acc, s) => acc + LV[s.level - 1].answerSec + F.FLECHAS_GAP_SEC,
+  0,
 );
-assert.equal(LV[5].maxLen, 9);
-// Exam de 18 reactivos cabe en 240 s aun con respuestas al límite en niveles 5-6.
-const exam = F.flechasSession(5, "exam", 1, 18);
-const worst = exam.reduce((acc, it) => {
-  const p = LV[it.level - 1];
-  const show =
-    p.presentation === "sequential" ? p.introSec + it.arrows.length * (p.showSec + p.gapSec) : 0;
-  return acc + show + (p.answerSec ?? 6) + 0.4;
-}, 0);
 assert.ok(worst < 240, `exam estimado ${worst.toFixed(1)} s`);
 
-// 6) Cubetas del reporte.
-assert.equal(F.lengthBucket(2), "2-3 flechas");
-assert.equal(F.lengthBucket(5), "4-5 flechas");
-assert.equal(F.lengthBucket(9), "6+ flechas");
-assert.equal(F.turnsBucket(2), "1-2 giros");
-assert.equal(F.turnsBucket(4), "3-4 giros");
-assert.equal(F.turnsBucket(7), "5+ giros");
-assert.equal(F.cancelPairs(["right", "left", "down", "down"]), 2);
+// 7) Tutorial: un viaje fijo (ejemplo de la spec, con las cuatro flechas).
+const T = F.FLECHAS_TUTORIAL;
+const ex = F.FLECHAS_SPEC_EXAMPLES[3];
+assert.equal(T.initial, ex.initial);
+assert.equal(T.steps[0].arrow, null);
+assert.deepEqual(
+  T.steps.slice(1).map((s) => s.arrow),
+  ex.arrows,
+);
+assert.deepEqual(
+  T.steps.slice(1).map((s) => s.heading),
+  brute(ex.initial, ex.arrows).steps,
+);
+assert.equal(T.steps[T.steps.length - 1].heading, ex.answer);
+assert.deepEqual(
+  T.steps.map((s) => F.HEADING_LABEL[s.heading]),
+  ["DERECHA", "ARRIBA", "IZQUIERDA", "DERECHA", "ABAJO", "DERECHA"],
+);
+assert.equal(new Set(T.steps.slice(1).map((s) => s.arrow)).size, 3, "← ↓ → en el tutorial");
+
+// 8) Etiquetas del reporte.
 assert.equal(F.flechasLevelLabel(6), "Reto final");
+assert.equal(F.flechasLevelLabel(2), "Nivel 2");
+assert.equal(F.stepKindLabel(null), "Orientación inicial (avión visible)");
+assert.equal(F.stepKindLabel("down"), "↓ media vuelta");
 
 console.log(
-  `aon-flechas: OK (${checks} comprobaciones, ${exhaustive} secuencias exhaustivas, ${stats.items} reactivos generados)`,
+  `aon-flechas: OK (${checks} comprobaciones, ${exhaustive} secuencias exhaustivas, ${stats.arrows} pasos generados)`,
 );

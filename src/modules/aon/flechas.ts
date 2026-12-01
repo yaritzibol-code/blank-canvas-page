@@ -1,14 +1,20 @@
 /**
  * AON · Dirección con flechas (spec 5.5 «Orientación direccional»).
  *
- * Un avión visto desde arriba empieza con una orientación (ARRIBA 0°,
- * DERECHA 90°, ABAJO 180°, IZQUIERDA 270°) y recibe flechas que son GIROS
- * RELATIVOS a su orientación actual:
- *   ↑ 0° (mantener) · → +90° · ← −90° · ↓ +180°.
- * Orientación final = (inicial + suma de giros) mod 360, normalizando los
- * negativos. El avión nunca gira en pantalla: el usuario rota mentalmente.
+ * UN SOLO VIAJE CONTINUO por sesión (memoria de trabajo):
+ *  - Paso 0: se muestra el avión visto desde arriba con su orientación
+ *    (ARRIBA 0°, DERECHA 90°, ABAJO 180°, IZQUIERDA 270°) y se pregunta hacia
+ *    dónde mira.
+ *  - Pasos 1…N: el avión ya no vuelve a mostrarse. Cada paso enseña UNA sola
+ *    flecha, que es un GIRO RELATIVO a la orientación actual, y se pregunta la
+ *    nueva orientación:
+ *      ↑ 0° (mantener) · → +90° · ← −90° · ↓ +180° (media vuelta).
+ *    El usuario debe mantener la orientación en mente y sumarle cada giro.
+ *
+ * La orientación real SIEMPRE avanza con la flecha, responda lo que responda
+ * el usuario; cada paso se califica contra esa orientación real.
  */
-import { deriveSeed, mulberry32, pick, randInt, type Rng } from "@/modules/compass/rng";
+import { deriveSeed, mulberry32, pick, type Rng } from "@/modules/compass/rng";
 import { byLevel, examLevelForItem } from "./levels";
 import type { AonLevel, AonRunMode } from "./types";
 
@@ -43,53 +49,49 @@ export function toHeading(deg: number): Heading {
   return n as Heading;
 }
 
+/** Aplica una flecha (giro relativo) a una orientación. */
+export function applyArrow(h: Heading, a: Arrow): Heading {
+  return toHeading(h + ARROW_TURN[a]);
+}
+
 /** Orientación final: (inicial + suma de giros) mod 360. */
 export function finalHeading(initial: Heading, arrows: readonly Arrow[]): Heading {
   const sum = arrows.reduce((acc, a) => acc + ARROW_TURN[a], 0);
   return toHeading(initial + sum);
 }
 
-/** Orientación tras cada flecha (paso a paso, para la retroalimentación). */
+/** Orientación tras cada flecha (paso a paso). */
 export function stepHeadings(initial: Heading, arrows: readonly Arrow[]): Heading[] {
   const out: Heading[] = [];
-  let h: number = initial;
+  let h: Heading = initial;
   for (const a of arrows) {
-    h = normalizeDeg(h + ARROW_TURN[a]);
-    out.push(h as Heading);
+    h = applyArrow(h, a);
+    out.push(h);
   }
   return out;
 }
 
-export type Presentation = "all" | "sequential";
-
 export interface FlechasParams {
-  /** null = orientación inicial aleatoria; número = fija (nivel 1: ARRIBA). */
-  fixedInitial: Heading | null;
+  /** Flechas que pueden aparecer en este nivel. */
   allowed: readonly Arrow[];
-  minLen: number;
-  maxLen: number;
-  presentation: Presentation;
-  /** Secuencial: tiempo que se ve cada flecha y pausa en blanco antes de la siguiente (s). */
-  showSec: number;
-  gapSec: number;
-  /** Secuencial: tiempo que se ve el avión con su orientación inicial antes de las flechas (s). */
-  introSec: number;
-  /** Secuencial: el avión se oculta tras la orientación inicial (carga de memoria). */
-  hideAircraft: boolean;
-  /** Ventana de respuesta (s); null = sin límite por reactivo. */
+  /**
+   * Tiempo que la flecha permanece visible (s). null = visible hasta responder.
+   * Con valor, la flecha se apaga y el usuario responde de memoria.
+   */
+  arrowSec: number | null;
+  /** Ventana de respuesta desde que aparece la flecha (s); null = sin límite (tutorial). */
   answerSec: number | null;
-  /** Máximo de ↓ por secuencia. */
-  maxDown: number;
 }
 
-const UPR: readonly Arrow[] = ["up", "right", "left"];
+const LR: readonly Arrow[] = ["right", "left"];
+const LRU: readonly Arrow[] = ["right", "left", "up"];
 const ALL: readonly Arrow[] = ARROWS;
 
 /**
- * Tabla por nivel (1-5 + reto final). Nivel 4: secuencial ≈1 s por flecha
- * (0.8 s visible + 0.2 s en blanco) con el avión atenuado como referencia;
- * nivel 5: ≈0.75 s y tiempo de respuesta limitado, avión oculto; reto final:
- * hasta 9 flechas, ≈0.6 s y menos tiempo para responder.
+ * Tabla por nivel (1-5 + reto final). Nivel 1: sólo giros ← →, la flecha se
+ * queda a la vista y hay tiempo de sobra. Nivel 2 añade ↑ (mantener) y nivel
+ * 3 la media vuelta ↓. Desde el nivel 3 la flecha se apaga antes de responder
+ * y, nivel a nivel, se ve menos tiempo y la ventana se acorta.
  */
 export const FLECHAS_LEVELS: readonly [
   FlechasParams,
@@ -99,202 +101,74 @@ export const FLECHAS_LEVELS: readonly [
   FlechasParams,
   FlechasParams,
 ] = [
-  {
-    fixedInitial: 0,
-    allowed: UPR,
-    minLen: 2,
-    maxLen: 3,
-    presentation: "all",
-    showSec: 0,
-    gapSec: 0,
-    introSec: 0,
-    hideAircraft: false,
-    answerSec: null,
-    maxDown: 0,
-  },
-  {
-    fixedInitial: null,
-    allowed: UPR,
-    minLen: 3,
-    maxLen: 4,
-    presentation: "all",
-    showSec: 0,
-    gapSec: 0,
-    introSec: 0,
-    hideAircraft: false,
-    answerSec: null,
-    maxDown: 0,
-  },
-  {
-    fixedInitial: null,
-    allowed: ALL,
-    minLen: 4,
-    maxLen: 5,
-    presentation: "all",
-    showSec: 0,
-    gapSec: 0,
-    introSec: 0,
-    hideAircraft: false,
-    answerSec: null,
-    maxDown: 2,
-  },
-  {
-    fixedInitial: null,
-    allowed: ALL,
-    minLen: 5,
-    maxLen: 6,
-    presentation: "sequential",
-    showSec: 0.8,
-    gapSec: 0.2,
-    introSec: 1.6,
-    hideAircraft: false,
-    answerSec: null,
-    maxDown: 2,
-  },
-  {
-    fixedInitial: null,
-    allowed: ALL,
-    minLen: 6,
-    maxLen: 8,
-    presentation: "sequential",
-    showSec: 0.6,
-    gapSec: 0.15,
-    introSec: 1.3,
-    hideAircraft: true,
-    answerSec: 5,
-    maxDown: 3,
-  },
-  {
-    fixedInitial: null,
-    allowed: ALL,
-    minLen: 7,
-    maxLen: 9,
-    presentation: "sequential",
-    showSec: 0.48,
-    gapSec: 0.12,
-    introSec: 1.1,
-    hideAircraft: true,
-    answerSec: 4,
-    maxDown: 3,
-  },
+  { allowed: LR, arrowSec: null, answerSec: 7 },
+  { allowed: LRU, arrowSec: null, answerSec: 6 },
+  { allowed: ALL, arrowSec: 1.5, answerSec: 5 },
+  { allowed: ALL, arrowSec: 1, answerSec: 4.5 },
+  { allowed: ALL, arrowSec: 0.75, answerSec: 4 },
+  { allowed: ALL, arrowSec: 0.55, answerSec: 3.5 },
 ];
+
+/** Pausa en blanco entre pasos (s): dos flechas iguales seguidas se perciben como dos. */
+export const FLECHAS_GAP_SEC = 0.3;
 
 export function flechasParams(level: number): FlechasParams {
   return byLevel(FLECHAS_LEVELS, level);
-}
-
-export interface FlechasItem {
-  index: number;
-  level: AonLevel;
-  initial: Heading;
-  arrows: Arrow[];
-  answer: Heading;
 }
 
 export function flechasLevelLabel(level: number): string {
   return level >= 6 ? "Reto final" : `Nivel ${level}`;
 }
 
-/** Giros efectivos (todo lo que no es ↑). */
-export function turnCount(arrows: readonly Arrow[]): number {
-  return arrows.filter((a) => a !== "up").length;
+/** Un paso del viaje. El paso 0 no tiene flecha: se ve el avión. */
+export interface FlechasStep {
+  index: number;
+  level: AonLevel;
+  /** null en el paso 0 (orientación inicial visible). */
+  arrow: Arrow | null;
+  /** Orientación real DESPUÉS de este paso (la respuesta correcta). */
+  heading: Heading;
 }
 
-/** Pares adyacentes que se anulan (→← , ←→ , ↓↓). */
-export function cancelPairs(arrows: readonly Arrow[]): number {
-  let n = 0;
-  for (let i = 1; i < arrows.length; i++) {
-    const a = arrows[i - 1];
-    const b = arrows[i];
-    if (
-      (a === "right" && b === "left") ||
-      (a === "left" && b === "right") ||
-      (a === "down" && b === "down")
-    )
-      n++;
-  }
-  return n;
+export interface FlechasTrip {
+  initial: Heading;
+  steps: FlechasStep[];
 }
 
-function maxRunLength<T>(xs: readonly T[]): number {
-  let best = 0;
-  let run = 0;
-  for (let i = 0; i < xs.length; i++) {
-    run = i > 0 && xs[i] === xs[i - 1] ? run + 1 : 1;
-    best = Math.max(best, run);
-  }
-  return best;
-}
+/** Peso relativo de cada flecha al sortear (los giros dominan; ↑ y ↓ salpican). */
+const ARROW_WEIGHT: Record<Arrow, number> = { right: 1, left: 1, up: 0.35, down: 0.55 };
 
 /**
- * Reglas anti-trivialidad de una secuencia (las comprueban también los tests):
- *  - sólo flechas permitidas por el nivel y longitud dentro del rango;
- *  - al menos max(2, ⌈len/2⌉) giros efectivos (nunca «todo ↑»);
- *  - sin más de 2 flechas idénticas seguidas;
- *  - como mucho un par adyacente que se anula (→←, ←→, ↓↓);
- *  - ↓ dentro del máximo del nivel.
+ * Reglas anti-trivialidad de la flecha siguiente dada la anterior (las
+ * comprueban también los tests):
+ *  - sólo flechas permitidas por el nivel;
+ *  - nunca tres flechas idénticas seguidas;
+ *  - nunca ↑↑ (la orientación no se queda igual tres pasos) ni ↓↓ (vuelta completa).
  */
-export function isAcceptableSequence(p: FlechasParams, arrows: readonly Arrow[]): boolean {
-  const len = arrows.length;
-  if (len < p.minLen || len > p.maxLen) return false;
-  if (!arrows.every((a) => p.allowed.includes(a))) return false;
-  if (turnCount(arrows) < Math.max(2, Math.ceil(len / 2))) return false;
-  if (maxRunLength(arrows) > 2) return false;
-  if (cancelPairs(arrows) > 1) return false;
-  if (arrows.filter((a) => a === "down").length > p.maxDown) return false;
+export function isAcceptableNext(p: FlechasParams, prev: readonly Arrow[], next: Arrow): boolean {
+  if (!p.allowed.includes(next)) return false;
+  const a = prev[prev.length - 1];
+  const b = prev[prev.length - 2];
+  if (a === next && b === next) return false;
+  if (next === a && (next === "up" || next === "down")) return false;
   return true;
 }
 
-function sameItem(
-  a: { initial: Heading; arrows: readonly Arrow[] },
-  b: { initial: Heading; arrows: readonly Arrow[] },
-) {
-  return (
-    a.initial === b.initial &&
-    a.arrows.length === b.arrows.length &&
-    a.arrows.every((x, i) => x === b.arrows[i])
-  );
-}
-
-/**
- * Genera un reactivo del nivel indicado. Además de `isAcceptableSequence`:
- * en niveles con ↓, ≈65 % de las secuencias incluyen al menos una media
- * vuelta (para poder comparar con/sin ↓ en el reporte); la respuesta sólo
- * coincide con la orientación inicial ≈1 de cada 4 veces; no se repite la
- * secuencia anterior ni la misma respuesta tres veces seguidas.
- */
-export function generateFlechasItem(
-  rng: Rng,
-  index: number,
-  level: AonLevel,
-  history: readonly FlechasItem[] = [],
-): FlechasItem {
-  const p = flechasParams(level);
-  const prev = history[history.length - 1];
-  const prev2 = history[history.length - 2];
-  const wantDown = p.maxDown > 0 && rng() < 0.65;
-  let fallback: FlechasItem | null = null;
-  for (let attempt = 0; attempt < 400; attempt++) {
-    const initial: Heading = p.fixedInitial ?? pick(rng, HEADINGS);
-    const len = randInt(rng, p.minLen, p.maxLen);
-    const arrows: Arrow[] = [];
-    for (let i = 0; i < len; i++) arrows.push(pick(rng, p.allowed));
-    if (!isAcceptableSequence(p, arrows)) continue;
-    const answer = finalHeading(initial, arrows);
-    const item: FlechasItem = { index, level, initial, arrows, answer };
-    fallback ??= item;
-    const hasDown = arrows.includes("down");
-    if (p.maxDown > 0 && hasDown !== wantDown && attempt < 200) continue;
-    if (prev && sameItem(prev, item)) continue;
-    if (answer === initial && rng() < 0.7) continue;
-    if (prev && prev2 && prev.answer === answer && prev2.answer === answer) continue;
-    return item;
+/** Sortea la flecha siguiente (ponderada) respetando `isAcceptableNext`. */
+export function generateArrow(rng: Rng, p: FlechasParams, prev: readonly Arrow[]): Arrow {
+  const options = p.allowed.filter((a) => isAcceptableNext(p, prev, a));
+  const pool = options.length ? options : p.allowed;
+  const total = pool.reduce((s, a) => s + ARROW_WEIGHT[a], 0);
+  let x = rng() * total;
+  for (const a of pool) {
+    x -= ARROW_WEIGHT[a];
+    if (x < 0) return a;
   }
-  // Prácticamente inalcanzable; aun así la secuencia de respaldo cumple las reglas base.
-  return fallback ?? { index, level, initial: 0, arrows: ["right", "right"], answer: 180 };
+  return pool[pool.length - 1];
 }
 
-export function flechasItemLevel(
+/** Nivel del paso `i`: fijo en Practice; progresión predeterminada en Exam. */
+export function flechasStepLevel(
   mode: AonRunMode,
   level: number,
   i: number,
@@ -304,41 +178,71 @@ export function flechasItemLevel(
   return Math.max(1, Math.min(5, Math.round(level) || 1)) as AonLevel;
 }
 
-/** Sesión completa determinista por seed. */
-export function flechasSession(
+/**
+ * Viaje completo determinista por seed: orientación inicial al azar y
+ * `steps - 1` flechas. En Examen los niveles avanzan a lo largo del MISMO
+ * viaje (no se reinicia la orientación ni se vuelve a mostrar el avión).
+ */
+export function flechasTrip(
   seed: number,
   mode: AonRunMode,
   level: number,
-  items: number,
-): FlechasItem[] {
+  steps: number,
+): FlechasTrip {
   const rng = mulberry32(deriveSeed(seed, 0xf1ec));
-  const out: FlechasItem[] = [];
-  for (let i = 0; i < items; i++) {
-    out.push(generateFlechasItem(rng, i, flechasItemLevel(mode, level, i, items), out));
+  const n = Math.max(1, Math.round(steps));
+  const initial = pick(rng, HEADINGS);
+  const out: FlechasStep[] = [
+    { index: 0, level: flechasStepLevel(mode, level, 0, n), arrow: null, heading: initial },
+  ];
+  const arrows: Arrow[] = [];
+  let h = initial;
+  for (let i = 1; i < n; i++) {
+    const lv = flechasStepLevel(mode, level, i, n);
+    const a = generateArrow(rng, flechasParams(lv), arrows);
+    arrows.push(a);
+    h = applyArrow(h, a);
+    out.push({ index: i, level: lv, arrow: a, heading: h });
   }
-  return out;
+  return { initial, steps: out };
 }
 
-/** Grupo «Longitud» del reporte. */
-export function lengthBucket(len: number): string {
-  if (len <= 3) return "2-3 flechas";
-  if (len <= 5) return "4-5 flechas";
-  return "6+ flechas";
+/**
+ * Califica las respuestas de un viaje: cada paso se compara con la
+ * orientación REAL de ese paso, sin importar las respuestas anteriores (un
+ * error no arrastra la referencia). null = sin respuesta (omisión).
+ */
+export function gradeTrip(
+  trip: FlechasTrip,
+  answers: readonly (Heading | null)[],
+): { ok: boolean[]; correct: number; incorrect: number; omitted: number } {
+  const ok = trip.steps.map((s, i) => answers[i] !== undefined && answers[i] === s.heading);
+  const answered = trip.steps.filter((_, i) => answers[i] !== undefined && answers[i] !== null);
+  const correct = ok.filter(Boolean).length;
+  const incorrect = answered.length - correct;
+  return { ok, correct, incorrect, omitted: trip.steps.length - correct - incorrect };
 }
 
-/** Grupo «Giros» (cantidad de giros efectivos, sin contar ↑). */
-export function turnsBucket(turns: number): string {
-  if (turns <= 2) return "1-2 giros";
-  if (turns <= 4) return "3-4 giros";
-  return "5+ giros";
+/** Racha más larga de aciertos consecutivos. */
+export function longestStreak(ok: readonly boolean[]): number {
+  let best = 0;
+  let run = 0;
+  for (const x of ok) {
+    run = x ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+/** Fila del desglose «Instrucción» de un paso. */
+export function stepKindLabel(arrow: Arrow | null): string {
+  if (arrow === null) return "Orientación inicial (avión visible)";
+  return `${ARROW_GLYPH[arrow]} ${ARROW_NAME[arrow]}`;
 }
 
 /* ── Ejemplos de la especificación (tutorial y validación) ── */
 
-/**
- * Ejemplos literales de la spec 5.5. Se usan en el tutorial (todas las
- * flechas visibles, sin límite de tiempo) y en tests/aon-flechas.cjs.
- */
+/** Ejemplos literales de la spec 5.5 (validados en tests/aon-flechas.cjs). */
 export const FLECHAS_SPEC_EXAMPLES: { initial: Heading; arrows: Arrow[]; answer: Heading }[] = [
   { initial: 0, arrows: ["right", "right"], answer: 180 },
   { initial: 180, arrows: ["left", "up", "right"], answer: 180 },
@@ -346,20 +250,28 @@ export const FLECHAS_SPEC_EXAMPLES: { initial: Heading; arrows: Arrow[]; answer:
   { initial: 90, arrows: ["left", "left", "down", "right", "left"], answer: 90 },
 ];
 
-export const FLECHAS_TUTORIAL: FlechasItem[] = FLECHAS_SPEC_EXAMPLES.map((e, i) => ({
-  index: i,
-  level: 1,
-  initial: e.initial,
-  arrows: e.arrows,
-  answer: e.answer,
-}));
+/**
+ * Viaje del tutorial: el último ejemplo de la spec (inicio DERECHA y
+ * ← ← ↓ → ←), con las cuatro flechas. Paso a paso: DERECHA → ARRIBA →
+ * IZQUIERDA → DERECHA → ABAJO → DERECHA.
+ */
+const TUTORIAL_EXAMPLE = FLECHAS_SPEC_EXAMPLES[3];
+export const FLECHAS_TUTORIAL: FlechasTrip = {
+  initial: TUTORIAL_EXAMPLE.initial,
+  steps: [
+    { index: 0, level: 1, arrow: null, heading: TUTORIAL_EXAMPLE.initial },
+    ...TUTORIAL_EXAMPLE.arrows.map((a, i) => ({
+      index: i + 1,
+      level: 1 as AonLevel,
+      arrow: a,
+      heading: stepHeadings(TUTORIAL_EXAMPLE.initial, TUTORIAL_EXAMPLE.arrows)[i],
+    })),
+  ],
+};
 
-/** Parámetros de presentación del tutorial: visible, lento y sin límite. */
+/** Parámetros del tutorial: flecha visible y sin límite de tiempo. */
 export const FLECHAS_TUTORIAL_PARAMS: FlechasParams = {
-  ...FLECHAS_LEVELS[0],
-  fixedInitial: null,
   allowed: ALL,
-  minLen: 2,
-  maxLen: 5,
-  maxDown: 1,
+  arrowSec: null,
+  answerSec: null,
 };
