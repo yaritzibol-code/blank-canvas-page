@@ -337,15 +337,6 @@
   }
 }
 
-/* Banner de fase (Examen): compacto y arriba, sobre la barra superior, para no
-   tapar ningún panel con estímulos mientras se anima. */
-.cx-stage:has(.ax-multitarea) .fx-banner {
-  top: 44px;
-  padding: 8px 40px;
-}
-.cx-stage:has(.ax-multitarea) .fx-banner strong {
-  font-size: clamp(1.4rem, 4vw, 1.9rem);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .ax-multitarea-op-text,
@@ -364,10 +355,3 @@
   }
 }
 
-/* La capa de efectos debe cubrir el escenario: `.cx-stage > :not(.cx-corners)`
-   (compass-game.css, más específica) la vuelve relativa y de alto 0. */
-.cx-stage:has(.ax-multitarea) > .fx-root {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-}

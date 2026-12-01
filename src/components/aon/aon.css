@@ -788,8 +788,10 @@
 /* `.cx-stage > :not(.cx-corners)` (compass) pone position: relative y z 1 a
    los hijos directos del escenario; sin este selector la superposición queda
    con altura 0 al final del escenario y los efectos no se ven. */
+/* `.cx-stage > :not(.cx-corners)` (compass-game.css) la volvería relativa y de
+   alto 0; `div.fx-root` gana en especificidad sin depender del orden de carga. */
 .fx-root,
-.cx-stage > .fx-root {
+.cx-stage > div.fx-root {
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -855,15 +857,17 @@
     transform: translate(-50%, -160%) scale(1);
   }
 }
+/* Banner de fase (Examen): compacto y arriba, sobre la barra superior, para no
+   tapar estímulos que siguen en movimiento mientras se anima. */
 .fx-banner {
   position: absolute;
-  top: 38%;
+  top: 44px;
   left: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 16px 44px;
+  padding: 8px 40px;
   border-block: 1px solid rgba(95, 212, 230, 0.55);
   background: linear-gradient(
     90deg,
@@ -877,7 +881,7 @@
 }
 .fx-banner strong {
   font-family: "Instrument Serif", serif;
-  font-size: clamp(2rem, 5vw, 3rem);
+  font-size: clamp(1.4rem, 4vw, 1.9rem);
   font-style: italic;
   font-weight: 400;
   color: #fff;

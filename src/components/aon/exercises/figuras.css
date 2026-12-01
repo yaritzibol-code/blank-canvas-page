@@ -280,14 +280,6 @@
   color: var(--cx-red);
 }
 
-/* Banner de fase (Examen): arriba, sobre la barra superior, sin tapar los paneles. */
-.cx-stage:has(.ax-figuras) .fx-banner {
-  top: 44px;
-  padding: 8px 40px;
-}
-.cx-stage:has(.ax-figuras) .fx-banner strong {
-  font-size: clamp(1.4rem, 4vw, 1.9rem);
-}
 
 @media (max-width: 480px) {
   .ax-figuras-igual {
@@ -307,10 +299,3 @@
   }
 }
 
-/* La capa de efectos debe cubrir el escenario: `.cx-stage > :not(.cx-corners)`
-   (compass-game.css, más específica) la vuelve relativa y de alto 0. */
-.cx-stage:has(.ax-figuras) > .fx-root {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-}
