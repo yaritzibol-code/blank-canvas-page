@@ -579,6 +579,28 @@ export function createThreeRenderer(
   };
   ensureComposer();
 
+  // Precompila los programas de las compuertas (y del resto de la escena) sin
+  // bloquear: así la primera compuerta no provoca un tirón a mitad de vuelo.
+  const warmGate = createGate({
+    id: -1,
+    kind: "abertura",
+    level: 1,
+    s: 0,
+    sequence: false,
+    sectors: [{ center0: 0, aperture: 1, omega: 0 }],
+    holes: [],
+  });
+  warmGate.group.position.z = TUNNEL_NEAR + 20; // detrás de la cámara
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+    renderer
+      .compileAsync(scene, camera)
+      .catch(() => {})
+      .finally(() => removeGate(warmGate));
+  } else {
+    renderer.compile(scene, camera);
+    removeGate(warmGate);
+  }
+
   const setQuality = (q: Quality) => {
     quality = q;
     renderer.setPixelRatio(pixelRatioFor(q));

@@ -128,7 +128,9 @@ export function TunelExercise(props: AonRunProps) {
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const w = Math.round(clamp(el.clientWidth, 260, 980));
-      const h = Math.round(Math.max(240, Math.min(w * 0.6, window.innerHeight * 0.56)));
+      // Pantallas angostas: visor más alto (casi cuadrado).
+      const ratio = w < 520 ? 0.95 : 0.6;
+      const h = Math.round(Math.max(240, Math.min(w * ratio, window.innerHeight * 0.56)));
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     });
     ro.observe(el);

@@ -363,3 +363,11 @@
     opacity: 0;
   }
 }
+
+/* La capa de efectos debe cubrir el escenario: `.cx-stage > :not(.cx-corners)`
+   (compass-game.css, más específica) la vuelve relativa y de alto 0. */
+.cx-stage:has(.ax-multitarea) > .fx-root {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
