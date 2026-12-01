@@ -19,6 +19,7 @@ import {
   getSimAttempts,
   logActivity,
 } from "./domain";
+import { hasPaidAccess } from "@/lib/access";
 
 export type GatedFeature =
   | "learning_path_tema"
@@ -43,8 +44,8 @@ export const BASICA_SESSION_PER_MATERIA = 2;
 export function isPaid(user: User | null): boolean {
   if (!user) return false;
   if (user.role === "admin") return true;
-  const activo = ["activo", "extendido", "prueba"].includes(user.accessStatus);
-  return user.plan === "paga" && activo;
+  // Misma regla que el servidor; los accesos de prueba vencen en accessEnd.
+  return hasPaidAccess(user);
 }
 
 /** Yaris con IA sólo para plan Pro (o admin). */

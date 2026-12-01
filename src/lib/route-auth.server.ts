@@ -6,6 +6,7 @@
  * ese usuario podría leer por su cuenta.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { hasPaidAccess } from "@/lib/access";
 
 export interface RouteAuth {
   supabase: SupabaseClient;
@@ -60,9 +61,7 @@ export async function loadRouteProfile(auth: RouteAuth): Promise<RouteProfile> {
   const accessStatus = String(data.accessStatus ?? "activo");
   const admin = Boolean(isAdmin);
   const isPro =
-    admin ||
-    Boolean(hasSub) ||
-    (plan === "paga" && ["activo", "extendido", "prueba"].includes(accessStatus));
+    admin || Boolean(hasSub) || hasPaidAccess({ plan, accessStatus, accessEnd: data.accessEnd });
 
   return { data, isPro, isAdmin: admin, nombre: String(data.nombre ?? "").trim() };
 }

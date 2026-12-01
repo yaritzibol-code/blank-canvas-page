@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 
 const candidateSchema = z.object({
   id: z.string().max(120),
@@ -46,12 +47,12 @@ export const planStudySession = createServerFn({ method: "POST" })
       supabase.from("profiles").select("role,data").eq("id", userId).maybeSingle(),
       supabase.rpc("has_active_subscription", { user_uuid: userId, check_env: "live" }),
     ]);
-    const pdata = (profileRow?.data ?? {}) as { plan?: string; accessStatus?: string };
-    const isPro =
-      Boolean(isAdmin) ||
-      Boolean(hasSub) ||
-      (pdata.plan === "paga" &&
-        ["activo", "extendido", "prueba"].includes(pdata.accessStatus ?? "activo"));
+    const pdata = (profileRow?.data ?? {}) as {
+      plan?: string;
+      accessStatus?: string;
+      accessEnd?: string;
+    };
+    const isPro = Boolean(isAdmin) || Boolean(hasSub) || hasPaidAccess(pdata);
     if (!isPro) return fail("sin_pro");
 
     const apiKey = process.env['OPENAI_API_KEY'];

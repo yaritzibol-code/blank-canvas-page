@@ -39,6 +39,8 @@ import { syncPlanIfStale } from "@/lib/plan-sync";
 import { useRequireAuth } from "@/lib/store/hooks";
 import { supa } from "@/lib/store/cloud";
 import { AnnualUpsellModal } from "@/components/shared/AnnualUpsellModal";
+import { accessCouponFor } from "@/lib/coupons";
+import { redeemAccessCoupon } from "@/lib/coupons.functions";
 
 export const Route = createFileRoute("/dashboard/planes")({
   component: PlanesPage,
@@ -79,6 +81,8 @@ function PlanesPage() {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Cupón de acceso canjeado (p. ej. YARIS): fecha en que termina la prueba. */
+  const [cuponOk, setCuponOk] = useState<{ days: number; accessEnd: string } | null>(null);
   const [proPrice, setProPrice] = useState<PlanPrice>(PRO_MONTHLY_FALLBACK);
   const [setupPrice, setSetupPrice] = useState<PlanPrice>(PRO_SETUP_FALLBACK);
   const [annualPrice, setAnnualPrice] = useState<PlanPrice>(PRO_ANNUAL_FALLBACK);
@@ -184,7 +188,31 @@ function PlanesPage() {
   }, [checkout, autoLaunched, ready, configured, subChecked, isProActive]);
 
   /** Mensual: antes de abrir Stripe ofrece el anual una vez. */
+  /** Cupón de acceso (YARIS…): activa Pro sin tarjeta en lugar de abrir el pago. */
+  const cuponAcceso = accessCouponFor(cupon);
+
+  async function canjearCupon() {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await redeemAccessCoupon({ data: { code: cupon } });
+      if ("error" in result) throw new Error(result.error);
+      setCuponOk({ days: result.days, accessEnd: result.accessEnd });
+      setCupon("");
+      trackMilestone("cupon_acceso_canjeado");
+      await refreshCloudProfile();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No pudimos activar el cupón.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function iniciarPago() {
+    if (cuponAcceso) {
+      void canjearCupon();
+      return;
+    }
     if (ciclo === "mensual" && !upsellVisto && configured) {
       setUpsellVisto(true);
       setUpsell(true);
@@ -453,6 +481,13 @@ function PlanesPage() {
           </div>
         </div>
 
+        {cuponOk && (
+          <div role="status" style={{ background: "var(--fd-panel, #E7F6EE)", border: "1px solid #86D3A8", color: "#14603A", padding: 14, borderRadius: "var(--fd-radius, 12px)", marginBottom: 20, fontSize: 14, fontWeight: 600 }}>
+            ¡Listo! Tienes FlightPath Pro gratis por {cuponOk.days} días, hasta el{" "}
+            {new Date(cuponOk.accessEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long" })}. Sin tarjeta y sin cargos: al terminar vuelves a la versión gratuita.
+          </div>
+        )}
+
         {error && (
           <div style={{ background: "var(--fd-panel, #FEE2E2)", border: "1px solid #FCA5A5", color: "#991B1B", padding: 12, borderRadius: "var(--fd-radius, 12px)", marginBottom: 20, fontSize: 14 }}>
             {error}
@@ -537,6 +572,7 @@ function PlanesPage() {
                   value={cupon}
                   onChange={(e) => setCupon(e.target.value.toUpperCase().slice(0, 40))}
                   placeholder="CÓDIGO DE DESCUENTO"
+                  aria-describedby={cuponAcceso ? "cupon-acceso-nota" : undefined}
                   style={{
                     width: "100%", padding: "10px 12px", borderRadius: "var(--fd-radius, 10px)",
                     border: "2px solid #E3EAF5", background: "var(--fd-panel, white)",
@@ -544,9 +580,18 @@ function PlanesPage() {
                     color: "var(--fd-text, #081A35)", outline: "none", fontFamily: "'Manrope', sans-serif",
                   }}
                 />
+                {cuponAcceso && (
+                  <span id="cupon-acceso-nota" style={{ display: "block", marginTop: 6, fontSize: 12, fontWeight: 600, color: "#14603A" }}>
+                    Cupón de {cuponAcceso.days} días gratis de Pro · sin tarjeta
+                  </span>
+                )}
               </label>
               <button onClick={() => iniciarPago()} disabled={loading} style={{ width: "100%", background: BRAND, color: "#fff", border: "none", padding: "12px 20px", borderRadius: "var(--fd-radius, 12px)", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-                {loading ? "Preparando pago..." : ciclo === "anual" ? "Actualizar a Pro anual →" : "Actualizar a Pro mensual →"}
+                {loading
+                  ? cuponAcceso ? "Activando…" : "Preparando pago..."
+                  : cuponAcceso
+                    ? `Activar ${cuponAcceso.days} días gratis →`
+                    : ciclo === "anual" ? "Actualizar a Pro anual →" : "Actualizar a Pro mensual →"}
               </button>
               </>
             )}
