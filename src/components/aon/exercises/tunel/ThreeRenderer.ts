@@ -56,9 +56,9 @@ export interface ThreeRendererAssets {
 /** Distancia de la cámara por detrás del plano de cruce. */
 const CAM_D = 0.85;
 /** Fracción de la posición de la nave que sigue la cámara (parallax). */
-const CAM_FOLLOW = 0.4;
+const CAM_FOLLOW = 0.48;
 /** Semialtura visible (dimensión menor) en el plano de cruce, en reposo. */
-const VIEW_HALF = 0.68;
+const VIEW_HALF = 0.6;
 /** Apertura extra del campo de visión a velocidad máxima. */
 const FOV_KICK = 0.1;
 const CAM_TAU = 0.12;
@@ -239,7 +239,7 @@ export function createThreeRenderer(
   const coreMat = new THREE.MeshBasicMaterial({
     map: coreTex,
     alphaMap: coreMask,
-    color: new THREE.Color(0.75, 0.75, 0.75),
+    color: new THREE.Color(0.55, 0.55, 0.55),
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -358,9 +358,15 @@ export function createThreeRenderer(
         envMapIntensity: 0.5,
         transparent: true,
       }),
-      rim: new THREE.MeshBasicMaterial({ color: CYAN.clone(), transparent: true }),
+      // Las cintas pueden quedar con cualquier orientación de vértices: doble cara.
+      rim: new THREE.MeshBasicMaterial({
+        color: CYAN.clone(),
+        transparent: true,
+        side: THREE.DoubleSide,
+      }),
       glow: new THREE.MeshBasicMaterial({
         map: ribbonTex,
+        side: THREE.DoubleSide,
         color: CYAN.clone(),
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -519,7 +525,7 @@ export function createThreeRenderer(
   const bursts: Burst[] = Array.from({ length: 5 }, () => {
     const pmat = new THREE.PointsMaterial({
       map: glowTex,
-      size: 0.05,
+      size: 0.035,
       color: CYAN.clone(),
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -804,16 +810,16 @@ export function createThreeRenderer(
       }
       const e = 1 - Math.pow(1 - a, 3);
       const z = -(b.s - f.sPos);
-      const r = TUNEL_SHIP_RADIUS * 1.2 + 0.32 * e;
+      const r = TUNEL_SHIP_RADIUS * 1.2 + 0.22 * e;
       b.points.visible = true;
       b.ring.visible = true;
       b.points.position.set(b.x, b.y, z);
       b.points.scale.set(r, r, 1);
       b.ring.position.set(b.x, b.y, z);
-      const rr = TUNEL_SHIP_RADIUS * 1.1 + 0.22 * e;
+      const rr = TUNEL_SHIP_RADIUS * 1.1 + 0.15 * e;
       b.ring.scale.set(rr, rr, 1);
       b.pmat.opacity = 1 - a;
-      b.rmat.opacity = (1 - a) * 0.8;
+      b.rmat.opacity = (1 - a) * 0.6;
     }
 
     /* Cámara: sigue a la nave con retardo; FOV se abre con la velocidad */

@@ -62,3 +62,19 @@ export function prefersReducedMotion(): boolean {
     !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   );
 }
+
+/**
+ * ¿Hay WebGL2? (Three.js r187 lo requiere.) Se prueba con un lienzo
+ * desechable para no ensuciar la consola con los errores del renderizador.
+ */
+export function hasWebGL2(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2");
+    if (!gl) return false;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}

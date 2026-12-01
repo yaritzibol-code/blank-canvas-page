@@ -32,7 +32,7 @@ import { AonHub } from "@/components/aon/AonHub";
 import { AonBriefing } from "@/components/aon/AonBriefing";
 import { AonTutorial } from "@/components/aon/AonTutorial";
 import { AonReport } from "@/components/aon/AonReport";
-import { AON_EXERCISE_COMPONENTS } from "@/components/aon/exercises";
+import { AON_EXERCISE_COMPONENTS, preloadAonExercise } from "@/components/aon/exercises";
 import { SANS } from "@/components/aon/kit";
 import { AonFxProvider } from "@/components/aon/fx";
 import { AonCountdown } from "@/components/aon/AonCountdown";
@@ -87,6 +87,7 @@ function AonPage() {
 
   const open = (id: AonExerciseId, mode: AonMode) => {
     setLevel(stats[id].suggestedLevel);
+    preloadAonExercise(id);
     setFase({ t: "briefing", id, mode });
   };
 
@@ -193,7 +194,11 @@ function AonPage() {
   if (fase.t === "tutorial") {
     const def = AON_EXERCISE_MAP[fase.id];
     return (
-      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 1000 }} onClickCapture={clickSound}>
+      <div
+        className="ax-hub"
+        style={{ fontFamily: SANS, maxWidth: 1000 }}
+        onClickCapture={clickSound}
+      >
         <AonTutorial
           def={def}
           context={fase.mode}

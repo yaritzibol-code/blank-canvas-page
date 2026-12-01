@@ -37,6 +37,7 @@ import { useGameLoop } from "@/components/compass/use-game-loop";
 import { createThreeRenderer } from "./tunel/ThreeRenderer";
 import { createCanvas2DRenderer } from "./tunel/Canvas2DRenderer";
 import {
+  hasWebGL2,
   prefersReducedMotion,
   VIEW_DEPTH,
   type TunelFrame,
@@ -120,7 +121,9 @@ export function TunelExercise(props: AonRunProps) {
   const [size, setSize] = useState({ w: 640, h: 460 });
   const sizeRef = useRef(size);
   sizeRef.current = size;
-  const [renderMode, setRenderMode] = useState<RenderMode>("webgl");
+  const [renderMode, setRenderMode] = useState<RenderMode>(() =>
+    typeof window !== "undefined" && hasWebGL2() ? "webgl" : "canvas2d",
+  );
   const rendererRef = useRef<TunelRenderer | null>(null);
 
   useEffect(() => {
