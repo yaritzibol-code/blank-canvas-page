@@ -23,6 +23,7 @@ import {
 } from "@/modules/aon/memoria";
 import { levelName } from "@/modules/aon/levels";
 import type { AonRunProps } from "@/modules/aon/types";
+import { useAonFx } from "../fx";
 import {
   AonFrame,
   FeedbackBox,
@@ -42,6 +43,32 @@ const PHASE_LABEL: Record<Phase, string> = {
   recall: "Recuperación",
   review: "Recuperación",
 };
+
+/** Etapas de la ronda para el indicador de fases. */
+const STAGES: { key: "memorize" | "challenge" | "recall"; n: string; label: string }[] = [
+  { key: "memorize", n: "1", label: "Memoriza" },
+  { key: "challenge", n: "2", label: "Retos" },
+  { key: "recall", n: "3", label: "Recupera" },
+];
+
+function PhaseSteps({ phase, hasChallenges }: { phase: Phase; hasChallenges: boolean }) {
+  const cur = phase === "review" ? "recall" : phase;
+  const order = STAGES.findIndex((s) => s.key === cur);
+  return (
+    <ol className="ax-memoria-steps" aria-label="Fases de la ronda">
+      {STAGES.map((s, i) => {
+        const skip = s.key === "challenge" && !hasChallenges;
+        const state = i === order ? "is-now" : i < order ? "is-done" : skip ? "is-skip" : "is-next";
+        return (
+          <li key={s.key} className={state} aria-current={i === order ? "step" : undefined}>
+            <b>{i < order ? "✓" : s.n}</b>
+            <span>{s.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 /** Pausa antes del primer punto (ms). */
 const LEAD_IN_MS = 900;
@@ -147,6 +174,10 @@ function ChallengeVisual({ ch }: { ch: MemChallenge }) {
 export function MemoriaExercise(props: AonRunProps) {
   const { mode, onFinish, onQuit } = props;
   const isExam = mode === "exam";
+  const fx = useAonFx();
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+  const boardRef = useRef<HTMLDivElement>(null);
   const rounds = useMemo(
     () => buildMemSession(props.seed, mode, props.level, Math.max(1, props.items || 1)),
     [props.seed, mode, props.level, props.items],
@@ -168,6 +199,7 @@ export function MemoriaExercise(props: AonRunProps) {
   const roundRef = useRef(0);
   roundRef.current = roundIdx;
   const picksRef = useRef<number[]>([]);
+  const yesNoEls = useRef<(HTMLButtonElement | null)[]>([]);
   picksRef.current = picks;
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
@@ -226,6 +258,8 @@ export function MemoriaExercise(props: AonRunProps) {
         window.setTimeout(() => {
           setLit(i);
           setShownCount(i + 1);
+          // El tono sube con el orden del punto.
+          fxRef.current.sfx("dot_light", { rate: 1 + 0.07 * i });
         }, t),
       );
       timers.push(window.setTimeout(() => setLit(-1), t + round.exposureMs));
@@ -257,15 +291,17 @@ export function MemoriaExercise(props: AonRunProps) {
     }
   };
 
-  const answer = (yes: boolean) => {
+  const answer = (yes: boolean, at?: Element | null) => {
     if (finished.current || phase !== "challenge" || chAnswer !== null) return;
     const r = record();
     if (r.challenges.length > chIdx) return;
+    const ok = yes === challenge.isMatch;
     r.challenges.push({
       kind: challenge.kind,
-      ok: yes === challenge.isMatch,
+      ok,
       timeSec: (performance.now() - phaseStart.current) / 1000,
     });
+    fx.feedback(ok ? "correct" : "wrong", at ?? null);
     if (isExam) {
       if (chIdx + 1 < round.challenges.length) {
         setChIdx(chIdx + 1);
@@ -298,6 +334,12 @@ export function MemoriaExercise(props: AonRunProps) {
     if (r.recall) return;
     r.recall = scoreRecall(round.sequence, picksRef.current);
     r.recallTimeSec = (performance.now() - phaseStart.current) / 1000;
+    const perfect =
+      r.recall.locationHits === round.sequence.length &&
+      r.recall.orderHits === round.sequence.length;
+    // Examen: `fx.feedback` es un clic neutro y no suena «secuencia correcta».
+    fx.feedback(perfect ? "correct" : "wrong", boardRef.current);
+    if (perfect && !isExam) window.setTimeout(() => fxRef.current.sfx("sequence_ok"), 220);
     if (isExam) {
       if (roundIdx + 1 >= rounds.length) finish();
       else {
@@ -336,20 +378,31 @@ export function MemoriaExercise(props: AonRunProps) {
   const seqLen = round.sequence.length;
   const clickCell = (cell: number) => {
     if (phase !== "recall") return;
+    const cur = picksRef.current;
+    const allowed = cur.includes(cell) ? cur[cur.length - 1] === cell : cur.length < seqLen;
+    if (allowed) fx.sfx("tap", { rate: cur.includes(cell) ? 0.85 : 1 + 0.04 * cur.length });
     setPicks((p) => {
       if (p.includes(cell)) return p[p.length - 1] === cell ? p.slice(0, -1) : p;
       return p.length >= seqLen ? p : [...p, cell];
     });
   };
-  const undo = () => setPicks((p) => p.slice(0, -1));
+  const undo = () => {
+    if (picksRef.current.length > 0) fx.sfx("ui_back", { volume: 0.7 });
+    setPicks((p) => p.slice(0, -1));
+  };
+
+  // Banner de fase del examen cuando cambia el nivel presentado.
+  useEffect(() => {
+    fx.phase(round.level);
+  }, [fx, round.level]);
 
   useKeys((e) => {
     const onButton = e.target instanceof HTMLElement && e.target.closest("button") !== null;
     const k = e.key.toLowerCase();
     if (phase === "challenge") {
       if (chAnswer === null) {
-        if (k === "s") answer(true);
-        else if (k === "n") answer(false);
+        if (k === "s") answer(true, yesNoEls.current[0]);
+        else if (k === "n") answer(false, yesNoEls.current[1]);
       } else if (e.key === "Enter" && !onButton) {
         e.preventDefault();
         nextChallenge();
@@ -399,13 +452,16 @@ export function MemoriaExercise(props: AonRunProps) {
           <p>Observa y recuerda qué punto se ilumina y en qué orden.</p>
         </div>
         <div
-          className="ax-memoria-board"
+          className={`ax-memoria-board${lit >= 0 ? " is-flash" : ""}`}
           style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
           role="img"
           aria-label={`Cuadrícula de ${n} por ${n} con puntos que se iluminan en secuencia`}
         >
           {cells.map((c) => (
-            <span key={c} className={`ax-memoria-dot${c === litCell ? " is-lit" : ""}`} />
+            <span
+              key={c === litCell ? `${c}-${lit}` : c}
+              className={`ax-memoria-dot${c === litCell ? " is-lit" : ""}`}
+            />
           ))}
         </div>
         <div className="ax-memoria-progress" aria-live="polite">
@@ -446,9 +502,12 @@ export function MemoriaExercise(props: AonRunProps) {
             return (
               <button
                 key={String(yes)}
+                ref={(el) => {
+                  yesNoEls.current[yes ? 0 : 1] = el;
+                }}
                 type="button"
-                className={`cx-key is-row${fb}`}
-                onClick={() => answer(yes)}
+                className={`cx-key is-row ax-memoria-ynkey${fb}`}
+                onClick={(e) => answer(yes, e.currentTarget)}
                 disabled={chAnswer !== null}
               >
                 <span className="cx-key-n">{yes ? "S" : "N"}</span>
@@ -487,6 +546,7 @@ export function MemoriaExercise(props: AonRunProps) {
           </p>
         </div>
         <div
+          ref={boardRef}
           className="ax-memoria-board is-recall"
           style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
           role="group"
@@ -595,7 +655,15 @@ export function MemoriaExercise(props: AonRunProps) {
       hint={hint}
       onQuit={onQuit}
     >
-      <div className={`ax-memoria is-${phase}`}>{body}</div>
+      <div className={`ax-memoria is-${phase}`}>
+        <PhaseSteps phase={phase} hasChallenges={round.challenges.length > 0} />
+        <div
+          key={`${roundIdx}-${phase === "review" ? "recall" : phase}`}
+          className="ax-memoria-stage"
+        >
+          {body}
+        </div>
+      </div>
     </AonFrame>
   );
 }

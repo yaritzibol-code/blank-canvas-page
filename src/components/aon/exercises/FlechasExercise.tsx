@@ -15,7 +15,15 @@
  * Práctica/Tutorial: retroalimentación con la orientación final correcta y el
  * paso a paso. Examen: reloj global, sin retroalimentación.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   ARROW_NAME,
   FLECHAS_TUTORIAL,
@@ -35,6 +43,8 @@ import {
 } from "@/modules/aon/flechas";
 import { fmtSec, mean, pct, tallyRow } from "@/modules/aon/report";
 import type { AonBreakdownRow, AonLevel, AonRunProps } from "@/modules/aon/types";
+import { AON_SPRITES } from "../art";
+import { useAonFx } from "../fx";
 import { AonFrame, FeedbackBox, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
 import "./flechas.css";
 
@@ -61,22 +71,45 @@ const PAD: { h: Heading; area: string; arrow: Arrow }[] = [
   { h: 180, area: "down", arrow: "down" },
 ];
 
-/** Avión visto desde arriba con la nariz hacia arriba (0°). */
+/** Silueta vectorial de respaldo (nariz hacia arriba, 0°) si el sprite no carga. */
 const PLANE_BODY =
   "M0,-42 C5,-42 7,-35 7,-26 L7,-10 L42,8 L42,16 L7,8 L6,26 L17,34 L17,40 L0,36 L-17,40 L-17,34 L-6,26 L-7,8 L-42,16 L-42,8 L-7,-10 L-7,-26 C-7,-35 -5,-42 0,-42 Z";
 
-function Plane({ heading, className }: { heading: Heading; className?: string }) {
+/**
+ * Avión renderizado en 3D visto desde arriba. El sprite tiene la nariz hacia
+ * ARRIBA a 0°, así que rotarlo exactamente `heading` grados da la orientación
+ * exacta. Nunca se anima la rotación (el avión no gira en pantalla).
+ */
+function Plane({
+  heading,
+  className,
+  flat = false,
+}: {
+  heading: Heading;
+  className?: string;
+  flat?: boolean;
+}) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return (
+      <svg viewBox="-50 -50 100 100" className={className} aria-hidden="true">
+        <g transform={`rotate(${heading})`}>
+          <path d={PLANE_BODY} className="ax-flechas-plane-body" />
+        </g>
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="-50 -50 100 100" className={className} aria-hidden="true">
-      <g transform={`rotate(${heading})`}>
-        <path d={PLANE_BODY} className="ax-flechas-plane-body" />
-        <path
-          d="M0,-42 C4,-42 6,-37 6,-31 L-6,-31 C-6,-37 -4,-42 0,-42 Z"
-          className="ax-flechas-plane-nose"
-        />
-        <ellipse cx="0" cy="-22" rx="3.2" ry="6" className="ax-flechas-plane-cockpit" />
-      </g>
-    </svg>
+    <img
+      src={flat ? AON_SPRITES.planeTopFlat : AON_SPRITES.planeTop}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      decoding="async"
+      className={`${className ?? ""} is-sprite`}
+      style={{ transform: `rotate(${heading}deg)` }}
+      onError={() => setBroken(true)}
+    />
   );
 }
 
@@ -93,13 +126,26 @@ function ArrowIcon({ arrow, className }: { arrow: Arrow; className?: string }) {
   );
 }
 
-function Dial({ children, label }: { children: ReactNode; label: string }) {
+function Dial({
+  children,
+  label,
+  pulse,
+  active,
+}: {
+  children: ReactNode;
+  label: string;
+  /** Cambia en cada estímulo nuevo: dispara el pulso de luz del anillo. */
+  pulse: string;
+  /** Anillo encendido (hay estímulo en pantalla). */
+  active: boolean;
+}) {
   const ticks = [];
-  for (let d = 0; d < 360; d += 15) {
+  for (let d = 0; d < 360; d += 10) {
     const a = (d * Math.PI) / 180;
     const major = d % 90 === 0;
-    const r1 = 47;
-    const r2 = major ? 41 : 44;
+    const mid = d % 30 === 0;
+    const r1 = 46;
+    const r2 = major ? 40.5 : mid ? 43 : 44.4;
     ticks.push(
       <line
         key={d}
@@ -107,15 +153,35 @@ function Dial({ children, label }: { children: ReactNode; label: string }) {
         y1={-Math.cos(a) * r1}
         x2={Math.sin(a) * r2}
         y2={-Math.cos(a) * r2}
-        className={major ? "is-major" : undefined}
+        className={major ? "is-major" : mid ? "is-mid" : undefined}
       />,
     );
   }
   return (
-    <div className="ax-flechas-dial" role="img" aria-label={label}>
+    <div className={`ax-flechas-dial${active ? " is-active" : ""}`} role="img" aria-label={label}>
+      <i className="ax-flechas-dial-halo" aria-hidden="true" />
       <svg viewBox="-50 -50 100 100" className="ax-flechas-dial-ring" aria-hidden="true">
+        <defs>
+          <radialGradient id="ax-flechas-face-grad" cx="50%" cy="38%" r="65%">
+            <stop offset="0%" stopColor="#0d2f52" />
+            <stop offset="70%" stopColor="#061a33" />
+            <stop offset="100%" stopColor="#030c1c" />
+          </radialGradient>
+        </defs>
+        {/* Corchetes exteriores (sin significado direccional: los cuatro iguales). */}
+        {[45, 135, 225, 315].map((d) => (
+          <path
+            key={d}
+            d="M-9,-49.2 A49.2,49.2 0 0 1 9,-49.2"
+            transform={`rotate(${d})`}
+            className="ax-flechas-dial-bracket"
+          />
+        ))}
+        <circle r="46.6" className="ax-flechas-dial-outer" />
         <circle r="38" className="ax-flechas-dial-face" />
+        <circle r="30" className="ax-flechas-dial-inner" />
         <circle r="38" className="ax-flechas-dial-glow" />
+        <circle key={pulse} r="38" className="ax-flechas-dial-pulse" />
         {ticks}
       </svg>
       <div className="ax-flechas-dial-content">{children}</div>
@@ -126,6 +192,7 @@ function Dial({ children, label }: { children: ReactNode; label: string }) {
 export function FlechasExercise(props: AonRunProps) {
   const { mode, level, seed, examSec, items, onFinish, onQuit } = props;
   const exam = mode === "exam";
+  const fx = useAonFx();
   const tutorial = mode === "tutorial";
   const list = useMemo(
     () =>
@@ -144,6 +211,9 @@ export function FlechasExercise(props: AonRunProps) {
   const [phase, setPhase] = useState<Phase>(() => firstPhase(list[0]));
   const [step, setStep] = useState(0);
   const [choice, setChoice] = useState<Heading | null>(null);
+  /** Tecla recién pulsada (anima la pulsación también con el teclado). */
+  const [pressed, setPressed] = useState<Heading | null>(null);
+  const keyEls = useRef<Partial<Record<Heading, HTMLButtonElement | null>>>({});
 
   const item = list[idx];
   const p = paramsOf(item);
@@ -276,6 +346,7 @@ export function FlechasExercise(props: AonRunProps) {
       setIdx(i);
       setStep(0);
       setChoice(null);
+      setPressed(null);
       setPhase(ph);
     },
     [list, paramsOf],
@@ -302,8 +373,16 @@ export function FlechasExercise(props: AonRunProps) {
       phaseRef.current = ph;
       setChoice(h);
       setPhase(ph);
+      // Sonido y efectos: `fx.feedback` ya es neutro en Examen.
+      if (h === null) {
+        fx.feedback("timeout");
+      } else {
+        setPressed(h);
+        fx.sfx("ui_select");
+        fx.feedback(h === it.answer ? "correct" : "wrong", keyEls.current[h]);
+      }
     },
-    [list, exam],
+    [list, exam, fx],
   );
 
   // Refs a las acciones vigentes: un re-render del padre no reinicia los temporizadores.
@@ -345,6 +424,18 @@ export function FlechasExercise(props: AonRunProps) {
     return () => window.clearTimeout(id);
   }, [phase, step, idx, p, item]);
 
+  // Banner de fase del examen cuando cambia el nivel presentado.
+  useEffect(() => {
+    fx.phase(item.level);
+  }, [fx, item.level]);
+
+  // Cada flecha de la presentación secuencial suena con un tono que sube un poco.
+  useEffect(() => {
+    if (phase !== "seq" || step % 2 !== 0) return;
+    const k = Math.floor(step / 2);
+    fx.sfx("arrow_blip", { rate: Math.min(1.35, 1 + k * 0.045) });
+  }, [fx, phase, step]);
+
   useKeys((e) => {
     const h = KEY_TO_HEADING[e.key];
     if (h !== undefined) {
@@ -365,14 +456,16 @@ export function FlechasExercise(props: AonRunProps) {
   let dialLabel: string;
   let dialContent: ReactNode;
   let caption: string;
-  if (!sequential) {
+  // El envoltorio aparece con escala/opacidad; la rotación del sprite es fija.
+  const bigPlane = (
+    <span key={`plane-${idx}`} className="ax-flechas-plane-wrap">
+      <Plane heading={item.initial} className="ax-flechas-plane" />
+    </span>
+  );
+  if (!sequential || phase === "intro") {
     caption = "ORIENTACIÓN INICIAL";
     dialLabel = `Avión mirando hacia ${HEADING_LABEL[item.initial]}`;
-    dialContent = <Plane heading={item.initial} className="ax-flechas-plane" />;
-  } else if (phase === "intro") {
-    caption = "ORIENTACIÓN INICIAL";
-    dialLabel = `Avión mirando hacia ${HEADING_LABEL[item.initial]}`;
-    dialContent = <Plane heading={item.initial} className="ax-flechas-plane" />;
+    dialContent = bigPlane;
   } else if (phase === "seq") {
     const k = Math.floor(step / 2);
     caption = `INSTRUCCIÓN ${k + 1}`;
@@ -385,7 +478,11 @@ export function FlechasExercise(props: AonRunProps) {
   } else {
     caption = "SECUENCIA TERMINADA";
     dialLabel = "Secuencia terminada";
-    dialContent = <span className="ax-flechas-qmark">?</span>;
+    dialContent = (
+      <span key={`q-${idx}`} className="ax-flechas-qmark">
+        ?
+      </span>
+    );
   }
   const showRef = sequential && !p.hideAircraft && phase !== "intro";
 
@@ -421,12 +518,22 @@ export function FlechasExercise(props: AonRunProps) {
               <small>INICIO</small>
             </div>
           )}
-          <Dial label={dialLabel}>{phase === "gap" ? null : dialContent}</Dial>
+          <Dial
+            label={dialLabel}
+            pulse={`${idx}-${phase === "seq" ? step : phase === "intro" || !sequential ? "p" : phase}`}
+            active={phase !== "gap" && dialContent !== null}
+          >
+            {phase === "gap" ? null : dialContent}
+          </Dial>
         </div>
         {!sequential && (
           <ol className="ax-flechas-seq" aria-label="Secuencia de giros">
             {item.arrows.map((a, i) => (
-              <li key={`${idx}-${i}`} aria-label={`${i + 1}: ${ARROW_NAME[a]}`}>
+              <li
+                key={`${idx}-${i}`}
+                aria-label={`${i + 1}: ${ARROW_NAME[a]}`}
+                style={{ "--ax-i": i } as CSSProperties}
+              >
                 <ArrowIcon arrow={a} className="ax-flechas-arrow" />
               </li>
             ))}
@@ -446,9 +553,13 @@ export function FlechasExercise(props: AonRunProps) {
               else if (h === rec.chosen) cls += " is-wrong";
               else cls += " is-dim";
             } else if (phase === "gap" && h === choice) cls += " is-selected";
+            if (pressed === h) cls += " is-pressed";
             return (
               <button
                 key={h}
+                ref={(el) => {
+                  keyEls.current[h] = el;
+                }}
                 type="button"
                 className={cls}
                 disabled={phase !== "answer"}
@@ -457,6 +568,7 @@ export function FlechasExercise(props: AonRunProps) {
               >
                 <ArrowIcon arrow={arrow} className="ax-flechas-key-icon" />
                 <span>{HEADING_LABEL[h]}</span>
+                <i className="ax-flechas-key-ripple" aria-hidden="true" />
               </button>
             );
           })}
@@ -482,16 +594,16 @@ export function FlechasExercise(props: AonRunProps) {
           >
             <ol className="ax-flechas-steps" aria-label="Paso a paso">
               <li>
-                <Plane heading={rec.item.initial} className="ax-flechas-plane is-step" />
+                <Plane heading={rec.item.initial} className="ax-flechas-plane is-step" flat />
                 <span>
                   <small>INICIO</small>
                   {HEADING_LABEL[rec.item.initial]}
                 </span>
               </li>
               {rec.item.arrows.map((a, i) => (
-                <li key={i}>
+                <li key={i} style={{ "--ax-i": i + 1 } as CSSProperties}>
                   <ArrowIcon arrow={a} className="ax-flechas-arrow is-step" />
-                  <Plane heading={steps[i]} className="ax-flechas-plane is-step" />
+                  <Plane heading={steps[i]} className="ax-flechas-plane is-step" flat />
                   <span>
                     <small>{ARROW_NAME[a]}</small>
                     {HEADING_LABEL[steps[i]]}

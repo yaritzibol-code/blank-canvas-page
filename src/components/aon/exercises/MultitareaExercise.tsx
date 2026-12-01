@@ -8,12 +8,19 @@
  * pestaña se oculta. Exam: reloj global, sin pausa ni retroalimentación de
  * acierto, nivel según `examLevelAt(transcurrido / examSec)`. Tutorial:
  * ejemplos fijos y ritmo lento (`createMtTutorialSource`).
+ *
+ * Presentación: el mapa de vuelo dibuja el terreno nocturno (textura que se
+ * desplaza con la velocidad del nivel), la aeronave como sprite 3D con alabeo
+ * y los obstáculos como sprites (árbol, casa, nube, globo, antena) anclados a
+ * su caja de colisión real (`MT_OBSTACLE_SHAPE`). Sonido y efectos pasan por
+ * `useAonFx`: las reglas de Examen (sin revelar aciertos) viven allí.
  */
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -27,6 +34,7 @@ import {
   createMtTutorialSource,
   emptyMtTally,
   formatOperation,
+  mtClearance,
   mtCollides,
   mtPassedPlane,
   MT_MAP_ASPECT,
@@ -43,8 +51,12 @@ import {
   type MtSymbolSet,
 } from "@/modules/aon/multitarea";
 import { AonFrame, useElapsed, useExamClock, useInterruptions } from "@/components/aon/kit";
+import { useAonFx, type FeedbackKind } from "@/components/aon/fx";
+import { AON_SPRITES, AON_TEXTURES } from "@/components/aon/art";
+import { useImages } from "@/components/aon/use-image";
 import { useGameLoop } from "@/components/compass/use-game-loop";
 import { drawPlane } from "@/components/compass/sprites";
+import type { LoopHandle } from "@/lib/game-audio";
 import "./multitarea.css";
 
 type FlashKind = "ok" | "bad" | "miss" | "ack";
@@ -58,6 +70,10 @@ interface FlightOb extends MtObstacle {
   y: number;
   hit: boolean;
   counted: boolean;
+  /** Ya se evaluó el paso cercano (zumbido) al cruzar la línea de la aeronave. */
+  passed: boolean;
+  /** Tiempo simulado del choque (para el parpadeo del obstáculo). */
+  hitT: number;
 }
 
 interface CalcSlot {
@@ -162,35 +178,91 @@ function symbolLabel(s: MtSymbol): string {
   return s.rot === 0 ? name : `${name} girado ${s.rot}°`;
 }
 
-function SymbolGlyph({ sym, mono }: { sym: MtSymbol; mono: boolean }) {
+function SymbolGlyph({ sym, mono, index }: { sym: MtSymbol; mono: boolean; index: number }) {
   const color = mono ? CYAN : SHAPE_COLOR[sym.shape];
   return (
-    <svg
-      className="ax-multitarea-glyph"
-      viewBox="-12 -12 24 24"
-      fill="none"
-      stroke={color}
-      strokeWidth={1.7}
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      style={{ filter: `drop-shadow(0 0 4px ${color}88)` }}
-      aria-hidden="true"
-    >
-      <g transform={`rotate(${sym.rot})`}>{SHAPE_SVG[sym.shape]}</g>
-    </svg>
+    <span className="ax-multitarea-glyph" style={{ "--mt-c": color, "--i": index } as CSSProperties}>
+      <svg
+        viewBox="-12 -12 24 24"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <g transform={`rotate(${sym.rot})`}>{SHAPE_SVG[sym.shape]}</g>
+      </svg>
+    </span>
   );
 }
 
-/* ── Iconos del mapa de vuelo (trazo neón) ─────────────────────────────── */
+/* ── Mapa de vuelo: sprites 3D anclados a su caja de colisión ─────────── */
+
+const MAP_IMAGES = {
+  terrain: AON_TEXTURES.terrain,
+  plane: AON_SPRITES.planeTop,
+  tree: AON_SPRITES.tree,
+  house: AON_SPRITES.house,
+  cloud: AON_SPRITES.cloud,
+  balloon: AON_SPRITES.balloon,
+  tower: AON_SPRITES.tower,
+} as const;
+type MapImages = Partial<Record<keyof typeof MAP_IMAGES, HTMLImageElement>>;
+
+/**
+ * Caja de colisión de cada obstáculo medida sobre su sprite (px del WebP de
+ * referencia `w`×`h`): [x0, x1] × [y0, y1] queda dentro del cuerpo visible
+ * (sin sombra ni partes finas). La proporción (y1−y0)/(x1−x0) coincide con
+ * `MT_OBSTACLE_SHAPE[kind].depth`, así que el dibujo y la colisión coinciden.
+ */
+const SPRITE_BOX: Record<
+  MtObstacleKind,
+  { w: number; h: number; x0: number; x1: number; y0: number; y1: number }
+> = {
+  tree: { w: 188, h: 256, x0: 22, x1: 156, y0: 84, y1: 200 },
+  house: { w: 256, h: 255, x0: 40, x1: 205, y0: 70, y1: 200 },
+  cloud: { w: 223, h: 256, x0: 22, x1: 200, y0: 56, y1: 196 },
+  balloon: { w: 224, h: 256, x0: 22, x1: 190, y0: 34, y1: 168 },
+  tower: { w: 58, h: 256, x0: 12, x1: 46, y0: 160, y1: 236 },
+};
+
+/** Avión cenital (512²): centro de la caja y semilado que cubre la caja. */
+const PLANE_BOX = { size: 512, cx: 248, cy: 252, half: 163 };
+const PLANE_ENGINES: readonly [number, number][] = [
+  [178, 206],
+  [316, 206],
+];
+
+/** Versión teñida de rojo de un sprite (obstáculo chocado), cacheada. */
+const tintCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function tinted(img: HTMLImageElement): HTMLCanvasElement | null {
+  let c = tintCache.get(img);
+  if (c) return c;
+  if (typeof document === "undefined") return null;
+  c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-atop";
+  g.fillStyle = "rgba(240,110,90,0.62)";
+  g.fillRect(0, 0, c.width, c.height);
+  tintCache.set(img, c);
+  return c;
+}
 
 const OB_COLOR: Record<MtObstacleKind, string> = {
   house: "#e3c98a",
   tree: "#5fd4e6",
   cloud: "#e6eef8",
   tower: "#f3c969",
+  balloon: "#f0826e",
 };
 
-function drawObstacle(
+/** Respaldo vectorial (trazo neón) si el sprite no cargó. */
+function drawObstacleVector(
   ctx: CanvasRenderingContext2D,
   kind: MtObstacleKind,
   cx: number,
@@ -217,23 +289,15 @@ function drawObstacle(
       ctx.lineTo(-0.62 * k, 0.8 * k);
       ctx.lineTo(0.62 * k, 0.8 * k);
       ctx.lineTo(0.62 * k, -0.25 * k);
-      ctx.moveTo(-0.18 * k, 0.8 * k);
-      ctx.lineTo(-0.18 * k, 0.3 * k);
-      ctx.lineTo(0.18 * k, 0.3 * k);
-      ctx.lineTo(0.18 * k, 0.8 * k);
       break;
     case "tree":
       ctx.moveTo(0, -0.9 * k);
-      ctx.lineTo(0.45 * k, -0.35 * k);
-      ctx.lineTo(0.22 * k, -0.35 * k);
       ctx.lineTo(0.7 * k, 0.25 * k);
       ctx.lineTo(0.12 * k, 0.25 * k);
       ctx.lineTo(0.12 * k, 0.85 * k);
       ctx.lineTo(-0.12 * k, 0.85 * k);
       ctx.lineTo(-0.12 * k, 0.25 * k);
       ctx.lineTo(-0.7 * k, 0.25 * k);
-      ctx.lineTo(-0.22 * k, -0.35 * k);
-      ctx.lineTo(-0.45 * k, -0.35 * k);
       ctx.closePath();
       break;
     case "cloud":
@@ -243,27 +307,68 @@ function drawObstacle(
       ctx.arc(0.5 * k, 0.1 * k, 0.35 * k, Math.PI * 1.55, Math.PI * 0.5);
       ctx.closePath();
       break;
+    case "balloon":
+      ctx.arc(0, -0.15 * k, 0.75 * k, 0, Math.PI * 2);
+      ctx.moveTo(-0.2 * k, 0.75 * k);
+      ctx.lineTo(0.2 * k, 0.75 * k);
+      break;
     case "tower":
-      ctx.moveTo(-0.45 * k, 0.85 * k);
-      ctx.lineTo(-0.12 * k, -0.6 * k);
-      ctx.lineTo(0.12 * k, -0.6 * k);
-      ctx.lineTo(0.45 * k, 0.85 * k);
-      ctx.moveTo(-0.33 * k, 0.35 * k);
-      ctx.lineTo(0.33 * k, 0.35 * k);
-      ctx.moveTo(-0.22 * k, -0.1 * k);
-      ctx.lineTo(0.22 * k, -0.1 * k);
-      ctx.moveTo(-0.3 * k, 0.35 * k);
-      ctx.lineTo(0.2 * k, -0.1 * k);
+      ctx.moveTo(-k, 1.6 * k);
+      ctx.lineTo(-0.25 * k, -1.6 * k);
+      ctx.lineTo(0.25 * k, -1.6 * k);
+      ctx.lineTo(k, 1.6 * k);
       break;
   }
   ctx.stroke();
-  if (kind === "tower") {
-    ctx.fillStyle = "#f0826e";
-    ctx.beginPath();
-    ctx.arc(0, -0.78 * k, 0.12 * k, 0, Math.PI * 2);
-    ctx.fill();
-  }
   ctx.restore();
+}
+
+/** Dibuja un obstáculo con su sprite (o el respaldo) centrado en su caja. */
+function drawObstacle(
+  ctx: CanvasRenderingContext2D,
+  ob: FlightOb,
+  px: number,
+  py: number,
+  unit: number,
+  img: HTMLImageElement | undefined,
+) {
+  const halfPx = ob.half * unit;
+  if (!img) {
+    drawObstacleVector(ctx, ob.kind, px, py, halfPx, ob.hit ? "#f0826e" : OB_COLOR[ob.kind]);
+    return;
+  }
+  const b = SPRITE_BOX[ob.kind];
+  // Escala del WebP real respecto de la referencia medida.
+  const sx = img.naturalWidth / b.w;
+  const sy = img.naturalHeight / b.h;
+  const k = (2 * halfPx) / ((b.x1 - b.x0) * sx);
+  const dw = img.naturalWidth * k;
+  const dh = img.naturalHeight * k;
+  const dx = px - ((b.x0 + b.x1) / 2) * sx * k;
+  const dy = py - ((b.y0 + b.y1) / 2) * sy * k;
+  const src = ob.hit ? (tinted(img) ?? img) : img;
+  ctx.drawImage(src, dx, dy, dw, dh);
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Reinicia una animación CSS de pulsación en un botón. */
+function pressPulse(el: HTMLElement | null) {
+  if (!el) return;
+  el.classList.remove("is-press");
+  void el.offsetWidth;
+  el.classList.add("is-press");
+}
+
+/** Color de la barra de vencimiento: cian → oro → rojo al acercarse el fin. */
+function barColor(frac: number): string {
+  const hue = frac > 0.5 ? 45 + ((frac - 0.5) / 0.5) * 143 : 6 + (frac / 0.5) * 39;
+  return `hsl(${hue.toFixed(0)} 85% ${frac < 0.25 ? 62 : 60}%)`;
 }
 
 function clampLevel(n: number): AonLevel {
@@ -287,6 +392,13 @@ export function MultitareaExercise(props: AonRunProps) {
   const sessionSec = props.sessionSec > 0 ? props.sessionSec : isTutorial ? 25 : 90;
   const fixedLevel: AonLevel = isTutorial ? 1 : clampLevel(props.level);
   const startLevel: AonLevel = isExam ? 1 : fixedLevel;
+  const fx = useAonFx();
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+  const imgs = useImages(MAP_IMAGES);
+  const imgsRef = useRef<MapImages>(imgs);
+  imgsRef.current = imgs;
+  const reducedMotion = useRef(prefersReducedMotion());
 
   const source = useRef<MtSource | null>(null);
   if (source.current === null) {
@@ -318,6 +430,8 @@ export function MultitareaExercise(props: AonRunProps) {
       fbUntil: 0,
     } as SymSlot,
     x: 0,
+    /** Velocidad lateral suavizada (unidades de x/s) para el alabeo. */
+    vx: 0,
     targetX: null as number | null,
     obs: [] as FlightOb[],
     obId: 0,
@@ -352,6 +466,12 @@ export function MultitareaExercise(props: AonRunProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const calcBarRef = useRef<HTMLElement>(null);
   const symBarRef = useRef<HTMLElement>(null);
+  const calcPanelRef = useRef<HTMLElement>(null);
+  const symPanelRef = useRef<HTMLElement>(null);
+  const btnCalcOk = useRef<HTMLButtonElement>(null);
+  const btnCalcBad = useRef<HTMLButtonElement>(null);
+  const btnSymRep = useRef<HTMLButtonElement>(null);
+  const btnSymDist = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState({ w: 440, h: Math.round(440 / MT_MAP_ASPECT) });
 
   useEffect(() => {
@@ -407,6 +527,16 @@ export function MultitareaExercise(props: AonRunProps) {
       else tally.current.calcIncorrect++;
       if (answer !== null) rtCalc.current.push(Math.max(0, s.t - c.shownAt));
       if (isExam) tallyRow(levelRows.current, "Nivel", levelName(c.level), ok);
+      // Sonido/efecto de respuesta: en Examen `fx` sólo confirma, sin revelar.
+      const kind: FeedbackKind = answer === null ? "timeout" : ok ? "correct" : "wrong";
+      fxRef.current.feedback(
+        kind,
+        answer === null
+          ? calcPanelRef.current
+          : answer
+            ? btnCalcOk.current
+            : btnCalcBad.current,
+      );
       c.op = null;
       c.nextAt = s.t + P.calc.gapSec;
       setCalcView(null);
@@ -452,6 +582,15 @@ export function MultitareaExercise(props: AonRunProps) {
       }
       if (saysRepeat !== null) rtSym.current.push(Math.max(0, s.t - y.shownAt));
       if (isExam) tallyRow(levelRows.current, "Nivel", levelName(y.level), ok);
+      const kind: FeedbackKind = saysRepeat === null ? "timeout" : ok ? "correct" : "wrong";
+      fxRef.current.feedback(
+        kind,
+        saysRepeat === null
+          ? symPanelRef.current
+          : saysRepeat
+            ? btnSymRep.current
+            : btnSymDist.current,
+      );
       y.set = null;
       y.nextAt = s.t + P.sym.gapSec;
       setSymView(null);
@@ -479,6 +618,8 @@ export function MultitareaExercise(props: AonRunProps) {
   const answerCalc = useCallback(
     (saysCorrect: boolean) => {
       if (finished.current || pausedRef.current) return;
+      pressPulse(saysCorrect ? btnCalcOk.current : btnCalcBad.current);
+      fxRef.current.sfx("ui_select", { volume: 0.5 });
       resolveCalc(saysCorrect);
     },
     [resolveCalc],
@@ -486,10 +627,23 @@ export function MultitareaExercise(props: AonRunProps) {
   const answerSym = useCallback(
     (saysRepeat: boolean) => {
       if (finished.current || pausedRef.current) return;
+      pressPulse(saysRepeat ? btnSymRep.current : btnSymDist.current);
+      fxRef.current.sfx("ui_select", { volume: 0.5 });
       resolveSym(saysRepeat);
     },
     [resolveSym],
   );
+
+  /** Punto (coordenadas de pantalla) de la aeronave, para anclar efectos. */
+  const planePoint = useCallback(() => {
+    const c = canvasRef.current;
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    return {
+      x: r.left + ((sim.current.x + 1) / 2) * r.width,
+      y: r.top + MT_PLANE_Y * r.height,
+    };
+  }, []);
 
   const step = useCallback(
     (t: number, dt: number) => {
@@ -556,6 +710,7 @@ export function MultitareaExercise(props: AonRunProps) {
       const inp = input.current;
       const dir = (inp.kLeft || inp.bLeft ? -1 : 0) + (inp.kRight || inp.bRight ? 1 : 0);
       const maxStep = MT_PLANE_SPEED * dt;
+      const prevX = s.x;
       if (dir !== 0) {
         s.targetX = null;
         s.x += dir * maxStep;
@@ -563,25 +718,48 @@ export function MultitareaExercise(props: AonRunProps) {
         s.x += clamp(s.targetX - s.x, -maxStep, maxStep);
       }
       s.x = clamp(s.x, -1 + MT_PLANE_HALF, 1 - MT_PLANE_HALF);
+      // Velocidad lateral suavizada (≈80 ms) para el alabeo del sprite.
+      s.vx += ((s.x - prevX) / dt - s.vx) * Math.min(1, dt * 12);
       const vy = P.flight.speed * dt;
       s.distance += vy;
       for (const ob of s.obs) {
         ob.y += vy;
         if (!ob.hit && !ob.counted && mtCollides(s.x, ob)) {
           ob.hit = true;
+          ob.hitT = t;
           s.hitAt = t;
           tally.current.collisions++;
+          fxRef.current.collision(planePoint());
         }
-        if (!ob.counted && mtPassedPlane(ob.y, ob.half)) {
+        if (!ob.passed && ob.y >= MT_PLANE_Y) {
+          // Paso cercano: zumbido suave hacia el lado del obstáculo.
+          ob.passed = true;
+          const gap = mtClearance(s.x, ob);
+          if (!ob.hit && gap >= 0 && gap < 0.12) {
+            fxRef.current.sfx("whoosh", {
+              volume: 0.18 + (0.12 - gap) * 1.6,
+              pan: clamp((ob.x - s.x) * 1.4, -0.9, 0.9),
+            });
+          }
+        }
+        if (!ob.counted && mtPassedPlane(ob.y, ob.half, ob.depth)) {
           ob.counted = true;
           tally.current.obstacles++;
         }
       }
-      if (s.obs.length > 0 && s.obs[0].y > 1.3) s.obs = s.obs.filter((ob) => ob.y <= 1.3);
+      if (s.obs.length > 0 && s.obs[0].y > 1.5) s.obs = s.obs.filter((ob) => ob.y <= 1.5);
       if (t >= s.nextWaveAt) {
         const wave = src.nextWave(lvl);
         for (const o of wave.obstacles) {
-          s.obs.push({ ...o, id: s.obId++, y: MT_SPAWN_Y, hit: false, counted: false });
+          s.obs.push({
+            ...o,
+            id: s.obId++,
+            y: MT_SPAWN_Y,
+            hit: false,
+            counted: false,
+            passed: false,
+            hitT: 0,
+          });
         }
         s.nextWaveAt = t + wave.nextInSec;
       }
@@ -595,7 +773,17 @@ export function MultitareaExercise(props: AonRunProps) {
         setHud({ progress, level: lvl, collisions: col });
       }
     },
-    [isExam, elapsed, examTotal, fixedLevel, sessionSec, finish, resolveCalc, resolveSym],
+    [
+      isExam,
+      elapsed,
+      examTotal,
+      fixedLevel,
+      sessionSec,
+      finish,
+      resolveCalc,
+      resolveSym,
+      planePoint,
+    ],
   );
 
   const draw = useCallback(() => {
@@ -604,6 +792,9 @@ export function MultitareaExercise(props: AonRunProps) {
       if (!el) return;
       const frac = on ? clamp((expiresAt - s.t) / Math.max(0.01, expiresAt - shownAt), 0, 1) : 0;
       el.style.transform = `scaleX(${frac.toFixed(3)})`;
+      const color = barColor(frac);
+      el.style.backgroundColor = color;
+      el.style.boxShadow = `0 0 8px ${color}`;
       el.dataset.urgent = frac < 0.3 ? "true" : "false";
     };
     bar(calcBarRef.current, !!s.calc.op, s.calc.shownAt, s.calc.expiresAt);
@@ -619,52 +810,169 @@ export function MultitareaExercise(props: AonRunProps) {
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const im = imgsRef.current;
+    const reduced = reducedMotion.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.fillStyle = "#040c1a";
     ctx.fillRect(0, 0, w, h);
 
-    // Cuadrícula del mapa, desplazándose con el avance.
-    const cell = w / 8;
-    const off = (s.distance * h) % cell;
-    ctx.strokeStyle = "rgba(95,212,230,0.08)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let gx = cell; gx < w; gx += cell) {
-      ctx.moveTo(gx + 0.5, 0);
-      ctx.lineTo(gx + 0.5, h);
+    // ── Terreno: textura nocturna repetida en vertical, avanza con el nivel.
+    const scroll = s.distance * h;
+    if (im.terrain) {
+      const tw = w;
+      const th = (im.terrain.naturalHeight * w) / im.terrain.naturalWidth;
+      const off = scroll % th;
+      for (let ty = off - th; ty < h; ty += th) {
+        // +1 px de solape evita costuras por redondeo entre losetas.
+        ctx.drawImage(im.terrain, 0, Math.floor(ty), tw, Math.ceil(th) + 1);
+      }
+      // Velo para que los sprites resalten sobre el mapa.
+      ctx.fillStyle = "rgba(4,12,26,0.28)";
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      const cell = w / 8;
+      const off = scroll % cell;
+      ctx.strokeStyle = "rgba(95,212,230,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = cell; gx < w; gx += cell) {
+        ctx.moveTo(gx + 0.5, 0);
+        ctx.lineTo(gx + 0.5, h);
+      }
+      for (let gy = off - cell; gy < h; gy += cell) {
+        ctx.moveTo(0, gy + 0.5);
+        ctx.lineTo(w, gy + 0.5);
+      }
+      ctx.stroke();
     }
-    for (let gy = off - cell; gy < h; gy += cell) {
-      ctx.moveTo(0, gy + 0.5);
-      ctx.lineTo(w, gy + 0.5);
-    }
-    ctx.stroke();
     // Pasillo central tenue (como en la maqueta).
-    ctx.strokeStyle = "rgba(227,201,138,0.12)";
-    ctx.setLineDash([6, 10]);
-    ctx.lineDashOffset = -s.distance * h;
+    ctx.strokeStyle = "rgba(227,201,138,0.14)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 12]);
+    ctx.lineDashOffset = -scroll;
     ctx.beginPath();
     ctx.moveTo(w / 2, 0);
     ctx.lineTo(w / 2, h);
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // ── Obstáculos: de arriba hacia abajo (los más cercanos tapan a los lejanos).
     const toPx = (x: number) => ((x + 1) / 2) * w;
     const unit = w / 2;
-    for (const ob of s.obs) {
-      const color = ob.hit ? "#f0826e" : OB_COLOR[ob.kind];
-      drawObstacle(ctx, ob.kind, toPx(ob.x), ob.y * h, ob.half * unit, color);
+    const obs = s.obs.length > 1 ? [...s.obs].sort((m, n) => m.y - n.y) : s.obs;
+    for (const ob of obs) {
+      const fade = clamp((ob.y - MT_SPAWN_Y) / 0.1, 0, 1);
+      if (fade <= 0) continue;
+      let alpha = fade;
+      if (ob.hit) {
+        // Chocado: parpadea medio segundo y queda «fantasma» (ya no cuenta).
+        const since = s.t - ob.hitT;
+        alpha *= since < 0.5 && !reduced ? (Math.floor(since * 16) % 2 ? 0.35 : 0.95) : 0.5;
+      }
+      ctx.globalAlpha = alpha;
+      drawObstacle(ctx, ob, toPx(ob.x), ob.y * h, unit, im[ob.kind]);
+    }
+    ctx.globalAlpha = 1;
+    // DEBUG-HITBOX-START
+    if ((window as unknown as { __mtHit?: boolean }).__mtHit) {
+      ctx.strokeStyle = "#ff00ff";
+      ctx.lineWidth = 1.5;
+      for (const ob of s.obs) {
+        const hy = ob.half * (ob.depth ?? 1) * unit;
+        ctx.strokeRect(toPx(ob.x) - ob.half * unit, ob.y * h - hy, 2 * ob.half * unit, 2 * hy);
+      }
+      ctx.strokeRect(toPx(s.x) - MT_PLANE_HALF * unit, MT_PLANE_Y * h - MT_PLANE_HALF * unit, 2 * MT_PLANE_HALF * unit, 2 * MT_PLANE_HALF * unit);
+    }
+    // DEBUG-HITBOX-END
+
+    // ── Aeronave: sprite con alabeo (giro ±10° y envergadura comprimida).
+    const tSec = performance.now() / 1000;
+    const px = toPx(s.x);
+    const py = MT_PLANE_Y * h;
+    const bank = clamp(s.vx / MT_PLANE_SPEED, -1, 1);
+    if (im.plane) {
+      const k = (MT_PLANE_HALF * unit) / PLANE_BOX.half;
+      const size = PLANE_BOX.size * k;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(((reduced ? 5 : 10) * bank * Math.PI) / 180);
+      if (!reduced) ctx.scale(1 - 0.16 * Math.abs(bank), 1);
+      const ox = -PLANE_BOX.cx * k;
+      const oy = -PLANE_BOX.cy * k;
+      // Resplandor de los motores (aditivo, bajo el fuselaje) y estela corta.
+      ctx.globalCompositeOperation = "lighter";
+      const pulse = reduced ? 1 : 0.85 + 0.15 * Math.sin(tSec * 18);
+      for (const [ex, ey] of PLANE_ENGINES) {
+        const gx = ox + ex * k;
+        const gy = oy + ey * k;
+        const plume = ctx.createLinearGradient(gx, gy, gx, gy + size * 0.42);
+        plume.addColorStop(0, `rgba(143,211,244,${(0.26 * pulse).toFixed(3)})`);
+        plume.addColorStop(1, "rgba(143,211,244,0)");
+        ctx.fillStyle = plume;
+        ctx.beginPath();
+        ctx.moveTo(gx - size * 0.022, gy);
+        ctx.lineTo(gx + size * 0.022, gy);
+        ctx.lineTo(gx + size * 0.008, gy + size * 0.42);
+        ctx.lineTo(gx - size * 0.008, gy + size * 0.42);
+        ctx.closePath();
+        ctx.fill();
+        const r = size * 0.075 * pulse;
+        const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+        glow.addColorStop(0, "rgba(255,236,200,0.85)");
+        glow.addColorStop(0.35, "rgba(255,180,110,0.35)");
+        glow.addColorStop(1, "rgba(255,150,80,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(im.plane, ox, oy, size, size);
+      // Luces de navegación: roja a la izquierda, verde a la derecha, estrobo de cola.
+      const light = (lx: number, ly: number, rgb: string, r: number) => {
+        const x = ox + lx * k;
+        const y = oy + ly * k;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${rgb},1)`);
+        g.addColorStop(0.4, `rgba(${rgb},0.55)`);
+        g.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      ctx.globalCompositeOperation = "lighter";
+      light(44, 298, "255,90,79", size * 0.05);
+      light(452, 298, "93,255,160", size * 0.05);
+      if (tSec % 1.2 < 0.1) light(248, 480, "255,255,255", size * 0.07);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.restore();
+    } else {
+      drawPlane(ctx, px, py, MT_PLANE_HALF * unit * 1.15, bank * 0.25, tSec);
     }
 
-    const tSec = performance.now() / 1000;
-    const dir =
-      (input.current.kLeft || input.current.bLeft ? -1 : 0) +
-      (input.current.kRight || input.current.bRight ? 1 : 0);
-    drawPlane(ctx, toPx(s.x), MT_PLANE_Y * h, MT_PLANE_HALF * unit * 1.15, dir * 0.25, tSec);
+    // Profundidad: bordes superior/inferior más oscuros.
+    const top = ctx.createLinearGradient(0, 0, 0, h * 0.2);
+    top.addColorStop(0, "rgba(3,9,20,0.6)");
+    top.addColorStop(1, "rgba(3,9,20,0)");
+    ctx.fillStyle = top;
+    ctx.fillRect(0, 0, w, h * 0.2);
+    const bottom = ctx.createLinearGradient(0, h, 0, h * 0.9);
+    bottom.addColorStop(0, "rgba(3,9,20,0.45)");
+    bottom.addColorStop(1, "rgba(3,9,20,0)");
+    ctx.fillStyle = bottom;
+    ctx.fillRect(0, h * 0.9, w, h * 0.1);
 
-    // Penalización visual de choque.
+    // Penalización visual de choque (además del destello de `fx.collision`).
     const since = s.t - s.hitAt;
-    if (since >= 0 && since < 0.4) {
-      ctx.fillStyle = `rgba(240,130,110,${(0.32 * (1 - since / 0.4)).toFixed(3)})`;
+    if (since >= 0 && since < 0.45) {
+      const a = 0.26 * (1 - since / 0.45);
+      const g = ctx.createRadialGradient(px, py, 0, px, py, w * 0.7);
+      g.addColorStop(0, `rgba(240,130,110,${a.toFixed(3)})`);
+      g.addColorStop(1, `rgba(240,130,110,${(a * 0.4).toFixed(3)})`);
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     }
   }, [size]);
@@ -685,6 +993,26 @@ export function MultitareaExercise(props: AonRunProps) {
       }
     },
   });
+
+  // Motor de la aeronave en bucle, bajo, mientras la sesión corre.
+  const engine = useRef<LoopHandle | null>(null);
+  useEffect(() => {
+    if (paused || done) return;
+    const h = fxRef.current.loop("airliner_loop", {
+      volume: 0.32,
+      rate: 0.94 + sim.current.level * 0.03,
+    });
+    engine.current = h;
+    return () => {
+      h.stop(0.4);
+      if (engine.current === h) engine.current = null;
+    };
+  }, [paused, done]);
+  useEffect(() => {
+    engine.current?.setRate(0.94 + hud.level * 0.03);
+    // Banner de fase (sólo se muestra en Examen; `fx` ignora el resto).
+    fx.phase(hud.level);
+  }, [hud.level, fx]);
 
   useEffect(() => {
     if (done) return;
@@ -822,14 +1150,22 @@ export function MultitareaExercise(props: AonRunProps) {
     >
       <div className="ax-multitarea">
         <section
+          ref={calcPanelRef}
           className="ax-multitarea-panel"
           data-flash={calcFb?.kind ?? undefined}
           aria-label="Operación"
         >
-          <header className="ax-multitarea-label">Operación</header>
+          <header className="ax-multitarea-label">
+            <span>
+              <i className="ax-multitarea-led" data-on={calcView ? "true" : "false"} />
+              Operación
+            </span>
+          </header>
           <div className="ax-multitarea-op" aria-live="polite">
             {calcView ? (
-              <span key={calcView.id}>{calcView.text}</span>
+              <span key={calcView.id} className="ax-multitarea-op-text">
+                {calcView.text}
+              </span>
             ) : (
               <span className="ax-multitarea-wait">· · ·</span>
             )}
@@ -839,6 +1175,7 @@ export function MultitareaExercise(props: AonRunProps) {
           </div>
           <div className="ax-multitarea-actions">
             <button
+              ref={btnCalcOk}
               type="button"
               className="ax-multitarea-btn"
               aria-label="La operación es correcta (tecla J)"
@@ -847,6 +1184,7 @@ export function MultitareaExercise(props: AonRunProps) {
               ✓ Correcto <kbd>J</kbd>
             </button>
             <button
+              ref={btnCalcBad}
               type="button"
               className="ax-multitarea-btn"
               aria-label="La operación es incorrecta (tecla K)"
@@ -861,11 +1199,17 @@ export function MultitareaExercise(props: AonRunProps) {
         </section>
 
         <section
+          ref={symPanelRef}
           className="ax-multitarea-panel"
           data-flash={symFb?.kind ?? undefined}
           aria-label="Figuras"
         >
-          <header className="ax-multitarea-label">Figuras</header>
+          <header className="ax-multitarea-label">
+            <span>
+              <i className="ax-multitarea-led" data-on={symView ? "true" : "false"} />
+              Figuras
+            </span>
+          </header>
           <div
             className="ax-multitarea-symbols"
             role="img"
@@ -877,7 +1221,7 @@ export function MultitareaExercise(props: AonRunProps) {
           >
             {symView ? (
               symView.set.symbols.map((sym, i) => (
-                <SymbolGlyph key={`${symView.id}-${i}`} sym={sym} mono={symView.mono} />
+                <SymbolGlyph key={`${symView.id}-${i}`} sym={sym} mono={symView.mono} index={i} />
               ))
             ) : (
               <span className="ax-multitarea-wait">· · ·</span>
@@ -888,6 +1232,7 @@ export function MultitareaExercise(props: AonRunProps) {
           </div>
           <div className="ax-multitarea-actions">
             <button
+              ref={btnSymRep}
               type="button"
               className="ax-multitarea-btn"
               aria-label="Hay un símbolo repetido (Espacio)"
@@ -896,6 +1241,7 @@ export function MultitareaExercise(props: AonRunProps) {
               Repetida <kbd>Espacio</kbd>
             </button>
             <button
+              ref={btnSymDist}
               type="button"
               className="ax-multitarea-btn"
               aria-label="Todos los símbolos son distintos (tecla B)"
@@ -911,7 +1257,10 @@ export function MultitareaExercise(props: AonRunProps) {
 
         <section className="ax-multitarea-panel is-flight" aria-label="Vuelo">
           <header className="ax-multitarea-label">
-            Vuelo
+            <span>
+              <i className="ax-multitarea-led" data-on="true" />
+              Vuelo
+            </span>
             {feedbackOn && (
               <span className="ax-multitarea-count">Colisiones: {hud.collisions}</span>
             )}

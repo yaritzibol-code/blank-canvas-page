@@ -14,7 +14,16 @@
  *    final), sin retroalimentación; «Saltar» deja la cuadrícula sin responder.
  *  - tutorial: dos cuadrículas fijas (`SUDOKU_TUTORIAL`), con explicación.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { examLevelForItem } from "@/modules/aon/levels";
 import {
   buildSudokuOutcome,
@@ -26,6 +35,7 @@ import {
   type SudokuPuzzle,
 } from "@/modules/aon/sudoku";
 import type { AonRunProps } from "@/modules/aon/types";
+import { useAonFx } from "../fx";
 import {
   AonFrame,
   FeedbackBox,
@@ -45,8 +55,22 @@ const STAR_POINTS = Array.from({ length: 10 }, (_, k) => {
   return `${(12 + rad * Math.cos(a)).toFixed(2)},${(12.6 + rad * Math.sin(a)).toFixed(2)}`;
 }).join(" ");
 
+function ShapePath({ shapeKey }: { shapeKey: string | undefined }) {
+  if (shapeKey === "circulo") return <circle cx="12" cy="12" r="7.5" />;
+  if (shapeKey === "triangulo") return <polygon points="12,3.8 20.6,19 3.4,19" />;
+  if (shapeKey === "cuadrado") return <rect x="5" y="5" width="14" height="14" rx="1" />;
+  if (shapeKey === "cruz") return <path d="M12 4v16M4 12h16" />;
+  if (shapeKey === "estrella") return <polygon points={STAR_POINTS} />;
+  return null;
+}
+
+/**
+ * Figura de neón: halo difuso + tubo de color + núcleo claro. Las cinco
+ * figuras conservan su silueta exacta (la luz no cambia la forma).
+ */
 function ShapeGlyph({ shape }: { shape: number }) {
   const key = SUDOKU_SHAPES[shape]?.key;
+  const w = key === "cruz" ? 2.6 : 2;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -55,15 +79,18 @@ function ShapeGlyph({ shape }: { shape: number }) {
       focusable="false"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      {key === "circulo" && <circle cx="12" cy="12" r="7.5" />}
-      {key === "triangulo" && <polygon points="12,3.8 20.6,19 3.4,19" />}
-      {key === "cuadrado" && <rect x="5" y="5" width="14" height="14" rx="1" />}
-      {key === "cruz" && <path d="M12 4v16M4 12h16" strokeWidth={2.6} />}
-      {key === "estrella" && <polygon points={STAR_POINTS} />}
+      <g className="ax-sudoku-glyph-halo" strokeWidth={w + 2.6}>
+        <ShapePath shapeKey={key} />
+      </g>
+      <g strokeWidth={w}>
+        <ShapePath shapeKey={key} />
+      </g>
+      <g className="ax-sudoku-glyph-core" strokeWidth={w * 0.36}>
+        <ShapePath shapeKey={key} />
+      </g>
     </svg>
   );
 }
@@ -74,6 +101,8 @@ export function SudokuExercise(props: AonRunProps) {
   const { mode, seed, level, items, examSec, onFinish, onQuit } = props;
   const isExam = mode === "exam";
   const isTutorial = mode === "tutorial";
+  const fx = useAonFx();
+  const targetRef = useRef<HTMLDivElement>(null);
 
   const puzzles = useMemo<readonly SudokuPuzzle[]>(() => {
     if (isTutorial) {
@@ -141,8 +170,28 @@ export function SudokuExercise(props: AonRunProps) {
     shownAt.current = performance.now();
   };
 
+  /** Elige figura para la celda «?» (clic o teclado). */
+  const choose = (i: number) => {
+    if (review || finished.current) return;
+    fx.sfx("place", { rate: 0.94 + i * 0.04 });
+    setSelected(i);
+  };
+
+  // Banner de fase del examen cuando cambia el nivel presentado.
+  useEffect(() => {
+    fx.phase(puzzle.level);
+  }, [fx, puzzle.level]);
+
   const record = (choice: number | null) => {
     if (finished.current || review) return;
+    if (choice !== null) {
+      const ok = choice === puzzle.answer;
+      // Examen: clic neutro. Práctica: acierto/error y, si acierta, «resuelto».
+      fx.feedback(ok ? "correct" : "wrong", targetRef.current);
+      if (ok && !isExam) window.setTimeout(() => fx.sfx("solved", { volume: 0.8 }), 200);
+    } else if (!isExam) {
+      fx.sfx("ui_back", { volume: 0.7 });
+    }
     const answer: SudokuAnswer = {
       index: idx,
       choice,
@@ -168,7 +217,7 @@ export function SudokuExercise(props: AonRunProps) {
       if (onOtherButton) return;
       e.preventDefault();
       if (review) advance();
-      else if (selected === null && onOption) setSelected(Number(target?.dataset.sudokuOption));
+      else if (selected === null && onOption) choose(Number(target?.dataset.sudokuOption));
       else confirm();
       return;
     }
@@ -176,12 +225,12 @@ export function SudokuExercise(props: AonRunProps) {
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= SUDOKU_SHAPES.length) {
       e.preventDefault();
-      setSelected(n - 1);
+      choose(n - 1);
     } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
       const dir = e.key === "ArrowRight" ? 1 : -1;
       const len = SUDOKU_SHAPES.length;
-      setSelected((s) => (s === null ? (dir > 0 ? 0 : len - 1) : (s + dir + len) % len));
+      choose(selected === null ? (dir > 0 ? 0 : len - 1) : (selected + dir + len) % len);
     }
   });
 
@@ -249,14 +298,33 @@ export function SudokuExercise(props: AonRunProps) {
                   classes.push("is-target");
                   if (review) {
                     classes.push(reviewOk ? "is-correct" : "is-wrong");
-                    content = <ShapeGlyph shape={puzzle.answer} />;
+                    content = (
+                      <span
+                        className="ax-sudoku-reveal"
+                        style={{ "--ax-step": auxSteps.size } as CSSProperties}
+                      >
+                        <ShapeGlyph shape={puzzle.answer} />
+                      </span>
+                    );
                     label = `Celda «?»: ${answerName}`;
                   } else if (selected !== null) {
                     classes.push("is-preview");
-                    content = <ShapeGlyph shape={selected} />;
+                    content = (
+                      <>
+                        <i className="ax-sudoku-ring" aria-hidden="true" />
+                        <span key={selected} className="ax-sudoku-drop">
+                          <ShapeGlyph shape={selected} />
+                        </span>
+                      </>
+                    );
                     label = `Celda «?»: elegiste ${SUDOKU_SHAPES[selected].name.toLowerCase()}`;
                   } else {
-                    content = <span className="ax-sudoku-q">?</span>;
+                    content = (
+                      <>
+                        <i className="ax-sudoku-ring" aria-hidden="true" />
+                        <span className="ax-sudoku-q">?</span>
+                      </>
+                    );
                     label = "Celda «?»: por resolver";
                   }
                 } else if (v !== null) {
@@ -265,10 +333,13 @@ export function SudokuExercise(props: AonRunProps) {
                 } else if (aux) {
                   classes.push("is-aux");
                   content = (
-                    <>
+                    <span
+                      className="ax-sudoku-reveal"
+                      style={{ "--ax-step": aux.step - 1 } as CSSProperties}
+                    >
                       <span className="ax-sudoku-step">{aux.step}</span>
                       <ShapeGlyph shape={aux.value} />
-                    </>
+                    </span>
                   );
                   label = `Paso ${aux.step}: ${SUDOKU_SHAPES[aux.value].name.toLowerCase()}`;
                 } else {
@@ -279,6 +350,7 @@ export function SudokuExercise(props: AonRunProps) {
                 return (
                   <div
                     key={c}
+                    ref={isTarget ? targetRef : undefined}
                     role="cell"
                     className={classes.join(" ")}
                     aria-label={`Fila ${r + 1}, columna ${c + 1}: ${label}`}
@@ -310,7 +382,7 @@ export function SudokuExercise(props: AonRunProps) {
                 data-sudoku-option={i}
                 className={`ax-sudoku-pick${state}`}
                 disabled={review !== null}
-                onClick={() => setSelected(i)}
+                onClick={() => choose(i)}
               >
                 <span className="ax-sudoku-key" aria-hidden="true">
                   {i + 1}
@@ -343,7 +415,9 @@ export function SudokuExercise(props: AonRunProps) {
           >
             <ol className="ax-sudoku-steps">
               {puzzle.explanation.map((line, i) => (
-                <li key={i}>{line}</li>
+                <li key={i} style={{ "--ax-step": i } as CSSProperties}>
+                  {line}
+                </li>
               ))}
             </ol>
           </FeedbackBox>

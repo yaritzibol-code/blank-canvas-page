@@ -198,6 +198,44 @@ test("colisión de la aeronave con un obstáculo", () => {
   assert.equal(mt.mtPassedPlane(1.2, 0.15), true);
 });
 
+test("huella por tipo: cajas propias, profundidad en pantalla y holgura lateral", () => {
+  const kinds = Object.keys(mt.MT_OBSTACLE_SHAPE);
+  assert.deepEqual(kinds.sort(), ["balloon", "cloud", "house", "tower", "tree"]);
+  for (const k of kinds) {
+    const ob = mt.mtObstacle(k, 0.1, 0.2);
+    assert.equal(ob.kind, k);
+    assert.ok(Math.abs(ob.half - 0.2 * mt.MT_OBSTACLE_SHAPE[k].w) < 1e-12);
+    assert.equal(ob.depth, mt.MT_OBSTACLE_SHAPE[k].depth);
+  }
+  // La antena es estrecha: se esquiva con poco desplazamiento lateral.
+  const tower = { ...mt.mtObstacle("tower", 0, 0.2), y: mt.MT_PLANE_Y };
+  assert.equal(mt.mtCollides(0, tower), true);
+  assert.equal(mt.mtCollides(tower.half + mt.MT_PLANE_HALF + 0.005, tower), false);
+  // Profundidad: una caja más baja (depth < 1) deja de tocar antes en y.
+  const flat = { x: 0, half: 0.2, depth: 0.5 };
+  const dyEdge = mt.mtXToY(0.2 * 0.5) + mt.mtXToY(mt.MT_PLANE_HALF);
+  assert.equal(mt.mtCollides(0, { ...flat, y: mt.MT_PLANE_Y - dyEdge + 0.002 }), true);
+  assert.equal(mt.mtCollides(0, { ...flat, y: mt.MT_PLANE_Y - dyEdge - 0.002 }), false);
+  assert.equal(mt.mtCollides(0, { x: 0, half: 0.2, y: mt.MT_PLANE_Y - dyEdge - 0.002 }), true);
+  assert.equal(mt.mtObstacleHalfY({ half: 0.2 }), mt.mtXToY(0.2));
+  assert.equal(mt.mtPassedPlane(mt.MT_PLANE_Y + dyEdge + 0.001, 0.2, 0.5), true);
+  assert.equal(mt.mtPassedPlane(mt.MT_PLANE_Y + dyEdge + 0.001, 0.2), false);
+  // Holgura lateral: negativa al solaparse, positiva con paso libre.
+  assert.ok(mt.mtClearance(0, { x: 0.1, half: 0.1 }) < 0);
+  assert.ok(Math.abs(mt.mtClearance(0, { x: 0.5, half: 0.1 }) - (0.4 - mt.MT_PLANE_HALF)) < 1e-12);
+  // Las oleadas usan las cajas por tipo y todas las variantes aparecen.
+  const rng = mulberry32(77);
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    for (const o of mt.generateWave(rng, mt.MT_FLIGHT[3]).obstacles) {
+      seen.add(o.kind);
+      assert.ok(Math.abs(o.half - mt.MT_FLIGHT[3].obstacleHalf * mt.MT_OBSTACLE_SHAPE[o.kind].w) < 1e-12);
+      assert.equal(o.depth, mt.MT_OBSTACLE_SHAPE[o.kind].depth);
+    }
+  }
+  assert.equal(seen.size, 5);
+});
+
 test("fuente con seed determinista; tutorial fijo y separado", () => {
   const a = mt.createMtSource(1234);
   const b = mt.createMtSource(1234);

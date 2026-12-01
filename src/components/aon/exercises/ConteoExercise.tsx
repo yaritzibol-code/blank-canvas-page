@@ -11,6 +11,12 @@
  * Práctica/Tutorial: tras cada ronda se revelan los puntos congelados, el
  * total real y la diferencia. Examen: reloj global, 10 rondas con progresión
  * fija (1,2,2,3,3,4,4,5,reto,reto), sin retroalimentación.
+ *
+ * Presentación: pantalla de radar (textura CRT con bisel) cuyo círculo verde
+ * coincide con el círculo de rebote de la física; barrido giratorio dibujado
+ * SIEMPRE debajo de los puntos (nunca los tapa) y puntos como ecos de fósforo
+ * con estela corta y cónica (sin cabeza: no parece otro punto). Sonidos y
+ * efectos vía `useAonFx` (en Examen no revelan aciertos).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,6 +32,9 @@ import { fmtSec, mean, pct, tallyRow } from "@/modules/aon/report";
 import type { AonBreakdownRow, AonLevel, AonRunProps } from "@/modules/aon/types";
 import { useGameLoop } from "@/components/compass/use-game-loop";
 import { AonFrame, FeedbackBox, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
+import { useAonFx } from "../fx";
+import { AON_TEXTURES } from "../art";
+import { useImages } from "../use-image";
 import "./conteo.css";
 
 type Phase = "observe" | "answer" | "feedback" | "gap";
@@ -49,6 +58,24 @@ interface Sim {
 const CYAN = "#5fd4e6";
 const LIME = "#c8f560";
 const GOLD = "#e3c98a";
+
+/**
+ * Textura del radar (1024²): radio del borde de la pantalla verde y radio
+ * exterior del bisel, en px de la textura (medidos sobre la imagen). El
+ * círculo de rebote (`inner`) se hace coincidir con `SCREEN_R`.
+ */
+const RADAR_TEX = { size: 1024, screenR: 334, bezelR: 452 };
+/** Periodo del barrido del radar (s). */
+const SWEEP_SEC = 3.6;
+/** Pausa extra en Examen cuando cambia el nivel: el banner de fase se ve sin tapar puntos. */
+const PHASE_GAP_MS = 1900;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function makeSim(r: ConteoRound): Sim {
   return {
@@ -85,6 +112,16 @@ export function ConteoExercise(props: AonRunProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
+  const fx = useAonFx();
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+  const imgs = useImages({ radar: AON_TEXTURES.radar });
+  const radarImg = useRef<HTMLImageElement | undefined>(undefined);
+  radarImg.current = imgs.radar;
+  const reducedMotion = useRef(prefersReducedMotion());
+  const capRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** Inicio (performance.now) de la observación actual, para el pulso de inicio. */
+  const roundStartAt = useRef(performance.now());
 
   const finish = useCallback(() => {
     if (finished.current) return;
@@ -190,7 +227,8 @@ export function ConteoExercise(props: AonRunProps) {
     (opt: number | null) => {
       const s = sim.current;
       if (s.phase !== "answer" || finished.current) return;
-      const r = rounds[idxRef.current];
+      const i = idxRef.current;
+      const r = rounds[i];
       const chosen = opt === null ? null : r.options[opt];
       records.current.push({
         level: r.level,
@@ -199,10 +237,19 @@ export function ConteoExercise(props: AonRunProps) {
         rt: opt === null ? null : (performance.now() - s.answerStart) / 1000,
         ok: chosen === r.count,
       });
+      // Respuesta: en Examen `fx` sólo confirma (sin color ni sonido de acierto).
+      if (opt === null) fxRef.current.feedback("timeout", wrapRef.current);
+      else fxRef.current.feedback(chosen === r.count ? "correct" : "wrong", capRefs.current[opt]);
       s.phase = exam ? "gap" : "feedback";
       setChoice(opt);
       setPhase(s.phase);
-      if (exam) gapTimer.current = window.setTimeout(next, 450);
+      if (exam) {
+        // Cambio de nivel: el banner de fase se anuncia en la pausa entre rondas.
+        const nxt = rounds[i + 1];
+        const levelChange = !!nxt && nxt.level !== r.level;
+        if (levelChange) fxRef.current.phase(nxt.level);
+        gapTimer.current = window.setTimeout(next, levelChange ? PHASE_GAP_MS : 450);
+      }
     },
     [rounds, exam, next],
   );
@@ -213,6 +260,17 @@ export function ConteoExercise(props: AonRunProps) {
     },
     [],
   );
+
+  // Fase inicial (registra el nivel 1 sin banner: lo anuncia el conteo de inicio).
+  useEffect(() => {
+    fxRef.current.phase(rounds[0].level);
+  }, [rounds]);
+
+  // Inicio de cada ronda: ping del radar.
+  useEffect(() => {
+    roundStartAt.current = performance.now();
+    fxRef.current.sfx("radar_ping", { volume: 0.7 });
+  }, [idx]);
 
   const onStep = useCallback(
     (_t: number, dt: number) => {
@@ -225,6 +283,7 @@ export function ConteoExercise(props: AonRunProps) {
           s.phase = "answer";
           s.t = 0;
           s.answerStart = performance.now();
+          fxRef.current.sfx("freeze", { volume: 0.7 });
           setPhase("answer");
         }
       } else if (s.phase === "answer") {
@@ -240,8 +299,8 @@ export function ConteoExercise(props: AonRunProps) {
     const el = wrapRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const byH = Math.max(240, Math.round(window.innerHeight * 0.5));
-      setSize(Math.max(220, Math.min(400, el.clientWidth, byH)));
+      const byH = Math.max(260, Math.round(window.innerHeight * 0.56));
+      setSize(Math.max(240, Math.min(460, el.clientWidth, byH)));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -259,121 +318,233 @@ export function ConteoExercise(props: AonRunProps) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const s = sim.current;
     const r = rounds[idxRef.current];
     const c = size / 2;
-    const R = size / 2 - 20;
-    const inner = R - 3;
+    const img = radarImg.current;
+    const reduced = reducedMotion.current;
+    const now = performance.now();
+    // En pantallas chicas se recorta más bisel para que el campo sea grande.
+    const bezelK = img ? (size >= 380 ? RADAR_TEX.bezelR / RADAR_TEX.screenR : 1.2) : 1;
+    // `inner` = radio del círculo de rebote = borde de la pantalla verde.
+    const inner = img ? c / bezelK - 1 : size / 2 - 23;
 
-    // Fondo del instrumento.
-    const bg = ctx.createRadialGradient(c, c, 0, c, c, R);
-    bg.addColorStop(0, "rgba(20,70,90,0.35)");
-    bg.addColorStop(1, "rgba(3,10,24,0.2)");
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Anillos y marcas exteriores tenues.
-    ctx.strokeStyle = "rgba(95,212,230,0.14)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(c, c, R + 12, 0, Math.PI * 2);
-    ctx.stroke();
-    for (let d = 0; d < 360; d += 10) {
-      const a = (d * Math.PI) / 180;
-      const l = d % 30 === 0 ? 7 : 4;
+    if (img) {
+      // Instrumento: sombra, textura recortada en círculo y aro exterior.
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.75)";
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = "#05080c";
       ctx.beginPath();
-      ctx.moveTo(c + Math.cos(a) * (R + 6), c + Math.sin(a) * (R + 6));
-      ctx.lineTo(c + Math.cos(a) * (R + 6 + l), c + Math.sin(a) * (R + 6 + l));
+      ctx.arc(c, c, inner * bezelK - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(c, c, inner * bezelK - 1, 0, Math.PI * 2);
+      ctx.clip();
+      const tex = (inner * RADAR_TEX.size) / RADAR_TEX.screenR;
+      ctx.drawImage(img, c - tex / 2, c - tex / 2, tex, tex);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(0,0,0,0.6)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(c, c, inner * bezelK - 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Respaldo vectorial (sin textura).
+      const R = inner + 3;
+      const bg = ctx.createRadialGradient(c, c, 0, c, c, R);
+      bg.addColorStop(0, "rgba(20,70,90,0.35)");
+      bg.addColorStop(1, "rgba(3,10,24,0.2)");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(c, c, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.shadowColor = CYAN;
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, R, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ── Capa de pantalla (recortada al círculo verde): barrido y pulso de inicio.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c, c, inner, 0, Math.PI * 2);
+    ctx.clip();
+    if (!reduced && (s.phase === "observe" || s.phase === "answer")) {
+      const a = ((now / 1000) * Math.PI * 2) / SWEEP_SEC;
+      const wedge = 1.25;
+      const conic = typeof ctx.createConicGradient === "function";
+      if (conic) {
+        const g = ctx.createConicGradient(a - wedge, c, c);
+        const f = wedge / (Math.PI * 2);
+        g.addColorStop(0, "rgba(120,255,170,0)");
+        g.addColorStop(f * 0.85, "rgba(120,255,170,0.10)");
+        g.addColorStop(f, "rgba(150,255,190,0.24)");
+        g.addColorStop(f + 0.001, "rgba(120,255,170,0)");
+        g.addColorStop(1, "rgba(120,255,170,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(c - inner, c - inner, inner * 2, inner * 2);
+      } else {
+        for (let k = 0; k < 10; k++) {
+          ctx.fillStyle = `rgba(120,255,170,${(0.022 * (k + 1)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(c, c);
+          ctx.arc(c, c, inner, a - wedge + (k * wedge) / 10, a - wedge + ((k + 1) * wedge) / 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      // Borde de ataque del barrido.
+      ctx.strokeStyle = "rgba(170,255,200,0.35)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(c, c);
+      ctx.lineTo(c + Math.cos(a) * inner, c + Math.sin(a) * inner);
       ctx.stroke();
     }
-    ctx.strokeStyle = "rgba(95,212,230,0.08)";
-    ctx.beginPath();
-    ctx.moveTo(c - inner, c);
-    ctx.lineTo(c + inner, c);
-    ctx.moveTo(c, c - inner);
-    ctx.lineTo(c, c + inner);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(c, c, inner * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Anillo principal neón.
-    ctx.save();
-    ctx.shadowColor = CYAN;
-    ctx.shadowBlur = 18;
-    ctx.strokeStyle = CYAN;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
-    ctx.stroke();
+    const sinceStart = (now - roundStartAt.current) / 1000;
+    if (s.phase === "observe" && sinceStart < 0.7 && !reduced) {
+      const k = sinceStart / 0.7;
+      ctx.strokeStyle = `rgba(170,255,200,${(0.45 * (1 - k)).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c, c, inner * k, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // Ventana de respuesta: arco dorado que se vacía.
+    // Ventana de respuesta: arco dorado que se vacía (en el aro oscuro del CRT).
     if (s.phase === "answer" && r.params.answerSec !== null) {
       const frac = Math.max(0, 1 - s.t / r.params.answerSec);
-      ctx.strokeStyle = GOLD;
+      const ar = img ? inner * 1.065 : inner + 15;
+      ctx.save();
+      ctx.strokeStyle = "rgba(227,201,138,0.16)";
       ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, ar, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowColor = frac < 0.3 ? "#f0826e" : GOLD;
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = frac < 0.3 ? "#f3a37f" : GOLD;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(c, c, R + 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.arc(c, c, ar, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.stroke();
-      ctx.lineCap = "butt";
+      ctx.restore();
     }
 
     const showDots = s.phase === "observe" || s.phase === "feedback";
     if (showDots) {
-      const dr = Math.max(3, r.params.dotR * inner);
+      const dr = Math.max(3.2, r.params.dotR * inner);
       const moving = s.phase === "observe";
+      // 1) Estelas cónicas (debajo de todos los puntos, sin cabeza redonda).
+      if (moving) {
+        for (const d of s.dots) {
+          const x = c + d.x * inner;
+          const y = c + d.y * inner;
+          const sp = Math.hypot(d.vx, d.vy) || 1;
+          const len = Math.min(dr * 4.5, sp * inner * 0.16);
+          const ux = d.vx / sp;
+          const uy = d.vy / sp;
+          const tx = x - ux * len;
+          const ty = y - uy * len;
+          const g = ctx.createLinearGradient(x, y, tx, ty);
+          g.addColorStop(0, "rgba(200,245,96,0.34)");
+          g.addColorStop(1, "rgba(200,245,96,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(x - uy * dr * 0.8, y + ux * dr * 0.8);
+          ctx.lineTo(x + uy * dr * 0.8, y - ux * dr * 0.8);
+          ctx.lineTo(tx, ty);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      // 2) Halo de fósforo (aditivo) y 3) núcleo nítido.
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
       for (const d of s.dots) {
         const x = c + d.x * inner;
         const y = c + d.y * inner;
-        if (moving) {
-          ctx.strokeStyle = "rgba(200,245,96,0.22)";
-          ctx.lineWidth = dr * 1.3;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(x - d.vx * inner * 0.14, y - d.vy * inner * 0.14);
-          ctx.lineTo(x, y);
-          ctx.stroke();
-          ctx.lineCap = "butt";
-        }
-        ctx.save();
-        ctx.shadowColor = LIME;
-        ctx.shadowBlur = moving ? 12 : 6;
+        const hr = dr * 2.6;
+        const g = ctx.createRadialGradient(x, y, dr * 0.6, x, y, hr);
+        g.addColorStop(0, moving ? "rgba(200,245,96,0.42)" : "rgba(200,245,96,0.3)");
+        g.addColorStop(1, "rgba(200,245,96,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, hr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (const d of s.dots) {
+        const x = c + d.x * inner;
+        const y = c + d.y * inner;
         const g = ctx.createRadialGradient(x - dr * 0.3, y - dr * 0.3, 0, x, y, dr);
-        g.addColorStop(0, "#f4ffd6");
-        g.addColorStop(0.55, LIME);
-        g.addColorStop(1, "#7fae1e");
-        ctx.globalAlpha = moving ? 1 : 0.85;
+        g.addColorStop(0, "#fbffe8");
+        g.addColorStop(0.5, LIME);
+        g.addColorStop(1, "#86b52a");
+        ctx.globalAlpha = moving ? 1 : 0.9;
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, dr, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        if (!moving) {
+          // Revisión (Práctica): aro fino alrededor de cada punto congelado.
+          ctx.strokeStyle = "rgba(244,255,214,0.55)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(x, y, dr + 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
+      ctx.globalAlpha = 1;
     } else if (s.phase === "answer") {
-      ctx.fillStyle = "rgba(95,212,230,0.55)";
-      ctx.font = `700 ${Math.round(size * 0.2)}px 'Instrument Serif', serif`;
+      ctx.save();
+      ctx.shadowColor = "rgba(150,255,190,0.8)";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "rgba(190,255,210,0.8)";
+      ctx.font = `400 ${Math.round(inner * 0.5)}px 'Instrument Serif', serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("?", c, c);
+      ctx.fillText("?", c, c + inner * 0.03);
+      ctx.restore();
     }
   }, [size, rounds]);
 
   useGameLoop({ running: phase === "observe" || phase === "answer", onStep, onFrame: draw });
-  useEffect(() => draw(), [draw, phase, idx]);
+  useEffect(() => draw(), [draw, phase, idx, imgs]);
 
   useKeys((e) => {
     if (phase === "answer" && /^[1-5]$/.test(e.key)) {
       e.preventDefault();
-      resolve(Number(e.key) - 1);
+      choose(Number(e.key) - 1);
     } else if (phase === "feedback" && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       next();
     }
   });
+
+  function choose(i: number) {
+    if (sim.current.phase !== "answer") return;
+    const el = capRefs.current[i];
+    if (el) {
+      el.classList.remove("is-press");
+      void el.offsetWidth;
+      el.classList.add("is-press");
+    }
+    fxRef.current.sfx("ui_select", { volume: 0.6 });
+    resolve(i);
+  }
 
   const rec = phase === "feedback" ? records.current[records.current.length - 1] : null;
   const last = idx === rounds.length - 1;
@@ -432,10 +603,13 @@ export function ConteoExercise(props: AonRunProps) {
             return (
               <button
                 key={`${idx}-${i}`}
+                ref={(el) => {
+                  capRefs.current[i] = el;
+                }}
                 type="button"
                 className={cls}
                 disabled={phase !== "answer"}
-                onClick={() => resolve(i)}
+                onClick={() => choose(i)}
                 aria-label={
                   reveal
                     ? `${v} puntos (tecla ${i + 1})`

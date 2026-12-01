@@ -21,8 +21,27 @@
 }
 .ax-flechas-dial {
   position: relative;
-  width: clamp(150px, 42vw, 200px);
+  width: clamp(168px, 46vw, 220px);
   aspect-ratio: 1;
+  isolation: isolate;
+}
+/* Halo de luz detrás del instrumento. */
+.ax-flechas-dial-halo {
+  position: absolute;
+  inset: -14%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(95, 212, 230, 0.2) 0%,
+    rgba(95, 212, 230, 0.06) 45%,
+    transparent 68%
+  );
+  opacity: 0.55;
+  transition: opacity 0.35s ease;
+}
+.ax-flechas-dial.is-active .ax-flechas-dial-halo {
+  opacity: 1;
 }
 .ax-flechas-dial-ring {
   position: absolute;
@@ -32,55 +51,126 @@
   overflow: visible;
 }
 .ax-flechas-dial-ring line {
-  stroke: rgba(95, 212, 230, 0.35);
-  stroke-width: 1;
+  stroke: rgba(95, 212, 230, 0.32);
+  stroke-width: 0.8;
+}
+.ax-flechas-dial-ring line.is-mid {
+  stroke: rgba(95, 212, 230, 0.5);
+  stroke-width: 1.1;
 }
 .ax-flechas-dial-ring line.is-major {
-  stroke: rgba(95, 212, 230, 0.75);
-  stroke-width: 1.6;
+  stroke: #8bf1ff;
+  stroke-width: 1.8;
+  filter: drop-shadow(0 0 2px rgba(95, 212, 230, 0.9));
+}
+.ax-flechas-dial-outer {
+  fill: none;
+  stroke: rgba(95, 212, 230, 0.22);
+  stroke-width: 0.6;
+}
+.ax-flechas-dial-bracket {
+  fill: none;
+  stroke: rgba(95, 212, 230, 0.7);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px rgba(95, 212, 230, 0.8));
 }
 .ax-flechas-dial-face {
-  fill: rgba(5, 20, 40, 0.75);
-  stroke: rgba(95, 212, 230, 0.25);
-  stroke-width: 6;
+  fill: url(#ax-flechas-face-grad);
+  stroke: rgba(95, 212, 230, 0.16);
+  stroke-width: 7;
+}
+.ax-flechas-dial-inner {
+  fill: none;
+  stroke: rgba(95, 212, 230, 0.1);
+  stroke-width: 0.6;
+  stroke-dasharray: 1.2 2.4;
 }
 .ax-flechas-dial-glow {
   fill: none;
   stroke: #5fd4e6;
-  stroke-width: 1.6;
-  filter: drop-shadow(0 0 4px rgba(95, 212, 230, 0.9));
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 3px rgba(95, 212, 230, 0.95)) drop-shadow(0 0 8px rgba(95, 212, 230, 0.5));
+  opacity: 0.7;
+  transition: opacity 0.3s ease;
+}
+.ax-flechas-dial.is-active .ax-flechas-dial-glow {
+  opacity: 1;
+}
+/* Onda de luz que sale del anillo con cada estímulo nuevo. */
+.ax-flechas-dial-pulse {
+  fill: none;
+  stroke: #8bf1ff;
+  stroke-width: 1.2;
+  opacity: 0;
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: ax-flechas-pulse 0.6s ease-out;
+}
+.ax-flechas-dial:not(.is-active) .ax-flechas-dial-pulse {
+  animation: none;
+}
+@keyframes ax-flechas-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.22);
+  }
 }
 .ax-flechas-dial-content {
   position: absolute;
-  inset: 22%;
+  inset: 20%;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.ax-flechas-plane-wrap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: ax-flechas-plane-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes ax-flechas-plane-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .ax-flechas-plane {
   display: block;
   width: 100%;
   height: 100%;
 }
+img.ax-flechas-plane {
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  /* La rotación (inline) es exacta y nunca se anima. */
+  transition: none;
+}
+.ax-flechas-dial-content img.ax-flechas-plane {
+  filter: drop-shadow(0 0 10px rgba(143, 211, 244, 0.35));
+}
 .ax-flechas-plane-body {
   fill: #e6edf7;
   stroke: rgba(8, 26, 53, 0.6);
   stroke-width: 1;
-  filter: drop-shadow(0 0 5px rgba(143, 211, 244, 0.55));
-}
-.ax-flechas-plane-nose {
-  fill: var(--cx-gold);
-}
-.ax-flechas-plane-cockpit {
-  fill: #0b2447;
 }
 .ax-flechas-plane.is-mini {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
 }
 .ax-flechas-plane.is-step {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
 }
 .ax-flechas-arrow {
@@ -89,14 +179,19 @@
   height: 100%;
 }
 .ax-flechas-arrow-shape {
-  fill: rgba(95, 212, 230, 0.12);
+  fill: rgba(95, 212, 230, 0.14);
   stroke: #6fe6f5;
   stroke-width: 4;
   stroke-linejoin: round;
   filter: drop-shadow(0 0 4px rgba(95, 212, 230, 0.85));
 }
 .ax-flechas-arrow.is-big {
-  animation: ax-flechas-in 0.08s ease-out;
+  animation: ax-flechas-in 0.12s ease-out;
+}
+.ax-flechas-arrow.is-big .ax-flechas-arrow-shape {
+  fill: rgba(95, 212, 230, 0.2);
+  stroke: #9ff4ff;
+  filter: drop-shadow(0 0 4px rgba(95, 212, 230, 1)) drop-shadow(0 0 12px rgba(95, 212, 230, 0.6));
 }
 .ax-flechas-arrow.is-step {
   width: 14px;
@@ -106,15 +201,19 @@
 @keyframes ax-flechas-in {
   from {
     opacity: 0;
+    transform: scale(0.88);
   }
   to {
     opacity: 1;
+    transform: scale(1);
   }
 }
 .ax-flechas-qmark {
   font-family: "Instrument Serif", serif;
   font-size: clamp(2.6rem, 9vw, 3.4rem);
-  color: rgba(95, 212, 230, 0.6);
+  color: rgba(139, 241, 255, 0.75);
+  text-shadow: 0 0 14px rgba(95, 212, 230, 0.7);
+  animation: ax-flechas-in 0.25s ease-out both;
 }
 .ax-flechas-ref {
   position: absolute;
@@ -127,8 +226,9 @@
   padding: 8px;
   border: 1px solid var(--cx-line);
   border-radius: 10px;
-  background: rgba(3, 10, 24, 0.5);
-  opacity: 0.75;
+  background: linear-gradient(180deg, rgba(10, 32, 60, 0.6), rgba(3, 10, 24, 0.6));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  opacity: 0.85;
 }
 .ax-flechas-ref small {
   font-family: var(--cx-mono);
@@ -149,9 +249,24 @@
   width: clamp(38px, 11vw, 50px);
   aspect-ratio: 1;
   padding: 6px;
-  border: 1px solid rgba(95, 212, 230, 0.3);
+  border: 1px solid rgba(95, 212, 230, 0.34);
   border-radius: 10px;
-  background: rgba(3, 10, 24, 0.55);
+  background: radial-gradient(circle at 50% 30%, rgba(13, 47, 82, 0.8), rgba(3, 10, 24, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 14px -6px rgba(95, 212, 230, 0.6);
+  animation: ax-flechas-chip 0.3s ease-out both;
+  animation-delay: calc(var(--ax-i, 0) * 45ms);
+}
+@keyframes ax-flechas-chip {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .ax-flechas-q {
   margin: 4px 0 0;
@@ -193,9 +308,30 @@
   gap: 8px;
 }
 .ax-flechas-key {
-  min-height: 60px;
+  min-height: 62px;
   padding: 8px 6px;
   gap: 4px;
+  overflow: hidden;
+  border-color: rgba(95, 212, 230, 0.22);
+  background: linear-gradient(180deg, rgba(20, 58, 104, 0.55), rgba(5, 15, 34, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.35),
+    0 6px 16px -10px rgba(0, 0, 0, 0.9);
+}
+.ax-flechas-key:not(:disabled):hover {
+  border-color: rgba(139, 241, 255, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(95, 212, 230, 0.25),
+    0 0 22px -6px rgba(95, 212, 230, 0.6);
+}
+.ax-flechas-key:not(:disabled):active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.5),
+    0 0 18px -6px rgba(95, 212, 230, 0.7);
 }
 .ax-flechas-key.is-up {
   grid-area: up;
@@ -217,13 +353,54 @@
   color: var(--cx-ink-2);
 }
 .ax-flechas-key-icon {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+}
+/* Pulsación (ratón o teclado): hundimiento y onda de luz. */
+.ax-flechas-key.is-pressed {
+  animation: ax-flechas-press 0.26s ease-out;
+}
+.ax-flechas-key-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+.ax-flechas-key.is-pressed .ax-flechas-key-ripple {
+  background: radial-gradient(circle, rgba(139, 241, 255, 0.45) 0%, transparent 65%);
+  animation: ax-flechas-ripple 0.5s ease-out;
+}
+@keyframes ax-flechas-press {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: translateY(2px) scale(0.93);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes ax-flechas-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
 }
 .ax-flechas-key.is-selected {
   border-color: var(--cx-gold);
   background: linear-gradient(180deg, rgba(227, 201, 138, 0.22), rgba(5, 15, 34, 0.85));
   box-shadow: 0 0 20px rgba(227, 201, 138, 0.35);
+}
+.ax-flechas-key.is-selected .ax-flechas-arrow-shape {
+  stroke: var(--cx-gold);
+  fill: rgba(227, 201, 138, 0.18);
+  filter: drop-shadow(0 0 4px rgba(227, 201, 138, 0.8));
 }
 .ax-flechas .cx-feedback {
   width: 100%;
@@ -238,6 +415,8 @@
   list-style: none;
 }
 .ax-flechas-steps li {
+  animation: ax-flechas-chip 0.3s ease-out both;
+  animation-delay: calc(var(--ax-i, 0) * 70ms);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -275,7 +454,17 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ax-flechas-arrow.is-big {
+  .ax-flechas-arrow.is-big,
+  .ax-flechas-qmark,
+  .ax-flechas-plane-wrap,
+  .ax-flechas-dial-pulse,
+  .ax-flechas-seq li,
+  .ax-flechas-steps li,
+  .ax-flechas-key.is-pressed,
+  .ax-flechas-key.is-pressed .ax-flechas-key-ripple {
     animation: none;
+  }
+  .ax-flechas-key:not(:disabled):active {
+    transform: none;
   }
 }

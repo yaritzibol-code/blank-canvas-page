@@ -34,7 +34,9 @@
 .ax-calc-question {
   overflow-wrap: anywhere;
 }
-.ax-calc-question:focus {
+.ax-calc-question:focus,
+.fd-shell .ax-calc-question:focus-visible {
+  /* Recibe el foco sólo para lectores de pantalla al cambiar de reactivo. */
   outline: none;
 }
 
@@ -76,4 +78,103 @@
   margin: 0;
   padding-left: 20px;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── Animaciones de juego ───────────────────────────────────────────── */
+
+/* Entrada de cada enunciado y de sus opciones (escalonadas). */
+.ax-calc-question {
+  animation: ax-calc-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ax-calc-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.ax-calc-options .ax-option {
+  position: relative;
+  animation: ax-calc-opt 0.36s ease-out both;
+  animation-delay: calc(0.12s + var(--ax-i, 0) * 70ms);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.12s,
+    box-shadow 0.2s;
+}
+@keyframes ax-calc-opt {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ax-calc-options .ax-option:not(:disabled):hover {
+  transform: translateX(3px);
+  box-shadow: 0 0 18px -8px rgba(227, 201, 138, 0.6);
+}
+.ax-calc-options .ax-option:not(:disabled):active {
+  transform: scale(0.985);
+}
+.ax-calc-options .ax-option.is-selected {
+  box-shadow:
+    0 0 0 1px rgba(227, 201, 138, 0.35),
+    0 0 22px -6px rgba(227, 201, 138, 0.6);
+}
+.ax-calc-options .ax-option.is-selected .ax-option-letter::before {
+  box-shadow: 0 0 8px rgba(227, 201, 138, 0.9);
+}
+
+/* Procedimiento (Práctica/Tutorial): el panel entra deslizándose y los
+   pasos aparecen uno tras otro. */
+.ax-calc > .cx-feedback {
+  animation: ax-calc-panel 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ax-calc-panel {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    clip-path: inset(0 0 100% 0 round 10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0 round 10px);
+  }
+}
+.ax-calc-steps li {
+  animation: ax-calc-step 0.32s ease-out both;
+  animation-delay: calc(0.25s + var(--ax-i, 0) * 0.12s);
+}
+@keyframes ax-calc-step {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-calc-question,
+  .ax-calc-options .ax-option,
+  .ax-calc > .cx-feedback,
+  .ax-calc-steps li {
+    animation: none;
+  }
+  .ax-calc-options .ax-option:not(:disabled):hover,
+  .ax-calc-options .ax-option:not(:disabled):active {
+    transform: none;
+  }
 }

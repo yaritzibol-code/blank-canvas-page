@@ -13,7 +13,15 @@
  * Teclado: A/B/C o 1/2/3 seleccionan, ↑/↓ cambian la selección, Enter confirma
  * (o avanza tras la retroalimentación).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   buildCalcOutcome,
   CALC_CATEGORY_LABEL,
@@ -25,6 +33,7 @@ import {
 } from "@/modules/aon/calculos";
 import { examLevelForItem } from "@/modules/aon/levels";
 import type { AonRunProps } from "@/modules/aon/types";
+import { useAonFx } from "../fx";
 import {
   AonFrame,
   FeedbackBox,
@@ -43,6 +52,8 @@ export function CalculosExercise(props: AonRunProps) {
   const { mode, seed, level, items, examSec, onFinish, onQuit } = props;
   const isExam = mode === "exam";
   const isTutorial = mode === "tutorial";
+  const fx = useAonFx();
+  const optionEls = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Banco de la sesión: fijo por seed (el tutorial usa sus propios ejemplos).
   const problems = useMemo<readonly CalcProblem[]>(() => {
@@ -109,9 +120,22 @@ export function CalculosExercise(props: AonRunProps) {
       finish();
       return;
     }
+    fx.sfx("page_turn", { volume: 0.35 });
     setIdx(answers.current.length);
     shownAt.current = performance.now();
   };
+
+  /** Selecciona una opción (clic o teclado). */
+  const select = (i: number) => {
+    if (review || finished.current) return;
+    fx.sfx("ui_select");
+    setSelected(i);
+  };
+
+  // Banner de fase del examen cuando cambia el nivel presentado.
+  useEffect(() => {
+    fx.phase(problem.level);
+  }, [fx, problem.level]);
 
   /** Registra la respuesta (null = saltada) y avanza o muestra la revisión. */
   const record = (choice: number | null) => {
@@ -122,6 +146,12 @@ export function CalculosExercise(props: AonRunProps) {
       sec: (performance.now() - shownAt.current) / 1000,
     };
     answers.current.push(answer);
+    if (choice !== null) {
+      // Examen: clic neutro (sin acierto/error). Práctica: efectos completos.
+      fx.feedback(choice === problem.correctIndex ? "correct" : "wrong", optionEls.current[choice]);
+    } else if (!isExam) {
+      fx.sfx("ui_back", { volume: 0.7 });
+    }
     if (isExam) advance();
     else setReview(answer);
   };
@@ -145,7 +175,7 @@ export function CalculosExercise(props: AonRunProps) {
       if (review) {
         advance();
       } else if (selected === null && onOption) {
-        setSelected(Number(target?.dataset.calcOption));
+        select(Number(target?.dataset.calcOption));
       } else {
         confirm();
       }
@@ -155,11 +185,11 @@ export function CalculosExercise(props: AonRunProps) {
     const key = e.key.toLowerCase();
     if (key in KEY_TO_OPTION) {
       e.preventDefault();
-      setSelected(KEY_TO_OPTION[key]);
+      select(KEY_TO_OPTION[key]);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const dir = e.key === "ArrowDown" ? 1 : -1;
-      setSelected((s) => (s === null ? (dir > 0 ? 0 : 2) : (s + dir + 3) % 3));
+      select(selected === null ? (dir > 0 ? 0 : 2) : (selected + dir + 3) % 3);
     }
   });
 
@@ -213,7 +243,12 @@ export function CalculosExercise(props: AonRunProps) {
           {problem.statement}
         </p>
 
-        <div className="ax-options" role="radiogroup" aria-labelledby={questionId}>
+        <div
+          key={`opts-${problem.id}-${idx}`}
+          className="ax-options ax-calc-options"
+          role="radiogroup"
+          aria-labelledby={questionId}
+        >
           {problem.options.map((text, i) => {
             let state = "";
             if (review) {
@@ -225,6 +260,10 @@ export function CalculosExercise(props: AonRunProps) {
             return (
               <button
                 key={i}
+                ref={(el) => {
+                  optionEls.current[i] = el;
+                }}
+                style={{ "--ax-i": i } as CSSProperties}
                 type="button"
                 role="radio"
                 aria-checked={review ? review.choice === i : selected === i}
@@ -232,7 +271,7 @@ export function CalculosExercise(props: AonRunProps) {
                 data-calc-option={i}
                 className={`ax-option${state}`}
                 disabled={review !== null}
-                onClick={() => setSelected(i)}
+                onClick={() => select(i)}
               >
                 <span className="ax-option-letter">{LETTERS[i]}</span>
                 <span className="ax-option-text">{text}</span>
@@ -262,7 +301,9 @@ export function CalculosExercise(props: AonRunProps) {
           >
             <ol className="ax-calc-steps">
               {problem.steps.map((s, i) => (
-                <li key={i}>{s}</li>
+                <li key={i} style={{ "--ax-i": i } as CSSProperties}>
+                  {s}
+                </li>
               ))}
             </ol>
           </FeedbackBox>

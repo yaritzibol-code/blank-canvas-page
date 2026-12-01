@@ -253,13 +253,34 @@ export function mtXToY(dx: number): number {
   return (dx * MT_MAP_ASPECT) / 2;
 }
 
-export type MtObstacleKind = "house" | "tree" | "cloud" | "tower";
+export type MtObstacleKind = "house" | "tree" | "cloud" | "tower" | "balloon";
 
 export interface MtObstacle {
   x: number;
+  /** Semiancho de la caja de colisión (unidades de x). */
   half: number;
+  /**
+   * Semialto de la caja como fracción de `half`, medido en pantalla (1 = caja
+   * cuadrada). Opcional: sin valor, la caja es cuadrada.
+   */
+  depth?: number;
   kind: MtObstacleKind;
 }
+
+/**
+ * Huella de colisión de cada tipo de obstáculo, medida sobre su sprite 3D:
+ * `w` multiplica el semiancho del nivel (`obstacleHalf`) y `depth` es la
+ * proporción alto/ancho de la caja en pantalla. La caja cubre la base/el
+ * cuerpo visible (copa del árbol, casa, nube, globo, base de la antena), nunca
+ * la sombra ni partes finas (punta, cesta): no hay choques «invisibles».
+ */
+export const MT_OBSTACLE_SHAPE: Record<MtObstacleKind, { w: number; depth: number }> = {
+  tree: { w: 0.85, depth: 0.87 },
+  house: { w: 1.05, depth: 0.79 },
+  cloud: { w: 1.1, depth: 0.79 },
+  balloon: { w: 0.9, depth: 0.8 },
+  tower: { w: 0.3, depth: 2.2 },
+};
 
 export interface MtWave {
   obstacles: MtObstacle[];
@@ -267,30 +288,44 @@ export interface MtWave {
   nextInSec: number;
 }
 
-const OBSTACLE_KINDS: readonly MtObstacleKind[] = ["house", "tree", "cloud", "tower"];
+/** Bolsa ponderada de tipos (árboles, casas y nubes más frecuentes). */
+const OBSTACLE_KINDS: readonly MtObstacleKind[] = [
+  "tree",
+  "house",
+  "cloud",
+  "tree",
+  "balloon",
+  "house",
+  "cloud",
+  "tower",
+];
+
+/** Obstáculo del tipo `kind` con su caja de colisión para el nivel. */
+export function mtObstacle(kind: MtObstacleKind, x: number, levelHalf: number): MtObstacle {
+  const shape = MT_OBSTACLE_SHAPE[kind];
+  return { x, half: levelHalf * shape.w, depth: shape.depth, kind };
+}
 
 /**
  * Oleada de obstáculos. Simple: un obstáculo en x ∈ [-0.85, 0.85]. Doble:
- * dos obstáculos con un paso libre (borde a borde) ≥ `minGap`, siempre mayor
- * que el ancho de la aeronave: nunca hay oleadas imposibles.
+ * dos obstáculos con un paso libre (borde a borde de sus cajas) ≥ `minGap`,
+ * siempre mayor que el ancho de la aeronave: nunca hay oleadas imposibles.
  */
 export function generateWave(rng: Rng, p: MtFlightParams): MtWave {
   const nextInSec = p.spawnSec * (0.8 + rng() * 0.4);
-  const half = p.obstacleHalf;
   if (rng() < p.pairProb) {
     const gap = Math.max(p.minGap, 2 * MT_PLANE_HALF + 0.2) + rng() * 0.15;
     const gc = (rng() * 2 - 1) * 0.55;
-    return {
-      nextInSec,
-      obstacles: [
-        { x: gc - gap / 2 - half, half, kind: pick(rng, OBSTACLE_KINDS) },
-        { x: gc + gap / 2 + half, half, kind: pick(rng, OBSTACLE_KINDS) },
-      ],
-    };
+    const a = mtObstacle(pick(rng, OBSTACLE_KINDS), 0, p.obstacleHalf);
+    const b = mtObstacle(pick(rng, OBSTACLE_KINDS), 0, p.obstacleHalf);
+    a.x = gc - gap / 2 - a.half;
+    b.x = gc + gap / 2 + b.half;
+    return { nextInSec, obstacles: [a, b] };
   }
+  const kind = pick(rng, OBSTACLE_KINDS);
   return {
     nextInSec,
-    obstacles: [{ x: (rng() * 2 - 1) * 0.85, half, kind: pick(rng, OBSTACLE_KINDS) }],
+    obstacles: [mtObstacle(kind, (rng() * 2 - 1) * 0.85, p.obstacleHalf)],
   };
 }
 
@@ -301,19 +336,36 @@ export function waveGap(w: MtWave): number | null {
   return b.x - b.half - (a.x + a.half);
 }
 
+/** Semialto (unidades de y) de la caja de un obstáculo. */
+export function mtObstacleHalfY(ob: { half: number; depth?: number }): number {
+  return mtXToY(ob.half * (ob.depth ?? 1));
+}
+
 /**
- * ¿La aeronave en `planeX` toca el obstáculo situado en `obY`? Ambos son
- * cajas de semiancho `half` (x) y semialto equivalente en y.
+ * ¿La aeronave en `planeX` toca el obstáculo situado en `obY`? La aeronave es
+ * una caja cuadrada de semiancho `MT_PLANE_HALF`; el obstáculo, una caja de
+ * semiancho `half` y semialto `half · depth` (en pantalla).
  */
-export function mtCollides(planeX: number, ob: { x: number; y: number; half: number }): boolean {
+export function mtCollides(
+  planeX: number,
+  ob: { x: number; y: number; half: number; depth?: number },
+): boolean {
   const dx = Math.abs(planeX - ob.x);
   const dy = Math.abs(MT_PLANE_Y - ob.y);
-  return dx < ob.half + MT_PLANE_HALF && dy < mtXToY(ob.half + MT_PLANE_HALF);
+  return dx < ob.half + MT_PLANE_HALF && dy < mtObstacleHalfY(ob) + mtXToY(MT_PLANE_HALF);
 }
 
 /** El obstáculo ya rebasó por completo la línea de la aeronave. */
-export function mtPassedPlane(obY: number, half: number): boolean {
-  return obY - mtXToY(half) > MT_PLANE_Y + mtXToY(MT_PLANE_HALF);
+export function mtPassedPlane(obY: number, half: number, depth = 1): boolean {
+  return obY - mtXToY(half * depth) > MT_PLANE_Y + mtXToY(MT_PLANE_HALF);
+}
+
+/**
+ * Holgura lateral (unidades de x) entre la aeronave y un obstáculo: < 0 si las
+ * cajas se solapan en x. Sirve para el «zumbido» de paso cercano.
+ */
+export function mtClearance(planeX: number, ob: { x: number; half: number }): number {
+  return Math.abs(planeX - ob.x) - ob.half - MT_PLANE_HALF;
 }
 
 /* ───────────────────────────── Cálculo ───────────────────────────────── */
@@ -645,7 +697,7 @@ const TUTORIAL_OBSTACLE_X: readonly [number, MtObstacleKind][] = [
   [-0.55, "house"],
   [0.5, "cloud"],
   [-0.2, "tower"],
-  [0.65, "tree"],
+  [0.65, "balloon"],
   [-0.7, "cloud"],
 ];
 
@@ -662,7 +714,7 @@ export function createMtTutorialSource(): MtSource {
     nextWave: () => {
       const [x, kind] = TUTORIAL_OBSTACLE_X[iWave++ % TUTORIAL_OBSTACLE_X.length];
       return {
-        obstacles: [{ x, kind, half: P.flight.obstacleHalf }],
+        obstacles: [mtObstacle(kind, x, P.flight.obstacleHalf)],
         nextInSec: P.flight.spawnSec,
       };
     },

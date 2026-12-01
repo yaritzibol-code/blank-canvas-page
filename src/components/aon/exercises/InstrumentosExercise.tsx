@@ -11,7 +11,16 @@
  * Práctica/Tutorial: retroalimentación y explicación tras confirmar.
  * Examen: reloj global, progresión fija, sin retroalimentación.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   INSTR_GRID,
@@ -26,6 +35,8 @@ import {
 } from "@/modules/aon/instrumentos";
 import { levelName } from "@/modules/aon/levels";
 import type { AonRunProps } from "@/modules/aon/types";
+import { AON_SPRITES, AON_TEXTURES } from "../art";
+import { useAonFx } from "../fx";
 import {
   AonFrame,
   FeedbackBox,
@@ -43,11 +54,47 @@ const LETTERS = ["A", "B", "C", "D"] as const;
 const PLANE_PATH =
   "M0,-44 C4,-44 6,-38 6,-30 L6,-11 L44,7 L44,15 L6,6 L5,27 L16,35 L16,41 L0,37 L-16,41 L-16,35 L-5,27 L-6,6 L-44,15 L-44,7 L-6,-11 L-6,-30 C-6,-38 -4,-44 0,-44 Z";
 
+/**
+ * Silueta del avión: sprite 3D cenital SIN sombra (la sombra desplazada podría
+ * confundir la lectura del rumbo), nariz arriba a 0° y rotado exactamente
+ * `deg` grados. Si el sprite no carga, se usa la silueta vectorial.
+ */
 function PlaneIcon({ deg, className }: { deg: number; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return (
+      <svg viewBox="-50 -50 100 100" className={className} aria-hidden="true">
+        <path d={PLANE_PATH} transform={`rotate(${deg})`} />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="-50 -50 100 100" className={className} aria-hidden="true">
-      <path d={PLANE_PATH} transform={`rotate(${deg})`} />
-    </svg>
+    <img
+      src={AON_SPRITES.planeTopFlat}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      decoding="async"
+      className={`ax-instrumentos-sprite${className ? ` ${className}` : ""}`}
+      style={{ transform: `rotate(${deg}deg)` }}
+      onError={() => setBroken(true)}
+    />
+  );
+}
+
+/** Silueta exacta del sprite teñida de un color (máscara CSS), p. ej. la respuesta. */
+function PlaneTint({ deg, className }: { deg: number; className?: string }) {
+  return (
+    <span
+      className={`ax-instrumentos-tint${className ? ` ${className}` : ""}`}
+      style={
+        {
+          transform: `rotate(${deg}deg)`,
+          "--ax-sprite": `url("${AON_SPRITES.planeTopFlat}")`,
+        } as CSSProperties
+      }
+      aria-hidden="true"
+    />
   );
 }
 
@@ -102,51 +149,90 @@ const gyroLabel = (d: number) =>
   d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "O" : String(d / 10);
 const rbiLabel = (d: number) => String(d / 10);
 
-function DialBezel() {
+/**
+ * Carátula dibujada dentro del cristal vacío de `AON_TEXTURES.bezel`.
+ * El SVG (viewBox 200) ocupa exactamente el círculo del cristal: su borde se
+ * funde en negro para que no se vea la costura con el vidrio de la imagen.
+ */
+function DialFace({ id }: { id: string }) {
   return (
     <>
-      <circle cx="100" cy="100" r="98" className="ax-instrumentos-bezel" />
-      <circle cx="100" cy="100" r="91" className="ax-instrumentos-face" />
+      <defs>
+        <radialGradient id={`${id}-face`} cx="50%" cy="46%" r="52%">
+          <stop offset="0%" stopColor="#111c2e" />
+          <stop offset="72%" stopColor="#070d18" />
+          <stop offset="100%" stopColor="#000" />
+        </radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="100" fill={`url(#${id}-face)`} />
       {[45, 135, 225, 315].map((d) => {
-        const [x1, y1] = polar(92, d);
-        const [x2, y2] = polar(97, d);
+        const [x1, y1] = polar(91, d);
+        const [x2, y2] = polar(96, d);
         return <line key={d} x1={x1} y1={y1} x2={x2} y2={y2} className="ax-instrumentos-index" />;
       })}
     </>
   );
 }
 
+/**
+ * Caja de instrumento real (imagen) con la carátula SVG en el cristal y un
+ * reflejo de vidrio sutil por encima.
+ * Medidas del cristal en la imagen de 640²: centro (319, 311), radio ≈ 221 px
+ * → 69,1 % del ancho; izquierda 15,3 %, arriba 14,1 % (ver instrumentos.css).
+ */
+function InstrumentCase({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="ax-instrumentos-case" role="img" aria-label={label}>
+      <img
+        src={AON_TEXTURES.bezel}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="ax-instrumentos-case-img"
+      />
+      <div className="ax-instrumentos-glass">
+        {children}
+        <i className="ax-instrumentos-reflection" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
 function GyroDial({ heading }: { heading: number }) {
   return (
-    <svg viewBox="0 0 200 200" className="ax-instrumentos-dial" role="img" aria-label="GYRO">
-      <DialBezel />
-      <g transform={`rotate(${-heading} 100 100)`}>
-        <DialCard label={gyroLabel} />
-      </g>
-      <polygon points="100,15 94,3 106,3" className="ax-instrumentos-lubber" />
-      <g transform="translate(100 100) scale(0.5)" className="ax-instrumentos-symbol">
-        <path d={PLANE_PATH} />
-      </g>
-    </svg>
+    <InstrumentCase label="GYRO">
+      <svg viewBox="0 0 200 200" className="ax-instrumentos-dial" aria-hidden="true">
+        <DialFace id="ax-gyro" />
+        <g transform={`rotate(${-heading} 100 100)`}>
+          <DialCard label={gyroLabel} />
+        </g>
+        <polygon points="100,16 94,5 106,5" className="ax-instrumentos-lubber" />
+        <g transform="translate(100 100) scale(0.5)" className="ax-instrumentos-symbol">
+          <path d={PLANE_PATH} />
+        </g>
+      </svg>
+    </InstrumentCase>
   );
 }
 
 function RbiDial({ relBearing }: { relBearing: number }) {
   return (
-    <svg viewBox="0 0 200 200" className="ax-instrumentos-dial" role="img" aria-label="RBI">
-      <DialBezel />
-      <DialCard label={rbiLabel} />
-      <polygon points="100,15 94,3 106,3" className="ax-instrumentos-lubber" />
-      <g transform="translate(100 100) scale(0.36)" className="ax-instrumentos-symbol is-faint">
-        <path d={PLANE_PATH} />
-      </g>
-      <g transform={`rotate(${relBearing} 100 100)`} className="ax-instrumentos-needle">
-        <line x1="100" y1="158" x2="100" y2="42" />
-        <polygon points="100,24 92,46 108,46" />
-        <line x1="92" y1="158" x2="108" y2="158" />
-      </g>
-      <circle cx="100" cy="100" r="6" className="ax-instrumentos-hub" />
-    </svg>
+    <InstrumentCase label="RBI">
+      <svg viewBox="0 0 200 200" className="ax-instrumentos-dial" aria-hidden="true">
+        <DialFace id="ax-rbi" />
+        <DialCard label={rbiLabel} />
+        <polygon points="100,16 94,5 106,5" className="ax-instrumentos-lubber" />
+        <g transform="translate(100 100) scale(0.36)" className="ax-instrumentos-symbol is-faint">
+          <path d={PLANE_PATH} />
+        </g>
+        <g transform={`rotate(${relBearing} 100 100)`} className="ax-instrumentos-needle">
+          <line x1="100" y1="158" x2="100" y2="42" />
+          <polygon points="100,24 92,46 108,46" />
+          <line x1="92" y1="158" x2="108" y2="158" />
+        </g>
+        <circle cx="100" cy="100" r="6" className="ax-instrumentos-hub" />
+      </svg>
+    </InstrumentCase>
   );
 }
 
@@ -172,6 +258,9 @@ interface Resolved {
 export function InstrumentosExercise(props: AonRunProps) {
   const { mode, onFinish, onQuit } = props;
   const isExam = mode === "exam";
+  const fx = useAonFx();
+  const zoneEls = useRef<Partial<Record<InstrZone, HTMLButtonElement | null>>>({});
+  const nextBtnWrap = useRef<HTMLSpanElement>(null);
   const items = useMemo(
     () => buildInstrSession(props.seed, mode, props.level, Math.max(1, props.items || 1)),
     [props.seed, mode, props.level, props.items],
@@ -237,6 +326,9 @@ export function InstrumentosExercise(props: AonRunProps) {
     records.current.push(record);
     setDrag(null);
     setSelected(null);
+    // Práctica: acierto/error con efectos; Examen: `fx.feedback` sólo da un clic neutro.
+    const anchor = placed ? zoneEls.current[placed.zone] : nextBtnWrap.current;
+    fx.feedback(timedOut ? "timeout" : record.correct ? "correct" : "wrong", anchor);
     if (isExam) {
       if (idx + 1 >= items.length) finish();
       else {
@@ -273,6 +365,7 @@ export function InstrumentosExercise(props: AonRunProps) {
 
   const place = (option: number, zone: InstrZone) => {
     if (locked || finished.current) return;
+    fx.sfx("drop");
     setPlaced({ option, zone });
     setSelected(null);
   };
@@ -288,6 +381,13 @@ export function InstrumentosExercise(props: AonRunProps) {
     active: boolean;
   } | null>(null);
   const suppressClick = useRef(false);
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+
+  // Banner de fase del examen cuando cambia el nivel presentado.
+  useEffect(() => {
+    fx.phase(item.level);
+  }, [fx, item.level]);
 
   const startDrag = (option: number) => (e: PointerEvent<HTMLElement>) => {
     if (locked) return;
@@ -308,6 +408,7 @@ export function InstrumentosExercise(props: AonRunProps) {
       if (!d.active) {
         if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 6) return;
         d.active = true;
+        fxRef.current.sfx("pickup");
       }
       e.preventDefault();
       setDrag({ option: d.option, x: e.clientX, y: e.clientY, over: zoneAt(e.clientX, e.clientY) });
@@ -344,6 +445,7 @@ export function InstrumentosExercise(props: AonRunProps) {
   // ── Alternativa accesible: tocar avión y después zona ──────────────────
   const clickPlane = (k: number) => {
     if (suppressClick.current || locked) return;
+    fx.sfx(selected === k ? "ui_back" : "pickup", { volume: 0.8 });
     setSelected((s) => (s === k ? null : k));
   };
   const clickZone = (z: InstrZone) => {
@@ -435,7 +537,9 @@ export function InstrumentosExercise(props: AonRunProps) {
               N
             </span>
             <div
-              className="ax-instrumentos-grid"
+              className={`ax-instrumentos-grid${
+                !locked && (drag !== null || selected !== null) ? " is-armed" : ""
+              }`}
               role="group"
               aria-label="Cuadrícula de posición, Norte arriba"
             >
@@ -451,7 +555,9 @@ export function InstrumentosExercise(props: AonRunProps) {
                       <i />
                       <i />
                       <i />
+                      <em />
                       <b />
+                      <small>NDB</small>
                     </div>
                   );
                 }
@@ -479,6 +585,9 @@ export function InstrumentosExercise(props: AonRunProps) {
                 return (
                   <button
                     key={z}
+                    ref={(el) => {
+                      zoneEls.current[z] = el;
+                    }}
                     type="button"
                     data-zone={z}
                     className={cls}
@@ -491,6 +600,7 @@ export function InstrumentosExercise(props: AonRunProps) {
                     <span className="ax-instrumentos-zone-n">{z}</span>
                     {here && (
                       <span
+                        key={`${here.option}-${z}`}
                         className="ax-instrumentos-placed"
                         onPointerDown={startDrag(here.option)}
                       >
@@ -499,7 +609,7 @@ export function InstrumentosExercise(props: AonRunProps) {
                     )}
                     {showAnswerGhost && (
                       <span className="ax-instrumentos-answer">
-                        <PlaneIcon deg={item.heading} />
+                        <PlaneTint deg={item.heading} />
                       </span>
                     )}
                   </button>
@@ -554,9 +664,11 @@ export function InstrumentosExercise(props: AonRunProps) {
             </span>
           )}
           {!resolved && (
-            <NextButton onClick={() => resolve(false)} disabled={!placed}>
-              Siguiente →
-            </NextButton>
+            <span ref={nextBtnWrap} className="ax-instrumentos-next">
+              <NextButton onClick={() => resolve(false)} disabled={!placed}>
+                Siguiente →
+              </NextButton>
+            </span>
           )}
         </div>
 

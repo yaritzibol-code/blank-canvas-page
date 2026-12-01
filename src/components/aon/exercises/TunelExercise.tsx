@@ -1,15 +1,16 @@
 /**
- * AON · Túnel 3D (spec 5.8) — túnel en primera persona con Canvas 2D.
+ * AON · Túnel 3D (spec 5.8) — túnel en primera persona.
  *
- * Proyección en perspectiva simple: un punto (x, y) del túnel a profundidad z
- * se dibuja en `centro + (p − cámara) · R · Z_CAM / (z + Z_CAM)`. La cámara
- * sigue parcialmente a la nave (parallax). Los obstáculos nacen en el punto de
- * fuga y se acercan; al llegar al plano de la nave (z = 0) se comprueba con
- * `passesObstacle` si la nave cabe en la abertura (geometría en tunel.ts).
+ * La simulación (este archivo + modules/aon/tunel.ts) es la única autoridad:
+ * la nave avanza por la pista y, cuando su posición alcanza un obstáculo, se
+ * comprueba con `passesObstacle` si cabe en la abertura. El dibujo lo hace un
+ * renderizador intercambiable (carpeta ./tunel):
+ *  - Three.js (escena 3D con compuertas generadas desde los mismos datos).
+ *  - Canvas 2D de respaldo si no se puede crear un contexto WebGL.
  *
- * Choque: se registra, parpadeo rojo + sacudida y frenada breve; el recorrido
- * nunca se detiene. Loop de paso fijo (120 Hz) para que el resultado no
- * dependa del refresco de pantalla.
+ * Choque: se registra, efecto de colisión + frenada breve; el recorrido nunca
+ * se detiene. Loop de paso fijo (120 Hz) para que el resultado no dependa del
+ * refresco de pantalla.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import type { AonBreakdownRow, AonLevel, AonRunProps } from "@/modules/aon/types";
@@ -21,26 +22,28 @@ import {
   createTunelGenerator,
   openingOffset,
   passesObstacle,
-  sectorCenterAt,
   tunelLevel,
   tutorialObstacle,
   TUNEL_KIND_LABEL,
-  TUNEL_SHIP_RADIUS,
   TUNEL_TUTORIAL_SPEED,
   type TunelGenerator,
   type TunelObstacle,
   type TunelTally,
 } from "@/modules/aon/tunel";
 import { AonFrame, useElapsed, useExamClock, useInterruptions } from "@/components/aon/kit";
+import { useAonFx } from "@/components/aon/fx";
+import { AON_MODELS, AON_TEXTURES } from "@/components/aon/art";
 import { useGameLoop } from "@/components/compass/use-game-loop";
+import { createThreeRenderer } from "./tunel/ThreeRenderer";
+import { createCanvas2DRenderer } from "./tunel/Canvas2DRenderer";
+import {
+  prefersReducedMotion,
+  VIEW_DEPTH,
+  type TunelFrame,
+  type TunelRenderer,
+} from "./tunel/types";
 import "./tunel.css";
 
-/** Profundidad visible (unidades de pista) y distancia de cámara al plano de la nave. */
-const VIEW_DEPTH = 16;
-const Z_CAM = 1.2;
-const RING_SPACING = 2;
-/** Fracción del desplazamiento de la nave que sigue la cámara. */
-const CAM_FOLLOW = 0.25;
 /** Velocidades de la nave (unidades de túnel / s). */
 const KEY_SPEED = 2.0;
 const POINTER_MAX_SPEED = 3.4;
@@ -48,11 +51,12 @@ const POINTER_TAU = 0.06;
 /** Penalización de choque: multiplicador de velocidad y su recuperación. */
 const HIT_SPEED_MUL = 0.5;
 const HIT_RECOVER_TAU = 0.5;
-const HIT_FLASH_SEC = 0.4;
+/** Rango de velocidad → tono del motor. */
+const ENGINE_SPEED_LO = 2;
+const ENGINE_SPEED_HI = 7.8;
 
-const CYAN = "#5fd4e6";
-const GOLD = "#e3c98a";
-const TEAL = "#3fc1b0";
+type RenderMode = "webgl" | "canvas2d";
+type CrossEvent = { ok: boolean; ob: TunelObstacle; x: number; y: number };
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -70,6 +74,7 @@ export function TunelExercise(props: AonRunProps) {
   const sessionSec = props.sessionSec > 0 ? props.sessionSec : isTutorial ? 25 : 75;
   const fixedLevel: AonLevel = isTutorial ? 1 : clampLevel(props.level);
   const startLevel: AonLevel = isExam ? 1 : fixedLevel;
+  const fx = useAonFx();
 
   const gen = useRef<TunelGenerator | null>(null);
   if (gen.current === null && !isTutorial) gen.current = createTunelGenerator(seed);
@@ -77,6 +82,8 @@ export function TunelExercise(props: AonRunProps) {
   const sim = useRef({
     t: 0,
     sPos: 0,
+    speed: 0,
+    baseSpeed: 0,
     speedMul: 1,
     level: startLevel,
     maxLevel: startLevel,
@@ -97,6 +104,8 @@ export function TunelExercise(props: AonRunProps) {
   const keys = useRef(new Set<string>());
   const finished = useRef(false);
   const pausedRef = useRef(false);
+  /** Cruces pendientes de efecto (se vacían en el frame, fuera del paso fijo). */
+  const crossings = useRef<CrossEvent[]>([]);
 
   const [hud, setHud] = useState({ progress: 0, level: startLevel, passed: 0, collisions: 0 });
   const [paused, setPaused] = useState(false);
@@ -105,21 +114,75 @@ export function TunelExercise(props: AonRunProps) {
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 640, h: 460 });
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const [renderMode, setRenderMode] = useState<RenderMode>("webgl");
+  const rendererRef = useRef<TunelRenderer | null>(null);
 
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const w = Math.round(clamp(el.clientWidth, 260, 760));
-      const h = Math.round(Math.max(240, Math.min(w * 0.72, window.innerHeight * 0.62)));
+      const w = Math.round(clamp(el.clientWidth, 260, 980));
+      const h = Math.round(Math.max(240, Math.min(w * 0.62, window.innerHeight * 0.64)));
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Renderizador: Three.js; si WebGL no está disponible, Canvas 2D. Cada
+  // renderizador recibe un lienzo nuevo (un lienzo cuyo contexto WebGL se
+  // liberó no puede reutilizarse, p. ej. al remontar en modo estricto).
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = "ax-tunel-canvas";
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute(
+      "aria-label",
+      "Túnel 3D: mueve la nave con el mouse, arrastrando o con las flechas para pasar por las aberturas",
+    );
+    view.prepend(canvas);
+    let r: TunelRenderer;
+    try {
+      r =
+        renderMode === "webgl"
+          ? createThreeRenderer(
+              canvas,
+              {
+                ship: AON_MODELS.ship,
+                beacon: AON_MODELS.beacon,
+                tunnelWall: AON_TEXTURES.tunnelWall,
+                spaceCore: AON_TEXTURES.spaceCore,
+              },
+              { reducedMotion: prefersReducedMotion() },
+            )
+          : createCanvas2DRenderer(canvas);
+    } catch {
+      canvas.remove();
+      if (renderMode === "webgl") setRenderMode("canvas2d");
+      return;
+    }
+    canvasRef.current = canvas;
+    r.resize(sizeRef.current.w, sizeRef.current.h);
+    rendererRef.current = r;
+    return () => {
+      rendererRef.current = null;
+      if (canvasRef.current === canvas) canvasRef.current = null;
+      r.dispose();
+      canvas.remove();
+    };
+  }, [renderMode]);
+
+  useEffect(() => {
+    rendererRef.current?.resize(size.w, size.h);
+  }, [size, renderMode]);
 
   const finish = useCallback(() => {
     if (finished.current) return;
@@ -185,7 +248,9 @@ export function TunelExercise(props: AonRunProps) {
       // ── Avance ──
       const base = isTutorial ? TUNEL_TUTORIAL_SPEED : tunelLevel(lvl).speed;
       s.speedMul += (1 - s.speedMul) * (1 - Math.exp(-dt / HIT_RECOVER_TAU));
-      s.sPos += base * s.speedMul * dt;
+      s.baseSpeed = base;
+      s.speed = base * s.speedMul;
+      s.sPos += s.speed * dt;
 
       // Rellena el recorrido visible.
       const tail = () => s.obs[s.obs.length - 1];
@@ -213,6 +278,7 @@ export function TunelExercise(props: AonRunProps) {
           s.longest = Math.max(s.longest, t - s.lastCollisionT);
           s.lastCollisionT = t;
         }
+        crossings.current.push({ ok, ob, x: s.x, y: s.y });
         tallyRow(rows.current, "Nivel", levelName(ob.level), ok);
         tallyRow(rows.current, "Obstáculo", TUNEL_KIND_LABEL[ob.kind], ok);
       }
@@ -229,200 +295,103 @@ export function TunelExercise(props: AonRunProps) {
     [isExam, isTutorial, elapsed, examTotal, fixedLevel, sessionSec, finish],
   );
 
+  // Puntero: se guarda normalizado y se reconvierte cada frame (el FOV varía).
+  const pointerNdc = useRef<{ x: number; y: number } | null>(null);
+  const engine = useRef<ReturnType<typeof fx.loop> | null>(null);
+  const engineRate = useRef(0);
+
+  const frame = useRef<TunelFrame>({
+    t: 0,
+    sPos: 0,
+    speed: 0,
+    baseSpeed: 0,
+    x: 0,
+    y: 0,
+    vx: 0,
+    obs: [],
+    hitAt: -10,
+    passAt: -10,
+    feedbackOn,
+    showGuide: isTutorial,
+  });
+
   const draw = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const { w, h } = size;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const r = rendererRef.current;
     const s = sim.current;
-    const sinceHit = s.t - s.hitAt;
-    const hitK = sinceHit >= 0 && sinceHit < HIT_FLASH_SEC ? 1 - sinceHit / HIT_FLASH_SEC : 0;
-    // Sacudida (sólo visual; no afecta la simulación).
-    const shakeX = hitK > 0 ? (Math.random() * 2 - 1) * 7 * hitK : 0;
-    const shakeY = hitK > 0 ? (Math.random() * 2 - 1) * 7 * hitK : 0;
-    const cx = w / 2 + shakeX;
-    const cy = h / 2 + shakeY;
-    const R = Math.min(w, h) * 0.46;
-    const camX = s.x * CAM_FOLLOW;
-    const camY = s.y * CAM_FOLLOW;
-    const scaleAt = (z: number) => (R * Z_CAM) / (z + Z_CAM);
-    const proj = (x: number, y: number, z: number) => {
-      const k = scaleAt(z);
-      return { x: cx + (x - camX) * k, y: cy - (y - camY) * k, k };
-    };
-
-    // Fondo y resplandor en el punto de fuga.
-    ctx.fillStyle = "#02070f";
-    ctx.fillRect(0, 0, w, h);
-    const vp = proj(0, 0, VIEW_DEPTH);
-    const glow = ctx.createRadialGradient(vp.x, vp.y, 0, vp.x, vp.y, R * 0.9);
-    glow.addColorStop(0, "rgba(95,212,230,0.20)");
-    glow.addColorStop(1, "rgba(95,212,230,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-
-    // Líneas longitudinales del túnel.
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(95,212,230,0.09)";
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const p0 = proj(Math.cos(a), Math.sin(a), 0.05);
-      const p1 = proj(Math.cos(a), Math.sin(a), VIEW_DEPTH);
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(p1.x, p1.y);
+    if (r && pointerNdc.current && s.target) {
+      const p = r.pointerToShip(pointerNdc.current.x, pointerNdc.current.y);
+      const [tx, ty] = clampShip(p.x, p.y);
+      s.target = { x: tx, y: ty };
     }
-    ctx.stroke();
-
-    // Anillos concéntricos que avanzan con la nave.
-    const first = RING_SPACING - (s.sPos % RING_SPACING);
-    for (let z = first; z < VIEW_DEPTH; z += RING_SPACING) {
-      const p = proj(0, 0, z);
-      const a = 0.55 * (1 - z / VIEW_DEPTH);
-      ctx.strokeStyle = `rgba(95,212,230,${a.toFixed(3)})`;
-      ctx.lineWidth = Math.max(0.6, 2.2 * (1 - z / VIEW_DEPTH));
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.k, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Obstáculos de lejos a cerca.
-    for (let i = s.obs.length - 1; i >= 0; i--) {
-      const ob = s.obs[i];
-      const z = ob.s - s.sPos;
-      if (z <= 0.03 || z > VIEW_DEPTH) continue;
-      const c = proj(0, 0, z);
-      const r = c.k;
-      const fade = clamp((VIEW_DEPTH - z) / 3, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-      for (const sec of ob.sectors) {
-        const center = sectorCenterAt(sec, s.t);
-        ctx.moveTo(c.x, c.y);
-        ctx.arc(c.x, c.y, r, -(center + sec.aperture / 2), -(center - sec.aperture / 2));
-        ctx.closePath();
-      }
-      for (const hole of ob.holes) {
-        const hp = proj(hole.x, hole.y, z);
-        ctx.moveTo(hp.x + hole.r * r, hp.y);
-        ctx.arc(hp.x, hp.y, hole.r * r, 0, Math.PI * 2);
-      }
-      const wall = ctx.createRadialGradient(c.x, c.y, r * 0.1, c.x, c.y, r);
-      wall.addColorStop(0, "rgba(14,52,72,0.92)");
-      wall.addColorStop(1, "rgba(6,24,40,0.94)");
-      ctx.fillStyle = wall;
-      ctx.fill("evenodd");
-
-      // Bordes neón: aro exterior, cuñas (cian fija · oro giratoria) y huecos.
-      ctx.lineWidth = Math.max(1, 2.4 * (r / R));
-      ctx.shadowBlur = 10;
-      ctx.strokeStyle = "rgba(95,212,230,0.55)";
-      ctx.shadowColor = CYAN;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-      for (const sec of ob.sectors) {
-        const center = sectorCenterAt(sec, s.t);
-        const color = sec.omega !== 0 ? GOLD : CYAN;
-        ctx.strokeStyle = color;
-        ctx.shadowColor = color;
-        ctx.beginPath();
-        ctx.moveTo(c.x, c.y);
-        ctx.arc(c.x, c.y, r, -(center + sec.aperture / 2), -(center - sec.aperture / 2));
-        ctx.closePath();
-        ctx.stroke();
-      }
-      ob.holes.forEach((hole, j) => {
-        const hp = proj(hole.x, hole.y, z);
-        const color = j % 2 === 0 ? TEAL : GOLD;
-        ctx.strokeStyle = color;
-        ctx.shadowColor = color;
-        ctx.beginPath();
-        ctx.arc(hp.x, hp.y, hole.r * r, 0, Math.PI * 2);
-        ctx.stroke();
-      });
-      ctx.restore();
-    }
-
-    // Marco: oscurece fuera de la boca del túnel.
-    const mouth = proj(0, 0, 0);
-    ctx.fillStyle = "rgba(2,7,15,0.88)";
-    ctx.beginPath();
-    ctx.rect(0, 0, w, h);
-    ctx.arc(mouth.x, mouth.y, R * 1.02, 0, Math.PI * 2);
-    ctx.fill("evenodd");
-    const passK = feedbackOn ? clamp(1 - (s.t - s.passAt) / 0.35, 0, 1) : 0;
-    ctx.lineWidth = 2;
-    ctx.strokeStyle =
-      passK > 0 ? `rgba(127,214,164,${(0.35 + 0.5 * passK).toFixed(3)})` : "rgba(95,212,230,0.35)";
-    ctx.beginPath();
-    ctx.arc(mouth.x, mouth.y, R * 1.02, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Tutorial: dónde cruzará la nave en la próxima compuerta.
-    const next = s.obs[0];
-    if (isTutorial && next) {
-      const z = next.s - s.sPos;
-      if (z > 0.05 && z < VIEW_DEPTH) {
-        const g = proj(s.x, s.y, z);
-        ctx.strokeStyle = "rgba(244,246,250,0.5)";
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.arc(g.x, g.y, Math.max(3, TUNEL_SHIP_RADIUS * g.k), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+    // Efectos de los cruces del último tramo simulado.
+    if (crossings.current.length > 0) {
+      const events = crossings.current.splice(0);
+      for (const ev of events) {
+        if (ev.ok) {
+          fx.sfx("gate_pass", { volume: 0.75 });
+          r?.gatePassed(ev.ob, ev.x, ev.y);
+        } else {
+          r?.gateHit(ev.ob, ev.x, ev.y);
+          const canvas = canvasRef.current;
+          const p = r?.shipScreen();
+          if (canvas && p) {
+            const rect = canvas.getBoundingClientRect();
+            const kx = rect.width / sizeRef.current.w;
+            const ky = rect.height / sizeRef.current.h;
+            fx.collision({ x: rect.left + p.x * kx, y: rect.top + p.y * ky });
+          } else {
+            fx.collision();
+          }
+        }
       }
     }
-
-    // Nave: flecha con halo, inclinada según la velocidad lateral.
-    const sp = proj(s.x, s.y, 0);
-    const sk = R / 150;
-    ctx.save();
-    ctx.translate(sp.x, sp.y);
-    ctx.strokeStyle = "rgba(244,246,250,0.22)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, TUNEL_SHIP_RADIUS * R, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.rotate(clamp(s.vx * 0.12, -0.5, 0.5));
-    ctx.scale(sk, sk);
-    ctx.shadowColor = hitK > 0 ? "#f0826e" : CYAN;
-    ctx.shadowBlur = 16;
-    ctx.fillStyle = hitK > 0 ? "#ffd2c8" : "#f4f6fa";
-    ctx.beginPath();
-    ctx.moveTo(0, -13);
-    ctx.lineTo(8.5, 9);
-    ctx.lineTo(0, 4.5);
-    ctx.lineTo(-8.5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = CYAN;
-    ctx.beginPath();
-    ctx.arc(0, 7.5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Penalización visual del choque.
-    if (hitK > 0) {
-      ctx.fillStyle = `rgba(240,130,110,${(0.35 * hitK).toFixed(3)})`;
-      ctx.fillRect(0, 0, w, h);
+    // Motor: el tono sigue a la velocidad (0.85 – 1.3).
+    const rate =
+      0.85 + 0.45 * clamp((s.speed - ENGINE_SPEED_LO) / (ENGINE_SPEED_HI - ENGINE_SPEED_LO), 0, 1);
+    if (engine.current && Math.abs(rate - engineRate.current) > 0.01) {
+      engineRate.current = rate;
+      engine.current.setRate(rate);
     }
-  }, [size, feedbackOn, isTutorial]);
+    if (!r) return;
+    const f = frame.current;
+    f.t = s.t;
+    f.sPos = s.sPos;
+    f.speed = s.speed;
+    f.baseSpeed = s.baseSpeed;
+    f.x = s.x;
+    f.y = s.y;
+    f.vx = s.vx;
+    f.obs = s.obs;
+    f.hitAt = s.hitAt;
+    f.passAt = s.passAt;
+    r.render(f);
+  }, [fx]);
 
   useEffect(() => {
     draw();
-  }, [draw, paused, done]);
+  }, [draw, paused, done, renderMode, size]);
+
+  // Bucle del motor mientras la nave vuela.
+  useEffect(() => {
+    if (paused || done) return;
+    const h = fx.loop("engine_loop", { volume: 0.8, rate: 0.9 });
+    engine.current = h;
+    engineRate.current = 0;
+    return () => {
+      h.stop(0.4);
+      if (engine.current === h) engine.current = null;
+    };
+  }, [paused, done, fx]);
+
+  // Despegue.
+  useEffect(() => {
+    fx.sfx("whoosh", { volume: 0.5 });
+  }, [fx]);
+
+  // Banner de fase (sólo se muestra en Examen; fx decide).
+  useEffect(() => {
+    fx.phase(hud.level);
+  }, [fx, hud.level]);
 
   useGameLoop({
     running: !paused && !done,
@@ -479,25 +448,26 @@ export function TunelExercise(props: AonRunProps) {
   }, [done]);
 
   /** Pantalla → coordenadas del túnel en el plano de la nave (inverso de la cámara). */
-  const pointerToShip = (e: PointerEvent<HTMLCanvasElement>) => {
+  const setPointer = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const sx = ((e.clientX - rect.left) / rect.width) * size.w;
-    const sy = ((e.clientY - rect.top) / rect.height) * size.h;
-    const R = Math.min(size.w, size.h) * 0.46;
-    const x = (sx - size.w / 2) / R / (1 - CAM_FOLLOW);
-    const y = (size.h / 2 - sy) / R / (1 - CAM_FOLLOW);
-    const [cxs, cys] = clampShip(x, y);
-    return { x: cxs, y: cys };
+    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+    pointerNdc.current = { x: nx, y: ny };
+    const r = rendererRef.current;
+    if (!r) return;
+    const p = r.pointerToShip(nx, ny);
+    const [x, y] = clampShip(p.x, p.y);
+    sim.current.target = { x, y };
   };
   const dragging = useRef(false);
-  const onDown = (e: PointerEvent<HTMLCanvasElement>) => {
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "mouse") e.currentTarget.setPointerCapture(e.pointerId);
     dragging.current = true;
-    sim.current.target = pointerToShip(e);
+    setPointer(e);
   };
-  const onMove = (e: PointerEvent<HTMLCanvasElement>) => {
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
     // Mouse: la nave sigue al puntero sin necesidad de clic. Táctil: arrastre.
-    if (e.pointerType === "mouse" || dragging.current) sim.current.target = pointerToShip(e);
+    if (e.pointerType === "mouse" || dragging.current) setPointer(e);
   };
   const onUp = () => {
     dragging.current = false;
@@ -533,28 +503,30 @@ export function TunelExercise(props: AonRunProps) {
       wide
     >
       <div className="ax-tunel">
-        <div className="ax-tunel-hud" aria-live="off">
-          <span>
-            Superados <strong>{hud.passed}</strong>
-          </span>
-          {feedbackOn && (
-            <span>
-              Colisiones <strong>{hud.collisions}</strong>
-            </span>
-          )}
-        </div>
         <div ref={wrapRef} className="ax-tunel-wrap">
-          <canvas
-            ref={canvasRef}
-            className="ax-tunel-canvas"
+          <div
+            ref={viewRef}
+            className="ax-tunel-view"
             style={{ width: size.w, height: size.h }}
-            role="img"
-            aria-label="Túnel 3D: mueve la nave con el mouse, arrastrando o con las flechas para pasar por las aberturas"
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={onUp}
-          />
+          >
+            <div className="ax-tunel-hud" aria-live="off">
+              <span className="ax-tunel-stat">
+                <small>Superados</small>
+                <strong>{hud.passed}</strong>
+              </span>
+              {feedbackOn && (
+                <span className="ax-tunel-stat is-hits">
+                  <small>Colisiones</small>
+                  <strong>{hud.collisions}</strong>
+                </span>
+              )}
+            </div>
+            <i className="ax-tunel-vignette" aria-hidden="true" />
+          </div>
         </div>
         {paused && (
           <div className="cx-overlay" role="dialog" aria-label="Sesión en pausa">
