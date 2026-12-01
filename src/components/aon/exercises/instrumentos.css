@@ -124,7 +124,10 @@
 }
 .ax-instrumentos-labels text.is-cardinal {
   fill: var(--cx-gold);
-  font-size: 15px;
+  /* Letra sans (no monoespaciada): la «O» de Oeste no se confunde con un cero. */
+  font-family: "Manrope", "Inter", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
 }
 .ax-instrumentos-lubber {
   fill: var(--cx-gold);
@@ -553,9 +556,20 @@
   display: inline-flex;
 }
 
+/* Pantallas angostas: carátula más pequeña, rótulos un poco más grandes. */
 @media (max-width: 420px) {
   .ax-instrumentos-labels text {
-    font-size: 14px;
+    font-size: 15.5px;
+  }
+  .ax-instrumentos-labels text.is-cardinal {
+    font-size: 17px;
+  }
+  .ax-instrumentos-panel {
+    gap: 4px;
+    padding: 6px 4px 6px;
+  }
+  .ax-instrumentos-case {
+    width: clamp(138px, 41vw, 200px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
