@@ -10,7 +10,7 @@
 import type { FPIconName } from "@/components/ui/fp-icon";
 import type { AonExerciseId, AonMode } from "./types";
 
-export const AON_ENGINE_VERSION = 1;
+export const AON_ENGINE_VERSION = 2;
 
 export interface AonTutorialDef {
   /** Pantalla 1 — qué habilidad evalúa y qué debe conseguir el usuario. */
@@ -38,6 +38,10 @@ export interface AonExerciseDef {
   /** Exam: duración total (s) y reactivos/rondas (0 = continuo). */
   examSec: number;
   examItems: number;
+  /** Unidad de práctica en textos (p. ej. «rondas», «misiones»). Por defecto «reactivos». */
+  practiceUnit?: string;
+  /** La práctica tiene ventanas de respuesta con tiempo (no es a ritmo libre). */
+  practiceTimed?: boolean;
   /** Descripción de cada nivel en este ejercicio (5 entradas). */
   levelNotes: [string, string, string, string, string];
   examFinal: string;
@@ -93,29 +97,33 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     name: "Conteo en movimiento",
     skill: "Atención visual y conteo dinámico",
     description:
-      "Rastrea y cuenta con exactitud los puntos que se mueven y rebotan dentro de un círculo. Selecciona el total antes de que se agote el tiempo.",
+      "Cuenta lo más rápido posible los puntos que se mueven y rebotan dentro de un círculo. Las opciones están a la vista desde el inicio y las rondas se encadenan sin pausa.",
     icon: "eye",
-    practiceItems: 6,
+    practiceItems: 10,
+    practiceUnit: "rondas",
+    practiceTimed: true,
     practiceSec: 0,
+    // Examen continuo: rondas sin descanso hasta que se acaba el reloj.
     examSec: 2 * 60 + 30,
-    examItems: 10,
+    examItems: 0,
     levelNotes: [
-      "4 a 6 puntos. Movimiento lento, trayectorias sencillas y tiempo suficiente para contar.",
-      "6 a 9 puntos. Movimiento moderado y más cruces entre trayectorias.",
-      "10 a 12 puntos. Mayor velocidad, cruces frecuentes y menos tiempo de observación.",
-      "13 a 16 puntos. Movimiento rápido y menor margen para contar.",
-      "17 a 20 puntos. Alta velocidad, cruces constantes y observación reducida.",
+      "4 a 6 puntos lentos. Ventana de 6 s; crédito completo si aciertas en 2.2 s.",
+      "6 a 8 puntos y más cruces. Ventana de 6.5 s; crédito completo hasta 2.8 s.",
+      "8 a 11 puntos, más velocidad y cruces frecuentes. Ventana de 7 s (completo hasta 3.4 s).",
+      "11 a 14 puntos rápidos. Ventana de 7.5 s (completo hasta 4 s).",
+      "14 a 17 puntos a alta velocidad y cruces constantes. Ventana de 8 s (completo hasta 4.6 s).",
     ],
-    examFinal: "Hasta 22 puntos con velocidad y observación más exigentes que el nivel 5.",
+    examFinal:
+      "16 a 19 puntos con más velocidad y cambios de dirección que el nivel 5, ventana de 8 s.",
     tips: [
-      "Agrupa los puntos por zonas antes de que se crucen.",
-      "No persigas un solo punto: cuenta por bloques.",
-      "Responde antes de que se agote la ventana de respuesta.",
+      "Cuenta en cuanto aparece la ronda: el puntaje depende de la rapidez.",
+      "Agrupa los puntos por zonas y cuenta por bloques; no persigas un solo punto.",
+      "Un error vale cero: responde rápido, pero sólo cuando tengas el total.",
     ],
     tutorial: {
       objective:
-        "Evalúa atención sostenida, percepción visual y procesamiento de estímulos en movimiento.",
-      goal: "Observa los puntos que rebotan dentro del círculo y determina cuántos hay en total.",
+        "Evalúa atención sostenida, percepción visual y velocidad de procesamiento de estímulos en movimiento.",
+      goal: "Cuenta los puntos que rebotan dentro del círculo y elige el total lo más rápido posible: los aciertos rápidos valen más.",
       controls: [
         { keys: "Clic", action: "Elige una de las cinco cápsulas con el total." },
         {
@@ -123,11 +131,13 @@ export const AON_EXERCISES: AonExerciseDef[] = [
           action: "Selecciona la cápsula correspondiente con el teclado.",
         },
       ],
-      demoIntro: "Cuenta dos rondas lentas. Verás el total correcto al responder.",
+      demoIntro:
+        "Cuenta tres rondas lentas. Los puntos y las opciones aparecen juntos; al responder se marca tu cápsula y la ronda siguiente empieza enseguida.",
       rules: [
-        "Los puntos nunca dejan de moverse durante la observación.",
-        "Al terminar la observación el movimiento se detiene y aparecen las opciones.",
-        "Si no respondes a tiempo, la ronda cuenta como omitida.",
+        "Los puntos y las cinco opciones aparecen juntos y el tiempo corre desde el primer instante.",
+        "Los puntos nunca se detienen ni se ocultan: cuenta mientras se mueven.",
+        "Al responder, o si se agota la ventana (omisión), empieza la ronda siguiente sin pausa.",
+        "Un acierto vale más cuanto antes respondas (100 % rápido, 40 % al final); un error vale 0.",
       ],
     },
   },
@@ -176,38 +186,41 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     name: "Dirección con flechas",
     skill: "Orientación direccional relativa",
     description:
-      "Actualiza mentalmente el rumbo del avión paso a paso siguiendo giros consecutivos desde su propia perspectiva.",
+      "Un solo viaje continuo: memoriza hacia dónde mira el avión y, sin volver a verlo, súmale mentalmente cada giro que indica una flecha.",
     icon: "compass",
-    practiceItems: 8,
+    practiceItems: 20,
+    practiceUnit: "pasos",
+    practiceTimed: true,
     practiceSec: 0,
     examSec: 4 * 60,
-    examItems: 18,
+    examItems: 45,
     levelNotes: [
-      "Siempre inicia mirando ARRIBA. Flechas ↑ → ←, 2 a 3 flechas visibles a la vez.",
-      "Orientación inicial aleatoria. Flechas ↑ → ←, 3 a 4 flechas visibles.",
-      "Se agregan medias vueltas (↓). 4 a 5 flechas visibles.",
-      "Las cuatro flechas, 5 a 6, presentadas una a una (≈1 s por flecha).",
-      "Las cuatro flechas, 6 a 8, presentación rápida (≈0.75 s) y tiempo de respuesta limitado.",
+      "Sólo giros ← →. La flecha queda a la vista hasta responder; 7 s por paso.",
+      "Se agrega ↑ (mantener rumbo). Flecha a la vista; 6 s por paso.",
+      "Se agrega ↓ (media vuelta). La flecha se apaga a los 1.5 s; 5 s por paso.",
+      "Las cuatro flechas, visibles 1 s; 4.5 s por paso.",
+      "Las cuatro flechas, visibles 0.75 s; 4 s por paso.",
     ],
-    examFinal: "Secuencias de hasta 9 flechas, menos tiempo entre instrucciones y para responder.",
+    examFinal: "Flecha visible sólo 0.55 s y 3.5 s por paso, sobre el mismo viaje sin reinicios.",
     tips: [
       "Los giros son relativos al avión, no a la pantalla.",
-      "Actualiza la orientación en cada flecha: no intentes sumarlas al final.",
-      "Un ↓ siempre invierte el sentido; dos ↓ se anulan.",
+      "Actualiza el rumbo con cada flecha y repítelo en tu mente: ya no verás el avión.",
+      "Si fallas un paso, el viaje sigue con el rumbo real: en Examen no se revela.",
     ],
     tutorial: {
       objective:
         "Evalúa orientación espacial, rotación mental y memoria de trabajo desde una perspectiva egocéntrica.",
-      goal: "Interpreta cada flecha como un giro del avión y di hacia dónde apunta su nariz al final.",
+      goal: "Memoriza hacia dónde mira el avión al inicio y, paso a paso, súmale cada flecha para decir su nueva orientación.",
       controls: [
-        { keys: "↑ ↓ ← →", action: "Responde la orientación final con las teclas de dirección." },
+        { keys: "↑ ↓ ← →", action: "Responde la orientación con las teclas de dirección." },
         { keys: "Clic", action: "O elige ARRIBA, DERECHA, ABAJO o IZQUIERDA en pantalla." },
       ],
       demoIntro:
-        "↑ mantiene el rumbo, → gira 90° a la derecha del avión, ← gira 90° a su izquierda y ↓ da media vuelta. Resuelve los ejemplos.",
+        "Primero verás el avión: di hacia dónde mira. Después sólo aparece una flecha por paso: ↑ mantiene el rumbo, → gira 90° a la derecha del avión, ← 90° a su izquierda y ↓ da media vuelta.",
       rules: [
-        "El avión nunca se mueve ni gira en pantalla: imagina cada giro.",
-        "Cada giro se aplica sobre la orientación que resultó del paso anterior.",
+        "Un solo viaje: el avión sólo se ve al inicio; después imagina cada giro.",
+        "Cada flecha se aplica sobre la orientación que resultó del paso anterior.",
+        "El rumbo real avanza aunque falles; cada paso se califica contra el rumbo real.",
         "Si el avión mira hacia abajo, su derecha es la izquierda de la pantalla.",
       ],
     },
@@ -342,41 +355,52 @@ export const AON_EXERCISES: AonExerciseDef[] = [
   {
     id: "memoria",
     name: "Memoria y simetría",
-    skill: "Memoria de trabajo bajo interferencia",
+    skill: "Memoria espacial bajo interferencia",
     description:
-      "Memoriza secuencias de puntos en una cuadrícula mientras resuelves retos visuales de simetría, rotación y lógica.",
+      "Aprende en 2 s dónde está el punto rojo entre puntos blancos, resuelve una tarea rápida de simetría, rotación o ecuación gráfica y, al final de la misión, toca en orden todos los puntos rojos.",
     icon: "brain",
+    // Práctica: 2 misiones al nivel elegido.
     practiceItems: 2,
+    practiceUnit: "misiones",
+    practiceTimed: true,
     practiceSec: 0,
+    // Examen continuo: misiones (≈1 min con 5 rojos) hasta que se acaba el reloj.
     examSec: 8 * 60,
-    examItems: 6,
+    examItems: 0,
     levelNotes: [
-      "3 puntos, posiciones sencillas y exposición amplia. Simetrías evidentes.",
-      "3 a 4 puntos y más variedad. Se incorporan rotaciones sencillas.",
-      "4 puntos y patrones variados. Simetría, rotación y razonamiento gráfico.",
-      "4 a 5 puntos en posiciones menos intuitivas y distractores similares.",
-      "5 o más puntos, secuencias largas y menos tiempo de recuperación.",
+      "5 rojos por misión, imágenes de 8 a 10 puntos. Tareas de simetría con 2-3 diferencias.",
+      "5 rojos, 8 a 10 puntos. Se suma la rotación de 90°; espejos como trampa.",
+      "5 rojos, 8 a 10 puntos. Simetría, rotación y ecuación gráfica (+) con 1-2 diferencias.",
+      "6 rojos, 9 a 11 puntos y pool más grande. Ecuaciones con + y −; recuperación de 16 s.",
+      "7 rojos, 10 a 12 puntos. Una sola diferencia en las tareas; recuperación de 18 s.",
     ],
-    examFinal: "Más información que memorizar y menos tiempo de exposición y recuperación.",
+    examFinal:
+      "7 rojos con imágenes de hasta 13 puntos, pool de 15 posiciones y diferencias mínimas.",
     tips: [
-      "Nombra cada posición (fila-columna) mientras aparece.",
-      "Repite la secuencia en tu mente entre reto y reto.",
-      "El orden cuenta: recupera los puntos en el mismo orden en que aparecieron.",
+      "Ancla el punto rojo a una referencia: esquina, borde o el centro del tablero.",
+      "Durante la tarea repasa en silencio la ruta de los rojos anteriores.",
+      "En la recuperación el orden cuenta: un rojo fuera de turno vale medio punto.",
     ],
     tutorial: {
       objective:
-        "Evalúa memoria visual y secuencial, razonamiento espacial y reconocimiento de patrones.",
-      goal: "Memoriza qué celdas se iluminan y en qué orden, responde los retos SÍ/NO y luego recupera la secuencia.",
+        "Evalúa memoria de trabajo visoespacial y secuencial mientras resuelves tareas que interfieren: simetría, rotación mental y razonamiento gráfico.",
+      goal: "En cada imagen aprende la posición del único punto rojo, responde SÍ o NO a la tarea y, al final, toca en orden las posiciones rojas dentro de un pool de puntos blancos.",
       controls: [
-        { keys: "Clic en celdas", action: "Marca las posiciones en el orden en que aparecieron." },
-        { keys: "S / N  o  botones", action: "Responde SÍ o NO en los retos intermedios." },
-        { keys: "Confirmar", action: "Envía la secuencia recordada." },
+        { keys: "S / N  o  botones", action: "Responde SÍ o NO a la tarea (7 s)." },
+        {
+          keys: "Toque o clic en puntos",
+          action: "Marca los puntos rojos en el orden en que aparecieron.",
+        },
+        { keys: "Deshacer · Retroceso", action: "Quita tu último toque." },
+        { keys: "Confirmar · Enter", action: "Envía la recuperación antes de los 14 s." },
       ],
-      demoIntro: "Haz una ronda corta: 3 puntos, un reto de simetría y la recuperación.",
+      demoIntro:
+        "Misión corta de 3 puntos rojos con una tarea de cada tipo: simetría (espejo entre los dos paneles 8 × 3), rotación (¿girar el panel derecho 90° en sentido horario da el izquierdo?) y ecuación gráfica (+ junta los segmentos). La imagen dura 4 s en vez de 2, y las tareas y la recuperación no tienen límite.",
       rules: [
-        "Cada ronda: memorización → retos visuales → recuperación.",
-        "Se evalúan por separado la ubicación y el orden de los puntos.",
-        "Puedes deshacer la última celda antes de confirmar.",
+        "Misión: N veces «imagen 2 s → tarea 7 s» (N = 5 a 7 rojos según el nivel) y después la recuperación (14 s, +2 s por cada rojo extra).",
+        "Simetría: el panel derecho debe ser el espejo exacto del izquierdo. Rotación: siempre 90° en sentido horario. Ecuación: + junta segmentos; − quita los de B.",
+        "Recuperación: rojo en su turno = 1 punto; rojo fuera de turno = ½. Score = 65 % recuperación + 35 % tareas.",
+        "Tarea sin respuesta en 7 s cuenta como omitida. En Examen no verás si acertaste.",
       ],
     },
   },
@@ -430,8 +454,13 @@ export const AON_EXERCISE_MAP = Object.fromEntries(AON_EXERCISES.map((e) => [e.i
 
 /** Duración mostrada en la tarjeta para cada modalidad. */
 export function aonDurationLabel(def: AonExerciseDef, mode: AonMode): string {
-  if (mode === "exam") return `${Math.round(def.examSec / 60)}′`;
-  if (def.practiceItems > 0) return `${def.practiceItems} ítems`;
+  if (mode === "exam") {
+    // 150 s → «2′ 30″» (redondear a minutos mostraba «3′»).
+    const m = Math.floor(def.examSec / 60);
+    const sec = Math.round(def.examSec % 60);
+    return sec ? `${m}′ ${sec}″` : `${m}′`;
+  }
+  if (def.practiceItems > 0) return `${def.practiceItems} ${def.practiceUnit ?? "ítems"}`;
   return `${Math.round(def.practiceSec)} s`;
 }
 

@@ -50,6 +50,15 @@ export class RtariError extends Error {
   code: RtariErrorCode;
   /** Datos extra del servidor (p. ej. cuántas sesiones lleva hoy). */
   detail?: Record<string, unknown>;
+  /**
+   * La sesión ya se cerró por este error (no se pudo arrancar).
+   *
+   * Un error `openai` puede ser un evento suelto de la charla, que no tumba la
+   * entrevista, o el rechazo al prepararla/conectarla, que sí. Sin esta marca
+   * la pantalla trataba los dos igual y se quedaba en la entrevista con una
+   * sesión muerta diciendo "Tu turno".
+   */
+  fatal = false;
 
   constructor(code: RtariErrorCode, message: string, detail?: Record<string, unknown>) {
     super(message);
@@ -139,6 +148,8 @@ export class RtariRealtimeSession {
   private usage: RealtimeUsage = { ...EMPTY_REALTIME_USAGE };
   private sessionId = "";
   private model = "";
+  /** Token del alumno, para poder liquidar al cerrar la pestaña sin esperas. */
+  private token = "";
   /** Ya se entregó el cierre a quien va a liquidar esta sesión. */
   private liquidada = false;
   /**
@@ -174,6 +185,11 @@ export class RtariRealtimeSession {
   private cancelada = false;
   /** Minutos que el servidor reservó para esta entrevista. */
   maxMinutos = 0;
+  /**
+   * Por qué se colgó sola una entrevista que ya estaba en curso: se acabó el
+   * tiempo reservado o se cayó la conexión. `null` si la colgó quien la usa.
+   */
+  motivoCierre: "tiempo" | "conexion" | null = null;
 
   constructor(cb: RtariCallbacks) {
     this.cb = cb;
@@ -190,7 +206,11 @@ export class RtariRealtimeSession {
     return {
       sessionId: this.sessionId,
       model: this.model,
-      durationSec: Math.round(this.elapsed() / 1000),
+      // Acotado al máximo del módulo: si el equipo se durmió a media
+      // entrevista el reloj de pared salta, y una duración fuera de rango hacía
+      // que el servidor rechazara la liquidación entera (y el costo no se
+      // bitacorizaba). El servidor de todos modos cobra como mucho lo reservado.
+      durationSec: Math.min(Math.round(this.elapsed() / 1000), RTARI_MAX_MINUTOS * 60),
       usage: { ...this.usage },
     };
   }
@@ -232,6 +252,7 @@ export class RtariRealtimeSession {
   }
 
   private fail(err: RtariError): never {
+    err.fatal = true;
     this.setEstado("error");
     this.cb.onError?.(err);
     this.stop();
@@ -254,6 +275,9 @@ export class RtariRealtimeSession {
     this.sessionId = secret.sessionId;
     this.model = secret.model;
     this.maxMinutos = secret.maxMinutos;
+    // Cerrar o recargar la pestaña no desmonta nada: sin esto la reserva
+    // completa se quedaba cobrada aunque la entrevista hubiera durado segundos.
+    if (typeof window !== "undefined") window.addEventListener("pagehide", this.alOcultarPagina);
     // A partir de aquí ya hay minutos reservados: si la sesión se canceló
     // durante la espera hay que soltarlos, no sólo dejar de conectarse.
     if (this.cancelada) return this.abortar();
@@ -299,6 +323,9 @@ export class RtariRealtimeSession {
     pc.ontrack = (e) => {
       const remoto = e.streams[0] ?? null;
       audioEl.srcObject = remoto;
+      // `autoplay` no siempre basta (Safari en iOS, pestañas sin gesto
+      // reciente): se pide la reproducción explícitamente.
+      if (remoto) void audioEl.play().catch(() => {});
       // Se graba la mezcla (alumno + sinodal) para que la entrevista pueda
       // escucharse después en la auditoría del panel.
       if (remoto) this.startRecording(mic, remoto);
@@ -313,6 +340,10 @@ export class RtariRealtimeSession {
 
     const disconnected = () => {
       if (this.cancelada || this.estado !== "en_curso") return;
+      this.motivoCierre = "conexion";
+      // Lo que ya estaba en la fila se entrega: la pantalla evalúa lo que se
+      // alcanzó a decir en vez de tirar la entrevista.
+      this.vaciarCola(true);
       this.stop();
       this.setEstado("terminada");
       this.cb.onError?.(new RtariError("red", "Se cortó la conexión con el sinodal."));
@@ -366,7 +397,9 @@ export class RtariRealtimeSession {
     // alumno ya no tiene saldo y la sesión sólo seguiría generando costo.
     const tope = Math.min(this.maxMinutos || RTARI_MAX_MINUTOS, RTARI_MAX_MINUTOS);
     this.cutoffTimer = setTimeout(() => {
-      if (this.estado === "en_curso") this.finish();
+      if (this.estado !== "en_curso") return;
+      this.motivoCierre = "tiempo";
+      this.finish();
     }, tope * 60_000);
 
     // El sinodal abre la entrevista en cuanto el canal está listo.
@@ -452,6 +485,7 @@ export class RtariRealtimeSession {
         new RtariError("sin_sesion", "Vuelve a iniciar sesión para practicar la entrevista."),
       );
     }
+    this.token = token;
 
     let res: Response;
     try {
@@ -595,6 +629,9 @@ export class RtariRealtimeSession {
   /** Libera micrófono, conexión y temporizadores. Es idempotente. */
   stop() {
     soltarElTurno(this);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.alOcultarPagina);
+    }
     this.cancelada = true;
     if (this.startedAt && !this.endedAt) this.endedAt = Date.now();
     this.cancelConnectionWait?.();
@@ -639,6 +676,33 @@ export class RtariRealtimeSession {
     void this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;
   }
+
+  /**
+   * La pestaña se cierra, recarga o navega fuera con la entrevista abierta.
+   *
+   * Ahí ya no corre la limpieza de React, así que se cuelga y se liquida aquí
+   * mismo con `keepalive`, que el navegador entrega aunque la página se vaya.
+   * Si la liquidación ya la tomó otro camino, `liquidada` lo impide.
+   */
+  private alOcultarPagina = () => {
+    this.stop();
+    const cierre = this.tomarCierre();
+    if (cierre && this.token) {
+      try {
+        void fetch("/api/rtari/settle", {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
+          body: JSON.stringify(cierre),
+        }).catch(() => {});
+      } catch {
+        /* sin red: la reserva queda cobrada, como antes */
+      }
+    }
+    // Lo que la pantalla tenga que hacer (evaluar lo que haya) sigue su curso
+    // si la página vuelve del bfcache.
+    this.setEstado("terminada");
+  };
 
   /* ── Eventos del canal de datos ── */
 
@@ -815,6 +879,9 @@ export class RtariRealtimeSession {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       this.recCtx = ctx;
+      // Safari (iOS) crea el contexto suspendido fuera de un gesto: sin esto
+      // la grabación de auditoría sale en silencio.
+      void ctx.resume().catch(() => {});
       const dest = ctx.createMediaStreamDestination();
       ctx.createMediaStreamSource(mic).connect(dest);
       ctx.createMediaStreamSource(remoto).connect(dest);
@@ -881,6 +948,7 @@ export class RtariRealtimeSession {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       this.audioCtx = ctx;
+      void ctx.resume().catch(() => {});
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 512;

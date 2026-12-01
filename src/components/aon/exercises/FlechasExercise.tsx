@@ -1,44 +1,39 @@
 /**
- * AON · Dirección con flechas.
+ * AON · Dirección con flechas — un solo viaje continuo (memoria de trabajo).
  *
- * Un avión visto desde arriba (nariz dorada, estabilizadores en la cola) con
- * su orientación inicial y una secuencia de flechas que son GIROS RELATIVOS
- * al avión. El avión nunca se mueve ni gira en pantalla.
+ * Paso 0: el avión renderizado en 3D aparece en el dial con su orientación y
+ * se pregunta hacia dónde mira. Después el avión NO vuelve a mostrarse: cada
+ * paso enseña UNA sola flecha (giro relativo a la orientación actual:
+ * ↑ mantener · → derecha · ← izquierda · ↓ media vuelta) y se pregunta la nueva
+ * orientación. El usuario mantiene el rumbo en mente y le suma cada giro.
  *
- * Niveles 1-3: avión y todas las flechas visibles en una fila horizontal.
- * Niveles 4-5 y reto final: se muestra la orientación inicial, luego cada
- * flecha sola en el dial (desaparece antes de la siguiente). Nivel 4 conserva
- * una miniatura del avión inicial como referencia; nivel 5 y reto la ocultan.
+ * La orientación real siempre avanza con la flecha, responda lo que responda
+ * el usuario; cada paso se califica contra ella. Los niveles cambian qué
+ * flechas aparecen, cuánto tiempo se ve la flecha y la ventana de respuesta.
+ * En Examen la progresión 1→5→reto final recorre el MISMO viaje (no se
+ * reinicia la orientación ni se vuelve a ver el avión).
+ *
  * Respuesta: ARRIBA / DERECHA / ABAJO / IZQUIERDA con clic o flechas del
- * teclado. Nivel 5 y reto final tienen ventana de respuesta limitada.
- *
- * Práctica/Tutorial: retroalimentación con la orientación final correcta y el
- * paso a paso. Examen: reloj global, sin retroalimentación.
+ * teclado. Práctica: tras cada paso se revela brevemente la orientación
+ * correcta (para resincronizar) y el viaje sigue solo. Tutorial: explicación
+ * de cada paso y avance manual. Examen: confirmación neutra, sin revelar.
  */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
-import {
+  ARROW_GLYPH,
   ARROW_NAME,
+  FLECHAS_GAP_SEC,
   FLECHAS_TUTORIAL,
   FLECHAS_TUTORIAL_PARAMS,
   HEADING_LABEL,
   flechasLevelLabel,
   flechasParams,
-  flechasSession,
-  lengthBucket,
-  stepHeadings,
-  turnCount,
-  turnsBucket,
+  flechasTrip,
+  longestStreak,
+  stepKindLabel,
   type Arrow,
-  type FlechasItem,
   type FlechasParams,
+  type FlechasStep,
   type Heading,
 } from "@/modules/aon/flechas";
 import { fmtSec, mean, pct, tallyRow } from "@/modules/aon/report";
@@ -48,13 +43,16 @@ import { useAonFx } from "../fx";
 import { AonFrame, FeedbackBox, useElapsed, useExamClock, useInterruptions, useKeys } from "../kit";
 import "./flechas.css";
 
-type Phase = "intro" | "seq" | "answer" | "feedback" | "gap";
+/** answer = estímulo y teclas activas · feedback = revelado (Práctica/Tutorial) · gap = pausa en blanco. */
+type Phase = "answer" | "feedback" | "gap";
 
 interface Rec {
-  item: FlechasItem;
+  step: FlechasStep;
   chosen: Heading | null;
   rt: number | null;
   ok: boolean;
+  /** El paso anterior fue un error u omisión (¿se resincronizó?). */
+  afterMiss: boolean;
 }
 
 const ARROW_ROT: Record<Arrow, number> = { up: 0, right: 90, down: 180, left: 270 };
@@ -70,6 +68,9 @@ const PAD: { h: Heading; area: string; arrow: Arrow }[] = [
   { h: 90, area: "right", arrow: "right" },
   { h: 180, area: "down", arrow: "down" },
 ];
+/** Práctica: duración del revelado antes del paso siguiente (ms). */
+const REVEAL_OK_MS = 450;
+const REVEAL_MISS_MS = 1300;
 
 /** Silueta vectorial de respaldo (nariz hacia arriba, 0°) si el sprite no carga. */
 const PLANE_BODY =
@@ -80,15 +81,7 @@ const PLANE_BODY =
  * ARRIBA a 0°, así que rotarlo exactamente `heading` grados da la orientación
  * exacta. Nunca se anima la rotación (el avión no gira en pantalla).
  */
-function Plane({
-  heading,
-  className,
-  flat = false,
-}: {
-  heading: Heading;
-  className?: string;
-  flat?: boolean;
-}) {
+function Plane({ heading, className }: { heading: Heading; className?: string }) {
   const [broken, setBroken] = useState(false);
   if (broken) {
     return (
@@ -101,7 +94,7 @@ function Plane({
   }
   return (
     <img
-      src={flat ? AON_SPRITES.planeTopFlat : AON_SPRITES.planeTop}
+      src={AON_SPRITES.planeTop}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -192,37 +185,34 @@ function Dial({
 export function FlechasExercise(props: AonRunProps) {
   const { mode, level, seed, examSec, items, onFinish, onQuit } = props;
   const exam = mode === "exam";
-  const fx = useAonFx();
   const tutorial = mode === "tutorial";
-  const list = useMemo(
-    () =>
-      tutorial ? FLECHAS_TUTORIAL : flechasSession(seed, mode, level, Math.max(1, items || 8)),
+  const fx = useAonFx();
+  const trip = useMemo(
+    () => (tutorial ? FLECHAS_TUTORIAL : flechasTrip(seed, mode, level, Math.max(2, items || 20))),
     [tutorial, seed, mode, level, items],
   );
+  const steps = trip.steps;
   const paramsOf = useCallback(
-    (it: FlechasItem): FlechasParams =>
-      tutorial ? FLECHAS_TUTORIAL_PARAMS : flechasParams(it.level),
+    (st: FlechasStep): FlechasParams =>
+      tutorial ? FLECHAS_TUTORIAL_PARAMS : flechasParams(st.level),
     [tutorial],
   );
 
-  const firstPhase = (it: FlechasItem): Phase =>
-    paramsOf(it).presentation === "all" ? "answer" : "intro";
   const [idx, setIdx] = useState(0);
-  const [phase, setPhase] = useState<Phase>(() => firstPhase(list[0]));
-  const [step, setStep] = useState(0);
+  const [phase, setPhase] = useState<Phase>("answer");
+  const [arrowShown, setArrowShown] = useState(true);
   const [choice, setChoice] = useState<Heading | null>(null);
   /** Tecla recién pulsada (anima la pulsación también con el teclado). */
   const [pressed, setPressed] = useState<Heading | null>(null);
   const keyEls = useRef<Partial<Record<Heading, HTMLButtonElement | null>>>({});
 
-  const item = list[idx];
-  const p = paramsOf(item);
+  const step = steps[idx];
+  const p = paramsOf(step);
   const idxRef = useRef(0);
-  const phaseRef = useRef<Phase>(phase);
-  phaseRef.current = phase;
+  const phaseRef = useRef<Phase>("answer");
   const answerStart = useRef(performance.now());
   const records = useRef<Rec[]>([]);
-  const maxLevel = useRef<AonLevel>(list[0].level);
+  const maxLevel = useRef<AonLevel>(steps[0].level);
   const finished = useRef(false);
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
@@ -231,30 +221,23 @@ export function FlechasExercise(props: AonRunProps) {
     if (finished.current) return;
     finished.current = true;
     const recs = records.current;
-    const total = list.length;
+    const total = steps.length;
     const answered = recs.filter((r) => r.chosen !== null);
     const correct = recs.filter((r) => r.ok).length;
     const incorrect = answered.length - correct;
     const omitted = total - correct - incorrect;
     const rts = answered.map((r) => r.rt ?? 0);
     const breakdown: AonBreakdownRow[] = [];
+    for (const r of recs) tallyRow(breakdown, "Nivel", flechasLevelLabel(r.step.level), r.ok);
+    for (const r of recs) tallyRow(breakdown, "Instrucción", stepKindLabel(r.step.arrow), r.ok);
     for (const r of recs) {
-      const it = r.item;
+      if (r.step.index === 0) continue;
       tallyRow(
         breakdown,
-        "Orientación inicial",
-        it.initial === 0 ? "Inicio ARRIBA" : "Otra orientación inicial",
+        "Continuidad",
+        r.afterMiss ? "Paso tras un error u omisión" : "Paso tras un acierto",
         r.ok,
       );
-      tallyRow(
-        breakdown,
-        "Medias vueltas",
-        it.arrows.includes("down") ? "Con ↓ (media vuelta)" : "Sin ↓",
-        r.ok,
-      );
-      tallyRow(breakdown, "Longitud", lengthBucket(it.arrows.length), r.ok);
-      tallyRow(breakdown, "Giros", turnsBucket(turnCount(it.arrows)), r.ok);
-      tallyRow(breakdown, "Nivel", flechasLevelLabel(it.level), r.ok);
     }
     const acc = (f: (r: Rec) => boolean) => {
       const sub = recs.filter(f);
@@ -262,7 +245,8 @@ export function FlechasExercise(props: AonRunProps) {
         ? `${pct(sub.filter((r) => r.ok).length, sub.length)}% (${sub.length})`
         : "—";
     };
-    const avgRt = mean(rts);
+    const streak = longestStreak(recs.map((r) => r.ok));
+    const afterMiss = recs.filter((r) => r.afterMiss);
     onFinish({
       total,
       correct,
@@ -279,95 +263,102 @@ export function FlechasExercise(props: AonRunProps) {
           higherIsBetter: true,
         },
         {
-          key: "correct",
-          label: "Respuestas correctas",
-          value: `${correct}/${total}`,
+          key: "streak",
+          label: "Racha máxima",
+          value: `${streak} pasos`,
+          hint: "Pasos consecutivos con la orientación correcta: mide cuánto sostienes el rumbo en mente.",
           higherIsBetter: true,
         },
-        { key: "incorrect", label: "Incorrectas", value: String(incorrect), higherIsBetter: false },
+        {
+          key: "acc_after_miss",
+          label: "Tras un error",
+          value: acc((r) => r.afterMiss),
+          hint: "Precisión en los pasos justo después de un error u omisión: capacidad de recuperar el rumbo real.",
+          higherIsBetter: true,
+        },
         {
           key: "omitted",
           label: "Omisiones",
           value: String(omitted),
-          hint: "Sin respuesta a tiempo o reactivos no alcanzados.",
+          hint: "Sin respuesta dentro de la ventana o pasos no alcanzados.",
           higherIsBetter: false,
         },
-        { key: "rt", label: "Tiempo de respuesta", value: fmtSec(avgRt), higherIsBetter: false },
         {
-          key: "acc_initial_up",
-          label: "Precisión · inicio ARRIBA",
-          value: acc((r) => r.item.initial === 0),
-          higherIsBetter: true,
-        },
-        {
-          key: "acc_initial_other",
-          label: "Precisión · otra orientación inicial",
-          value: acc((r) => r.item.initial !== 0),
-          higherIsBetter: true,
+          key: "rt",
+          label: "Tiempo por paso",
+          value: fmtSec(mean(rts)),
+          hint: "Promedio desde que aparece la flecha hasta tu respuesta.",
+          higherIsBetter: false,
         },
         {
           key: "acc_half_turns",
-          label: "Precisión · con medias vueltas",
-          value: acc((r) => r.item.arrows.includes("down")),
+          label: "Medias vueltas ↓",
+          hint: "Precisión en los pasos con media vuelta.",
+          value: acc((r) => r.step.arrow === "down"),
           higherIsBetter: true,
         },
         {
-          key: "acc_long",
-          label: "Precisión · secuencias de 6+",
-          value: acc((r) => r.item.arrows.length >= 6),
+          key: "acc_hidden",
+          label: "Flecha oculta",
+          value: acc((r) => r.step.arrow !== null && paramsOf(r.step).arrowSec !== null),
+          hint: "Precisión cuando la flecha se apaga antes de responder (nivel 3+).",
           higherIsBetter: true,
         },
       ],
       breakdown,
       interruptions: interruptions.current,
       raw: {
-        items: total,
+        steps: total,
         presented: recs.length,
         answered: answered.length,
         timeouts: recs.length - answered.length,
         unreached: total - recs.length,
-        meanLength: mean(recs.map((r) => r.item.arrows.length)) ?? 0,
-        initialUpCount: recs.filter((r) => r.item.initial === 0).length,
-        halfTurnItems: recs.filter((r) => r.item.arrows.includes("down")).length,
+        initialHeading: trip.initial,
+        longestStreak: streak,
+        afterMissSteps: afterMiss.length,
+        afterMissCorrect: afterMiss.filter((r) => r.ok).length,
+        halfTurnSteps: recs.filter((r) => r.step.arrow === "down").length,
       },
     });
-  }, [list, onFinish, elapsed, interruptions]);
+  }, [steps, trip.initial, onFinish, elapsed, interruptions, paramsOf]);
 
   const remaining = useExamClock(exam ? examSec : null, finish);
 
-  const startItem = useCallback(
+  const startStep = useCallback(
     (i: number) => {
-      const it = list[i];
+      const st = steps[i];
       idxRef.current = i;
-      if (it.level > maxLevel.current) maxLevel.current = it.level;
-      const ph = paramsOf(it).presentation === "all" ? "answer" : "intro";
-      if (ph === "answer") answerStart.current = performance.now();
-      phaseRef.current = ph;
+      if (st.level > maxLevel.current) maxLevel.current = st.level;
+      answerStart.current = performance.now();
+      phaseRef.current = "answer";
       setIdx(i);
-      setStep(0);
       setChoice(null);
       setPressed(null);
-      setPhase(ph);
+      setArrowShown(true);
+      setPhase("answer");
     },
-    [list, paramsOf],
+    [steps],
   );
 
   const next = useCallback(() => {
     if (finished.current) return;
     const i = idxRef.current + 1;
-    if (i >= list.length) finish();
-    else startItem(i);
-  }, [list.length, finish, startItem]);
+    if (i >= steps.length) finish();
+    else startStep(i);
+  }, [steps.length, finish, startStep]);
 
   const resolve = useCallback(
     (h: Heading | null) => {
       if (phaseRef.current !== "answer" || finished.current) return;
-      const it = list[idxRef.current];
+      const st = steps[idxRef.current];
+      const prev = records.current[records.current.length - 1];
+      const ok = h === st.heading;
       records.current.push({
-        item: it,
+        step: st,
         chosen: h,
         rt: h === null ? null : (performance.now() - answerStart.current) / 1000,
-        ok: h === it.answer,
+        ok,
+        afterMiss: !!prev && !prev.ok,
       });
       const ph: Phase = exam ? "gap" : "feedback";
       phaseRef.current = ph;
@@ -379,10 +370,10 @@ export function FlechasExercise(props: AonRunProps) {
       } else {
         setPressed(h);
         fx.sfx("ui_select");
-        fx.feedback(h === it.answer ? "correct" : "wrong", keyEls.current[h]);
+        fx.feedback(ok ? "correct" : "wrong", keyEls.current[h]);
       }
     },
-    [list, exam, fx],
+    [steps, exam, fx],
   );
 
   // Refs a las acciones vigentes: un re-render del padre no reinicia los temporizadores.
@@ -391,165 +382,137 @@ export function FlechasExercise(props: AonRunProps) {
   const nextRef = useRef(next);
   nextRef.current = next;
 
-  // Temporización de la presentación secuencial, la ventana de respuesta y la pausa entre reactivos.
+  const rec = phase === "feedback" ? records.current[records.current.length - 1] : null;
+  const lastOk = rec?.ok ?? false;
+
+  // Temporización: flecha visible, ventana de respuesta, revelado y pausa entre pasos.
   useEffect(() => {
     if (finished.current) return;
-    let ms: number | null = null;
-    let fn: (() => void) | null = null;
-    if (phase === "intro") {
-      ms = p.introSec * 1000;
-      fn = () => {
-        setStep(0);
-        setPhase("seq");
-      };
-    } else if (phase === "seq") {
-      const visible = step % 2 === 0;
-      const k = Math.floor(step / 2);
-      ms = (visible ? p.showSec : p.gapSec) * 1000;
-      fn = () => {
-        if (!visible && k + 1 >= item.arrows.length) {
-          answerStart.current = performance.now();
-          setPhase("answer");
-        } else setStep(step + 1);
-      };
-    } else if (phase === "answer" && p.answerSec !== null) {
-      ms = p.answerSec * 1000;
-      fn = () => resolveRef.current(null);
+    const ids: number[] = [];
+    if (phase === "answer") {
+      if (step.arrow !== null && p.arrowSec !== null) {
+        ids.push(window.setTimeout(() => setArrowShown(false), p.arrowSec * 1000));
+      }
+      if (p.answerSec !== null) {
+        ids.push(window.setTimeout(() => resolveRef.current(null), p.answerSec * 1000));
+      }
     } else if (phase === "gap") {
-      ms = 350;
-      fn = () => nextRef.current();
+      ids.push(window.setTimeout(() => nextRef.current(), FLECHAS_GAP_SEC * 1000));
+    } else if (phase === "feedback" && !tutorial) {
+      ids.push(window.setTimeout(() => nextRef.current(), lastOk ? REVEAL_OK_MS : REVEAL_MISS_MS));
     }
-    if (ms === null || !fn) return;
-    const id = window.setTimeout(fn, ms);
-    return () => window.clearTimeout(id);
-  }, [phase, step, idx, p, item]);
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [phase, idx, step.arrow, p, tutorial, lastOk]);
 
-  // Banner de fase del examen cuando cambia el nivel presentado.
+  // Banner de fase del examen cuando cambia el nivel del paso.
   useEffect(() => {
-    fx.phase(item.level);
-  }, [fx, item.level]);
+    fx.phase(step.level);
+  }, [fx, step.level]);
 
-  // Cada flecha de la presentación secuencial suena con un tono que sube un poco.
+  // Cada estímulo nuevo (avión o flecha) suena.
   useEffect(() => {
-    if (phase !== "seq" || step % 2 !== 0) return;
-    const k = Math.floor(step / 2);
-    fx.sfx("arrow_blip", { rate: Math.min(1.35, 1 + k * 0.045) });
-  }, [fx, phase, step]);
+    fx.sfx("arrow_blip", { rate: idx === 0 ? 0.85 : 1 });
+  }, [fx, idx]);
 
   useKeys((e) => {
     const h = KEY_TO_HEADING[e.key];
     if (h !== undefined) {
       e.preventDefault();
-      if (phase === "answer") resolve(h);
-    } else if (phase === "feedback" && (e.key === "Enter" || e.key === " ")) {
+      // Mantener la tecla pulsada no debe responder los pasos siguientes.
+      if (phase === "answer" && !e.repeat) resolve(h);
+    } else if (tutorial && phase === "feedback" && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       next();
     }
   });
 
-  const sequential = p.presentation === "sequential";
-  const rec = phase === "feedback" ? records.current[records.current.length - 1] : null;
-  const shownArrow: Arrow | null =
-    phase === "seq" && step % 2 === 0 ? item.arrows[Math.floor(step / 2)] : null;
-  const last = idx === list.length - 1;
+  const last = idx === steps.length - 1;
+  const prevHeading: Heading = idx === 0 ? trip.initial : steps[idx - 1].heading;
 
-  let dialLabel: string;
-  let dialContent: ReactNode;
   let caption: string;
-  // El envoltorio aparece con escala/opacidad; la rotación del sprite es fija.
-  const bigPlane = (
-    <span key={`plane-${idx}`} className="ax-flechas-plane-wrap">
-      <Plane heading={item.initial} className="ax-flechas-plane" />
-    </span>
-  );
-  if (!sequential || phase === "intro") {
+  let dialLabel: string;
+  let dialContent: ReactNode = null;
+  if (step.arrow === null) {
     caption = "ORIENTACIÓN INICIAL";
-    dialLabel = `Avión mirando hacia ${HEADING_LABEL[item.initial]}`;
-    dialContent = bigPlane;
-  } else if (phase === "seq") {
-    const k = Math.floor(step / 2);
-    caption = `INSTRUCCIÓN ${k + 1}`;
-    dialLabel = shownArrow
-      ? `Instrucción ${k + 1}: ${ARROW_NAME[shownArrow]}`
-      : "Instrucción siguiente";
-    dialContent = shownArrow ? (
-      <ArrowIcon key={step} arrow={shownArrow} className="ax-flechas-arrow is-big" />
-    ) : null;
+    dialLabel =
+      phase === "answer" ? `Avión mirando hacia ${HEADING_LABEL[trip.initial]}` : "Dial vacío";
+    if (phase === "answer") {
+      // El envoltorio aparece con escala/opacidad; la rotación del sprite es fija.
+      dialContent = (
+        <span className="ax-flechas-plane-wrap">
+          <Plane heading={trip.initial} className="ax-flechas-plane" />
+        </span>
+      );
+    }
   } else {
-    caption = "SECUENCIA TERMINADA";
-    dialLabel = "Secuencia terminada";
-    dialContent = (
-      <span key={`q-${idx}`} className="ax-flechas-qmark">
-        ?
-      </span>
-    );
+    caption = `INSTRUCCIÓN ${idx}`;
+    if (phase !== "answer") {
+      dialLabel = "Dial vacío";
+    } else if (arrowShown) {
+      dialLabel = `Instrucción ${idx}: ${ARROW_NAME[step.arrow]}`;
+      dialContent = (
+        <ArrowIcon key={`a-${idx}`} arrow={step.arrow} className="ax-flechas-arrow is-big" />
+      );
+    } else {
+      dialLabel = "Flecha oculta: responde de memoria";
+      dialContent = (
+        <span key={`q-${idx}`} className="ax-flechas-qmark">
+          ?
+        </span>
+      );
+    }
   }
-  const showRef = sequential && !p.hideAircraft && phase !== "intro";
 
   const tag = exam
     ? "EXAMEN · ORIENTACIÓN RELATIVA"
     : tutorial
-      ? `TUTORIAL · EJEMPLO ${idx + 1} DE ${list.length}`
-      : `PRÁCTICA · NIVEL ${item.level}`;
+      ? `TUTORIAL · PASO ${idx + 1} DE ${steps.length}`
+      : `PRÁCTICA · NIVEL ${step.level}`;
 
-  const steps = rec ? stepHeadings(rec.item.initial, rec.item.arrows) : [];
+  // Práctica: línea breve de revelado (no bloquea; el viaje sigue solo).
+  let result: ReactNode = null;
+  if (rec && !tutorial) {
+    const real = HEADING_LABEL[rec.step.heading];
+    result = (
+      <p className={`ax-flechas-result ${rec.ok ? "is-ok" : "is-bad"}`} role="status">
+        {rec.ok
+          ? `Correcto · ${real}`
+          : `${rec.chosen === null ? "Tiempo agotado" : "Incorrecto"} · el avión mira hacia ${real}: sigue desde ahí`}
+      </p>
+    );
+  }
 
   return (
     <AonFrame
       title="Dirección con flechas"
       mode={mode}
-      badge={exam ? `PASO ${idx + 1}` : `PASO ${idx + 1}/${list.length}`}
+      badge={exam ? `PASO ${idx + 1}` : `PASO ${idx + 1}/${steps.length}`}
       remainingSec={remaining}
       totalSec={examSec}
       tag={tag}
-      hint="Usa las flechas del teclado ↑ ↓ ← → o haz clic para responder"
+      hint="Suma cada flecha al rumbo que llevas en mente · Responde con ↑ ↓ ← → o con clic"
       onQuit={onQuit}
     >
       <div className="ax-flechas">
         <div className="ax-flechas-caption">{caption}</div>
         <div className="ax-flechas-top">
-          {showRef && (
-            <div
-              className="ax-flechas-ref"
-              aria-label={`Referencia: inicio ${HEADING_LABEL[item.initial]}`}
-              role="img"
-            >
-              <Plane heading={item.initial} className="ax-flechas-plane is-mini" />
-              <small>INICIO</small>
-            </div>
-          )}
-          <Dial
-            label={dialLabel}
-            pulse={`${idx}-${phase === "seq" ? step : phase === "intro" || !sequential ? "p" : phase}`}
-            active={phase !== "gap" && dialContent !== null}
-          >
-            {phase === "gap" ? null : dialContent}
+          <Dial label={dialLabel} pulse={String(idx)} active={dialContent !== null}>
+            {dialContent}
           </Dial>
         </div>
-        {!sequential && (
-          <ol className="ax-flechas-seq" aria-label="Secuencia de giros">
-            {item.arrows.map((a, i) => (
-              <li
-                key={`${idx}-${i}`}
-                aria-label={`${i + 1}: ${ARROW_NAME[a]}`}
-                style={{ "--ax-i": i } as CSSProperties}
-              >
-                <ArrowIcon arrow={a} className="ax-flechas-arrow" />
-              </li>
-            ))}
-          </ol>
-        )}
-        <p className="ax-flechas-q">¿Hacia dónde apunta ahora?</p>
-        {phase === "answer" && p.answerSec !== null && (
-          <div className="ax-flechas-timebar" aria-hidden="true">
+        <p className="ax-flechas-q">
+          {step.arrow === null ? "¿Hacia dónde mira el avión?" : "¿Hacia dónde apunta ahora?"}
+        </p>
+        <div className="ax-flechas-timebar" aria-hidden="true">
+          {phase === "answer" && p.answerSec !== null && (
             <i key={idx} style={{ animationDuration: `${p.answerSec}s` }} />
-          </div>
-        )}
-        <div className="ax-flechas-pad" role="group" aria-label="Orientación final">
+          )}
+        </div>
+        <div className="ax-flechas-pad" role="group" aria-label="Orientación">
           {PAD.map(({ h, area, arrow }) => {
             let cls = `cx-key ax-flechas-key is-${area}`;
             if (rec) {
-              if (h === rec.item.answer) cls += " is-correct";
+              if (h === rec.step.heading) cls += " is-correct";
               else if (h === rec.chosen) cls += " is-wrong";
               else cls += " is-dim";
             } else if (phase === "gap" && h === choice) cls += " is-selected";
@@ -573,44 +536,37 @@ export function FlechasExercise(props: AonRunProps) {
             );
           })}
         </div>
-        {rec && (
+        {!tutorial && !exam && <div className="ax-flechas-result-slot">{result}</div>}
+        {rec && tutorial && (
           <FeedbackBox
             ok={rec.ok}
             title={
               rec.chosen === null
-                ? `Tiempo agotado · era ${HEADING_LABEL[rec.item.answer]}`
+                ? `Sin respuesta · era ${HEADING_LABEL[rec.step.heading]}`
                 : rec.ok
-                  ? `Correcto · ${HEADING_LABEL[rec.item.answer]}`
-                  : `Incorrecto · era ${HEADING_LABEL[rec.item.answer]}`
+                  ? `Correcto · ${HEADING_LABEL[rec.step.heading]}`
+                  : `Incorrecto · era ${HEADING_LABEL[rec.step.heading]}`
             }
             onNext={next}
-            nextLabel={
-              last
-                ? tutorial
-                  ? "Terminar (Enter)"
-                  : "Ver resultados (Enter)"
-                : "Siguiente (Enter)"
-            }
+            nextLabel={last ? "Terminar (Enter)" : "Siguiente (Enter)"}
           >
-            <ol className="ax-flechas-steps" aria-label="Paso a paso">
-              <li>
-                <Plane heading={rec.item.initial} className="ax-flechas-plane is-step" flat />
-                <span>
-                  <small>INICIO</small>
-                  {HEADING_LABEL[rec.item.initial]}
-                </span>
-              </li>
-              {rec.item.arrows.map((a, i) => (
-                <li key={i} style={{ "--ax-i": i + 1 } as CSSProperties}>
-                  <ArrowIcon arrow={a} className="ax-flechas-arrow is-step" />
-                  <Plane heading={steps[i]} className="ax-flechas-plane is-step" flat />
-                  <span>
-                    <small>{ARROW_NAME[a]}</small>
-                    {HEADING_LABEL[steps[i]]}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            {rec.step.arrow === null ? (
+              <>
+                El avión mira hacia <strong>{HEADING_LABEL[rec.step.heading]}</strong>. A partir de
+                ahora ya no lo verás: guarda esa orientación en mente y súmale cada flecha.
+              </>
+            ) : (
+              <span className="ax-flechas-eq">
+                <strong>{HEADING_LABEL[prevHeading]}</strong>
+                <span>+</span>
+                <ArrowIcon arrow={rec.step.arrow} className="ax-flechas-arrow is-step" />
+                <small>
+                  {ARROW_GLYPH[rec.step.arrow]} {ARROW_NAME[rec.step.arrow]}
+                </small>
+                <span>=</span>
+                <strong>{HEADING_LABEL[rec.step.heading]}</strong>
+              </span>
+            )}
           </FeedbackBox>
         )}
       </div>

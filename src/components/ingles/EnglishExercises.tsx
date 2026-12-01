@@ -316,24 +316,6 @@ function Hub({
         </article>
       </div>
 
-      <section className="cx-screen" style={{ marginTop: 22, padding: "18px 20px" }}>
-        <span className="cx-eyebrow">Levels · CEFR reference</span>
-        <div className="en-levels">
-          {ENGLISH_LEVELS.map((l) => (
-            <div key={l.n}>
-              <strong>
-                Level {l.n} <em>{l.cefr}</em>
-              </strong>
-              <small>{l.summary}</small>
-            </div>
-          ))}
-        </div>
-        <p className="ax-muted" style={{ margin: "10px 0 0" }}>
-          FlightPath design bands referenced to the CEFR. They are not an official CEFR or ICAO
-          certification.
-        </p>
-      </section>
-
       {sessions.length > 0 && (
         <section className="cx-screen" style={{ marginTop: 16, padding: "18px 20px" }}>
           <div
@@ -500,6 +482,11 @@ function Brief({
                   <li>ATC: listen first — the options stay hidden. Use the play counter wisely.</li>
                   <li>Press CONTINUE to see four similar transmissions; pick the one you heard.</li>
                   <li>Once the options appear, the audio is gone and you can’t go back.</li>
+                  <li>
+                    From Level 3 you’ll hear real recordings of U.S. controllers (courtesy of the
+                    FAA, public domain) mixed with AI voices with different accents — some with
+                    radio static, just like on frequency.
+                  </li>
                 </>
               ) : (
                 <li>{def?.instruction} Four options, only one is correct.</li>

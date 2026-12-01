@@ -57,35 +57,6 @@
     radial-gradient(120% 120% at 100% 0%, rgba(199, 160, 82, 0.22), transparent 55%),
     linear-gradient(160deg, #0d2a52, #061226);
 }
-.en-levels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-.en-levels div {
-  padding: 10px 12px;
-  border: 1px solid var(--cx-line);
-  border-radius: 10px;
-  background: rgba(3, 10, 24, 0.4);
-}
-.en-levels strong {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 0.82rem;
-  color: var(--cx-ink);
-}
-.en-levels em {
-  margin-left: 6px;
-  font-family: var(--cx-mono);
-  font-style: normal;
-  color: var(--cx-gold);
-}
-.en-levels small {
-  font-size: 0.74rem;
-  line-height: 1.45;
-  color: var(--cx-ink-2);
-}
 .en-row {
   width: 100%;
   border: none;
@@ -367,19 +338,6 @@
   }
   .en-vhf-controls .ax-next-btn {
     white-space: nowrap;
-  }
-  .en-levels {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .en-levels small {
-    display: block;
-    line-height: 1.4;
-  }
-}
-@media (max-width: 400px) {
-  .en-levels {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 420px) {

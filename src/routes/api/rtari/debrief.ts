@@ -52,12 +52,20 @@ export const Route = createFileRoute("/api/rtari/debrief")({
 
         const profile = await loadRouteProfile(auth);
         if (!profile.isPro) return json({ error: "requiere_pro" }, 402);
+        // The evaluation is what the student paid voice minutes for, so a run
+        // whose reward evidence is missing or out of order (e.g. the
+        // fire-and-forget "connected" mark never landed) is still evaluated;
+        // it just isn't linked to the practice run. Rejecting it with 400 left
+        // a finished interview without its debrief.
+        let linkedRun = false;
         if (parsed.sessionId) {
           try {
             const { practiceRun } = await import("@/lib/fp/practice.server");
             const run = await practiceRun(auth.userId, parsed.sessionId);
-            if (run.kind !== "rtari" || !["closed", "completed"].includes(run.state)
-              || JSON.stringify(run.config.questionIds) !== JSON.stringify(parsed.questionIds)) return json({ error: "invalid_session" }, 400);
+            linkedRun =
+              run.kind === "rtari" &&
+              ["closed", "completed"].includes(run.state) &&
+              JSON.stringify(run.config.questionIds) === JSON.stringify(parsed.questionIds);
           } catch {
             // Legacy/unregistered interviews can still be evaluated, but cannot claim new rewards.
           }
@@ -113,13 +121,20 @@ export const Route = createFileRoute("/api/rtari/debrief")({
         });
 
         if (!debrief) return json({ error: "ilegible" }, 502);
-        if (parsed.sessionId) {
+        if (parsed.sessionId && linkedRun) {
           try {
             const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
             const db = supabaseAdmin as any;
             // Separate column: simultaneous evaluation cannot overwrite verified practice evidence.
-            await db.from("fp_practice_runs").update({ debrief }).eq("id", parsed.sessionId).eq("user_id", auth.userId).eq("kind", "rtari");
-          } catch (error) { console.warn("[FlightPoints] Linked evaluation persistence unavailable", error); }
+            await db
+              .from("fp_practice_runs")
+              .update({ debrief })
+              .eq("id", parsed.sessionId)
+              .eq("user_id", auth.userId)
+              .eq("kind", "rtari");
+          } catch (error) {
+            console.warn("[FlightPoints] Linked evaluation persistence unavailable", error);
+          }
         }
         return json({ debrief });
       },

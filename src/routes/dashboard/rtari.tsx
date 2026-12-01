@@ -17,7 +17,7 @@
  * el banco ni la calificación provienen de ninguna autoridad, y FlightPath no
  * está afiliada a la AFAC.
  */
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { Microphone } from "@phosphor-icons/react";
 import { LaunchButton } from "@/components/flightdeck/FlightDeck";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -45,6 +45,7 @@ import { rewardRtari } from "@/lib/fp/practice-client";
 import { getStripe, getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import {
   fetchSaldo,
+  fetchSaldoCompra,
   requestDebrief,
   settleSessionDetallado,
   type RtariSaldoInfo,
@@ -343,6 +344,7 @@ function HistorialRow({ s, onVer }: { s: RtariSessionRecord; onVer: () => void }
 
 function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
   const user = useSessionUser();
+  const navigate = useNavigate();
   const pro = isPaid(user);
   const soportado = useMemo(() => soportaEntrevista(), []);
 
@@ -365,6 +367,28 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     onBusyChange?.(fase === "entrevista" || fase === "evaluando");
     return () => onBusyChange?.(false);
   }, [fase, onBusyChange]);
+  // Salir de la ruta a media entrevista la cuelga y tira la transcripción. Los
+  // atajos de la cabina (Esc = hub, Q/E = otra sección) lo hacían con una sola
+  // tecla suelta; aquí se apagan mientras se habla, y cualquier otra salida
+  // (pestañas, hub, cerrar la pestaña) pide confirmación.
+  useEffect(() => {
+    if (fase !== "entrevista") return;
+    const guard = (event: KeyboardEvent) => {
+      const k = event.key.toLowerCase();
+      if (k === "escape" || k === "q" || k === "e") event.preventDefault();
+    };
+    window.addEventListener("keydown", guard, true);
+    return () => window.removeEventListener("keydown", guard, true);
+  }, [fase]);
+  useBlocker({
+    shouldBlockFn: () =>
+      fase === "entrevista" &&
+      !window.confirm(
+        "Tu entrevista sigue en curso. Si sales ahora se cuelga y no se evalúa. ¿Salir de todos modos?",
+      ),
+    enableBeforeUnload: () => fase === "entrevista",
+    disabled: fase !== "entrevista",
+  });
   const [numPreguntas, setNumPreguntas] = useState<number>(RTARI_PRESETS_PREGUNTAS[1]);
   const [bloque, setBloque] = useState<RtariBloque | "todos">("todos");
   const [voice, setVoice] = useState<RtariVoice>("marin");
@@ -397,20 +421,40 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
 
   // Vuelta del checkout de un paquete: el webhook acredita en un par de
   // segundos, así que se relee el saldo hasta verlo crecer.
+  //
+  // Se pregunta por ESA compra (el webhook la registra con el id del checkout).
+  // Antes se comparaba contra el saldo previo, que al aterrizar aún no se había
+  // cargado (cero): a quien ya tenía minutos comprados se le decía "listo" al
+  // primer intento aunque el webhook no hubiera acreditado nada.
   const { compra } = Route.useSearch();
   useEffect(() => {
     if (!compra || !userId) return;
 
     let cancelado = false;
-    const antes = saldo?.comprados ?? 0;
+    let base: number | null = null;
     (async () => {
       for (let i = 0; i < 10 && !cancelado; i++) {
-        const s = await recargarSaldo();
-        if (s && s.comprados > antes) {
-          if (!cancelado) {
-            setSinMinutos(false);
-            setAviso(`Listo, ya tienes ${Math.floor(s.comprados / 60)} minutos comprados.`);
-          }
+        const { saldo: s, compraAcreditada } = await fetchSaldoCompra(compra);
+        if (cancelado) return;
+        if (s) {
+          setSaldo(s);
+          setSaldoCargando(false);
+        }
+        // Si el servidor no supo decir (`undefined`), se cae a ver crecer el
+        // saldo, pero contra el primero que se leyó aquí, no contra cero.
+        if (base === null && s && compraAcreditada === undefined) base = s.comprados;
+        const listo =
+          compraAcreditada === true ||
+          (compraAcreditada === undefined && s !== null && base !== null && s.comprados > base);
+        if (listo) {
+          setSinMinutos(false);
+          setAviso(
+            s
+              ? `Listo, ya se acreditaron tus minutos. Tienes ${Math.floor(s.comprados / 60)} minutos comprados.`
+              : "Listo, ya se acreditaron tus minutos.",
+          );
+          // Sin el `?compra=` en la URL, recargar no vuelve a anunciar la compra.
+          void navigate({ to: "/dashboard/rtari", search: {}, replace: true });
           return;
         }
         await new Promise((r) => setTimeout(r, 1500));
@@ -424,9 +468,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     return () => {
       cancelado = true;
     };
-    // Sólo debe correr al aterrizar de vuelta del pago.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compra, userId]);
+  }, [compra, userId, navigate]);
 
   const comenzar = () => {
     if (!user) return;
@@ -467,28 +509,43 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     }
   }
 
-  const onError = useCallback((err: RtariError) => {
-    if (err.code === "requiere_pro") {
-      setUpgrade(true);
-      setFase("setup");
-      return;
-    }
-    if (err.code === "sin_minutos") {
-      setSinMinutos(true);
-      setFase("setup");
-      return;
-    }
-    setAviso(err.message);
-    // Los errores de sesión abortan la entrevista; los de la propia charla
-    // (un evento suelto de OpenAI) sólo se avisan sin tirarla.
-    if (err.code !== "openai") setFase("setup");
-  }, []);
+  const onError = useCallback(
+    (err: RtariError) => {
+      if (err.code === "requiere_pro") {
+        setUpgrade(true);
+        setFase("setup");
+        return;
+      }
+      if (err.code === "sin_minutos") {
+        // Antes sólo se resaltaba la compra dentro de un panel plegado: la
+        // pantalla volvía a la preparación sin decir nada.
+        setSinMinutos(true);
+        setAviso(err.message);
+        void recargarSaldo();
+        setFase("setup");
+        return;
+      }
+      setAviso(err.message);
+      // Los errores de sesión abortan la entrevista; los de la propia charla
+      // (un evento suelto de OpenAI) sólo se avisan sin tirarla. Un `openai` al
+      // preparar o conectar la sesión (`fatal`) también la aborta: si no, la
+      // pantalla se quedaba en la entrevista con la sesión ya cerrada.
+      if (err.code !== "openai" || err.fatal) setFase("setup");
+    },
+    [recargarSaldo],
+  );
 
   /** Cierra la entrevista: liquida los minutos, la guarda y pide la evaluación. */
   const onFinish = useCallback(
-    async ({ turns, durationSec, cierre, audio }: InterviewResult) => {
+    async ({ turns, durationSec, cierre, audio, motivo }: InterviewResult) => {
       if (!user) return;
       setFase("evaluando");
+      const porQue =
+        motivo === "conexion"
+          ? "Se cortó la conexión con el sinodal. "
+          : motivo === "tiempo"
+            ? "Se acabó el tiempo de la sesión. "
+            : "";
 
       // Lo primero es devolverle sus minutos: no depende de que la evaluación
       // salga bien, y es lo que el alumno paga.
@@ -496,6 +553,37 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
       if (saldoNuevo) setSaldo(saldoNuevo);
 
       const questionIds = guion.map((q) => q.id);
+      const respuestas = turns.filter((t) => t.role === "candidate");
+      if (respuestas.length === 0) {
+        // Sin una sola respuesta no hay entrevista que guardar: antes quedaba
+        // en el historial como "Entrevista sin evaluar", contaba en las
+        // estadísticas y marcaba como vistas preguntas que nunca se hicieron.
+        // La bitácora de minutos (auditoría) sí se registra.
+        if (cierre.sessionId) {
+          await registrarGrabacion({
+            userId: user.id,
+            sessionId: cierre.sessionId,
+            localSessionId: "",
+            durationSec,
+            model: cierre.model ?? "",
+            nivel,
+            voice,
+            nivelGlobal: null,
+            costUsd: costoUsd,
+            preguntas: questionIds.length,
+            audio,
+          }).catch(() => false);
+        }
+        setAviso(
+          motivo === "conexion"
+            ? "Se cortó la conexión con el sinodal antes de que contestaras. Sólo se te cobró el tiempo que estuvo conectada; vuelve a intentarlo."
+            : `${porQue}No quedó nada grabado de tu voz, así que no hay qué evaluar. Revisa el micrófono y vuelve a intentarlo.`,
+        );
+        setFase("setup");
+        return;
+      }
+      if (porQue) setAviso(`${porQue}Evaluamos lo que alcanzaste a contestar.`);
+
       const registro = saveRtariSession({
         serverSessionId: cierre.sessionId || undefined,
         userId: user.id,
@@ -528,15 +616,6 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         audio,
       }).catch(() => false);
 
-      const respuestas = turns.filter((t) => t.role === "candidate");
-      if (respuestas.length === 0) {
-        setAviso(
-          "No quedó nada grabado de tu voz, así que no hay qué evaluar. Revisa el micrófono y vuelve a intentarlo.",
-        );
-        setFase("setup");
-        return;
-      }
-
       const res = await requestDebrief({
         sessionId: cierre.sessionId || undefined,
         questionIds,
@@ -544,7 +623,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         durationSec,
       });
       // Independently verified practice, regardless of OACI score or evaluation service availability.
-      if (recordingSaved && cierre.sessionId) void rewardRtari(cierre.sessionId, durationSec, turns);
+      if (recordingSaved && cierre.sessionId)
+        void rewardRtari(cierre.sessionId, durationSec, turns);
 
       if (res.ok && res.debrief) {
         setRtariDebrief(registro.id, res.debrief);
@@ -565,11 +645,12 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
       }
 
       setAviso(
-        res.fallo === "requiere_pro"
-          ? "La evaluación es parte de FlightPath Pro."
-          : res.fallo === "limite"
-            ? "Alcanzaste tu límite de consultas a la IA por ahora. Tu entrevista quedó guardada; vuelve a evaluarla más tarde."
-            : "No pude generar tu evaluación en este momento. Tu entrevista quedó guardada en el historial.",
+        porQue +
+          (res.fallo === "requiere_pro"
+            ? "La evaluación es parte de FlightPath Pro."
+            : res.fallo === "limite"
+              ? "Alcanzaste tu límite de consultas a la IA por ahora, así que esta entrevista no se pudo evaluar. Quedó guardada en tu historial."
+              : "No pude generar tu evaluación en este momento. Tu entrevista quedó guardada en el historial."),
       );
       setFase("setup");
     },
@@ -799,7 +880,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
           </div>
 
           {pro && (
-            <details className="fd-rtari-balance">
+            <details className="fd-rtari-balance" open={sinMinutos || undefined}>
               <summary>
                 Minutos de entrevista y paquetes{" "}
                 {minutosDisponibles !== null ? `· ${minutosDisponibles} disponibles` : ""}

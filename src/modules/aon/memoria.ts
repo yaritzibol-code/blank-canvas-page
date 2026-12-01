@@ -1,729 +1,926 @@
 /**
- * AON · Memoria y simetría (lógica tipo «Grid Challenge").
+ * AON · Memoria y simetría.
  *
- * Cada ronda:
- *  1. Memorización: puntos que se iluminan uno a uno en una cuadrícula n × n
- *     (posición, cantidad y ORDEN).
- *  2. Retos intermedios SÍ/NO: simetría (espejo), figuras rotadas y
- *     razonamiento gráfico (operaciones entre conjuntos de celdas).
- *  3. Recuperación: marcar las celdas en el orden original.
+ * Una MISIÓN repite N veces (N = puntos rojos del nivel, mínimo 5):
+ *  1. Memoriza: 8-10+ puntos blancos en posiciones libres (no cuadrícula),
+ *     uno de ellos rojo, visibles 2 s. La cantidad de puntos crece dentro de
+ *     la misión. Lo que se aprende es la posición del punto rojo.
+ *  2. Tarea: un reto SÍ/NO de 7 s, de uno de tres tipos:
+ *       · Simetría   — dos paneles 8 × 3 de círculos/cuadrados: ¿espejo?
+ *       · Rotación   — panel 8 × 3 y panel 3 × 8: ¿girando el derecho 90° en
+ *                      sentido horario se obtiene el izquierdo?
+ *       · Ecuación   — cuadros 3 × 3 de puntos con segmentos: A ± B = resultado.
+ *  Al final, 3. Recupera: un pool de puntos blancos (los N rojos + distractores)
+ *  donde se tocan los rojos EN EL ORDEN en que aparecieron (14 s, +2 s por cada
+ *  rojo por encima de 5).
  *
- * Las celdas se codifican como índice `fila * n + columna` (0-based). Los
- * patrones son listas de índices ordenadas y sin repetidos.
+ * Coordenadas del tablero: unidades 0-100 en ambos ejes (tablero cuadrado).
+ * Paneles: matrices filas × columnas de 0 (círculo) / 1 (cuadrado).
+ * Ecuación: puntos `fila * 3 + columna` en un 3 × 3; 20 segmentos posibles
+ * entre puntos vecinos (horizontales, verticales y diagonales).
  *
  * Módulo puro: sin React ni DOM, apto para pruebas en Node.
  */
 import { deriveSeed, mulberry32, pick, randInt, shuffle, type Rng } from "@/modules/compass/rng";
-import { byLevel, examLevelForItem } from "./levels";
+import { byLevel, examLevelAt, levelName } from "./levels";
 import { fmtSec, mean, pct, tallyRow } from "./report";
-import type { AonBreakdownRow, AonLevel, AonOutcome, AonRunMode } from "./types";
+import type { AonBreakdownRow, AonLevel, AonOutcome } from "./types";
 
-export type ChallengeKind = "simetria" | "rotacion" | "razonamiento";
-export type RotationAngle = 90 | 180 | 270;
-export type ReasoningOp = "union" | "resta" | "interseccion" | "xor";
+// ── Tiempos fijados por la especificación ────────────────────────────────
 
-export const CHALLENGE_LABEL: Record<ChallengeKind, string> = {
+/** Exposición de cada imagen de puntos (ms). */
+export const MEMORIZE_MS = 2000;
+/** Tiempo para responder cada tarea SÍ/NO (s). */
+export const TASK_SEC = 7;
+/** Recuperación: 14 s para 5 rojos y +2 s por cada rojo adicional. */
+export const RECALL_BASE_SEC = 14;
+export const RECALL_EXTRA_SEC = 2;
+/** Pausa con el tablero vacío antes de cada imagen (ms). */
+export const LEAD_MS = 450;
+
+export function recallSecFor(reds: number): number {
+  return RECALL_BASE_SEC + RECALL_EXTRA_SEC * Math.max(0, reds - 5);
+}
+
+// ── Tipos ────────────────────────────────────────────────────────────────
+
+export type TaskKind = "simetria" | "rotacion" | "ecuacion";
+
+export const TASK_LABEL: Record<TaskKind, string> = {
   simetria: "Simetría",
-  rotacion: "Figuras rotadas",
-  razonamiento: "Razonamiento gráfico",
+  rotacion: "Rotación",
+  ecuacion: "Ecuación gráfica",
 };
 
-export const OP_INFO: Record<ReasoningOp, { symbol: string; name: string; rule: string }> = {
-  union: { symbol: "+", name: "Superponer", rule: "todas las celdas de A y de B" },
-  resta: { symbol: "−", name: "Restar", rule: "las celdas de A que no están en B" },
-  interseccion: {
-    symbol: "∩",
-    name: "Coincidencias",
-    rule: "sólo las celdas que están en A y en B",
-  },
-  xor: { symbol: "⊕", name: "Diferencias", rule: "las celdas que están sólo en A o sólo en B" },
+export const TASK_QUESTION: Record<TaskKind, string> = {
+  simetria: "¿Son simétricos?",
+  rotacion: "¿Si giras el panel derecho 90° en sentido horario obtienes el izquierdo?",
+  ecuacion: "¿El resultado es correcto?",
 };
 
-export interface SymmetryChallenge {
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** 0 = círculo, 1 = cuadrado. */
+export type Shape = 0 | 1;
+/** Matriz filas × columnas. */
+export type Panel = Shape[][];
+
+export interface SymmetryTask {
   kind: "simetria";
-  n: number;
-  left: number[];
-  right: number[];
-  isMatch: boolean;
-  /** espejo = reflejo correcto; copia = sin reflejar; vertical = reflejo arriba-abajo; alterado = una celda movida. */
-  variant: "espejo" | "copia" | "vertical" | "alterado";
+  /** 3 filas × 8 columnas. */
+  left: Panel;
+  right: Panel;
+  isTrue: boolean;
+  /** Celdas distintas respecto al espejo exacto (0 si es simétrico). */
+  diffs: number;
 }
 
-export interface RotationChallenge {
+export interface RotationTask {
   kind: "rotacion";
-  n: number;
-  left: number[];
-  right: number[];
-  isMatch: boolean;
-  angle: RotationAngle;
-  /** rotado = misma figura girada; espejo = imagen especular girada; alterado = una celda movida. */
-  variant: "rotado" | "espejo" | "alterado";
+  /** 3 filas × 8 columnas (horizontal). */
+  left: Panel;
+  /** 8 filas × 3 columnas (vertical). */
+  right: Panel;
+  isTrue: boolean;
+  /**
+   * rotado = giro horario correcto; espejo = imagen especular girada;
+   * sentido = girado en sentido contrario; alterado = 1-2 celdas cambiadas.
+   */
+  variant: "rotado" | "espejo" | "sentido" | "alterado";
+  diffs: number;
 }
 
-export interface ReasoningChallenge {
-  kind: "razonamiento";
-  n: number;
+export type EqOp = "+" | "-";
+
+export interface EquationTask {
+  kind: "ecuacion";
+  /** Ids de segmento (ver `SEGMENTS`). */
   a: number[];
   b: number[];
-  op: ReasoningOp;
+  op: EqOp;
   shown: number[];
-  isMatch: boolean;
+  isTrue: boolean;
+  /** correcto | falta un segmento | sobra uno | uno desplazado. */
+  variant: "correcto" | "falta" | "sobra" | "desplazado";
 }
 
-export type MemChallenge = SymmetryChallenge | RotationChallenge | ReasoningChallenge;
+export type MemTask = SymmetryTask | RotationTask | EquationTask;
 
-export interface MemRound {
+export interface MemStep {
+  /** Puntos de la imagen; `dots[redIndex]` es el rojo. */
+  dots: Pt[];
+  redIndex: number;
+  task: MemTask;
+}
+
+export interface MemMission {
   level: AonLevel;
-  /** Lado de la cuadrícula de memoria. */
-  n: number;
-  /** Celdas en orden de aparición (distintas). */
-  sequence: number[];
-  exposureMs: number;
-  gapMs: number;
-  challenges: MemChallenge[];
-  /** Tiempo límite de recuperación (s) o null. */
+  steps: MemStep[];
+  /** Pool de recuperación (rojos + distractores, mezclados). */
+  pool: Pt[];
+  /** Índices del pool de los puntos rojos, en el orden en que aparecieron. */
+  target: number[];
+  memorizeMs: number;
+  /** null = sin límite (tutorial). */
+  taskSec: number | null;
+  /** Límite para N rojos; null = sin límite (tutorial). */
   recallSec: number | null;
-}
-
-export interface RecallScore {
-  /** Puntos recordados en cualquier posición de la secuencia. */
-  locationHits: number;
-  /** Puntos marcados en su posición exacta de la secuencia. */
-  orderHits: number;
-  /** Celdas marcadas que no eran puntos. */
-  wrongPicks: number;
-  /** Puntos no recordados. */
-  missed: number;
-  /** Ubicados pero en otro orden (errores de secuencia). */
-  sequenceErrors: number;
-}
-
-export interface MemChallengeRecord {
-  kind: ChallengeKind;
-  ok: boolean;
-  timeSec: number;
-}
-
-export interface MemRoundRecord {
-  challenges: MemChallengeRecord[];
-  recall: RecallScore | null;
-  memorizeSec: number;
-  recallTimeSec: number | null;
-}
-
-// ── Transformaciones de celdas ───────────────────────────────────────────
-
-const rc = (cell: number, n: number): [number, number] => [Math.floor(cell / n), cell % n];
-const at = (r: number, c: number, n: number) => r * n + c;
-export const norm = (cells: Iterable<number>): number[] =>
-  Array.from(new Set(cells)).sort((x, y) => x - y);
-export const sameCells = (a: readonly number[], b: readonly number[]): boolean =>
-  norm(a).join(",") === norm(b).join(",");
-
-/** Espejo izquierda-derecha (eje vertical). */
-export function mirrorH(cells: readonly number[], n: number): number[] {
-  return norm(
-    cells.map((x) => {
-      const [r, c] = rc(x, n);
-      return at(r, n - 1 - c, n);
-    }),
-  );
-}
-
-/** Espejo arriba-abajo (eje horizontal). */
-export function mirrorV(cells: readonly number[], n: number): number[] {
-  return norm(
-    cells.map((x) => {
-      const [r, c] = rc(x, n);
-      return at(n - 1 - r, c, n);
-    }),
-  );
-}
-
-/** Giro horario alrededor del centro de la cuadrícula. */
-export function rotateCells(cells: readonly number[], n: number, angle: RotationAngle): number[] {
-  let out = norm(cells);
-  for (let k = 0; k < angle / 90; k++) {
-    out = norm(
-      out.map((x) => {
-        const [r, c] = rc(x, n);
-        return at(c, n - 1 - r, n);
-      }),
-    );
-  }
-  return out;
-}
-
-/** Forma normalizada (trasladada al origen) para comparar figuras sin importar su posición. */
-function shapeKey(cells: readonly number[], n: number): string {
-  const pts = cells.map((x) => rc(x, n));
-  const r0 = Math.min(...pts.map((p) => p[0]));
-  const c0 = Math.min(...pts.map((p) => p[1]));
-  return pts
-    .map(([r, c]) => `${r - r0}:${c - c0}`)
-    .sort()
-    .join(",");
-}
-
-/** ¿`b` es `a` girada 90°, 180° o 270° (como forma, sin importar traslación)? */
-export function isRotationOf(a: readonly number[], b: readonly number[], n: number): boolean {
-  const kb = shapeKey(b, n);
-  return ([90, 180, 270] as const).some((ang) => shapeKey(rotateCells(a, n, ang), n) === kb);
-}
-
-/** Igual a sí misma tras algún giro (90/180/270): no sirve para retos de rotación. */
-function hasRotationalSymmetry(cells: readonly number[], n: number): boolean {
-  const k = shapeKey(cells, n);
-  return ([90, 180, 270] as const).some((ang) => shapeKey(rotateCells(cells, n, ang), n) === k);
-}
-
-export function applyOp(op: ReasoningOp, a: readonly number[], b: readonly number[]): number[] {
-  const A = new Set(a);
-  const B = new Set(b);
-  if (op === "union") return norm([...A, ...B]);
-  if (op === "resta") return norm([...A].filter((x) => !B.has(x)));
-  if (op === "interseccion") return norm([...A].filter((x) => B.has(x)));
-  return norm([...[...A].filter((x) => !B.has(x)), ...[...B].filter((x) => !A.has(x))]);
-}
-
-function neighbors4(cell: number, n: number): number[] {
-  const [r, c] = rc(cell, n);
-  const out: number[] = [];
-  if (r > 0) out.push(at(r - 1, c, n));
-  if (r < n - 1) out.push(at(r + 1, c, n));
-  if (c > 0) out.push(at(r, c - 1, n));
-  if (c < n - 1) out.push(at(r, c + 1, n));
-  return out;
-}
-
-function isConnected(cells: readonly number[], n: number): boolean {
-  if (cells.length === 0) return true;
-  const set = new Set(cells);
-  const seen = new Set([cells[0]]);
-  const stack = [cells[0]];
-  while (stack.length) {
-    const x = stack.pop() as number;
-    for (const y of neighbors4(x, n)) {
-      if (set.has(y) && !seen.has(y)) {
-        seen.add(y);
-        stack.push(y);
-      }
-    }
-  }
-  return seen.size === set.size;
-}
-
-function randomCells(rng: Rng, n: number, k: number): number[] {
-  return norm(
-    shuffle(
-      rng,
-      Array.from({ length: n * n }, (_, i) => i),
-    ).slice(0, k),
-  );
-}
-
-/** Poliominó conectado de `size` celdas por crecimiento aleatorio. */
-function randomPolyomino(rng: Rng, n: number, size: number): number[] {
-  const cells = new Set([randInt(rng, 0, n * n - 1)]);
-  while (cells.size < size) {
-    const frontier = norm([...cells].flatMap((x) => neighbors4(x, n)).filter((y) => !cells.has(y)));
-    if (!frontier.length) break;
-    cells.add(pick(rng, frontier));
-  }
-  return norm(cells);
-}
-
-/** Mueve una celda del patrón a una celda vacía (adyacente si `near`). */
-function moveOneCell(rng: Rng, cells: readonly number[], n: number, near: boolean): number[] {
-  const set = new Set(cells);
-  for (let tries = 0; tries < 60; tries++) {
-    const from = pick(rng, cells);
-    const empties = near
-      ? neighbors4(from, n).filter((y) => !set.has(y))
-      : Array.from({ length: n * n }, (_, i) => i).filter((y) => !set.has(y));
-    if (!empties.length) continue;
-    const to = pick(rng, empties);
-    return norm([...cells.filter((x) => x !== from), to]);
-  }
-  return norm(cells);
-}
-
-/** Cambia la pertenencia de una celda (agrega o quita). */
-function toggleCell(cells: readonly number[], cell: number): number[] {
-  return cells.includes(cell) ? norm(cells.filter((x) => x !== cell)) : norm([...cells, cell]);
+  leadMs: number;
 }
 
 // ── Parámetros por nivel (1-5 + reto final) ──────────────────────────────
 
 type Six<T> = readonly [T, T, T, T, T, T];
 type Range = readonly [number, number];
+type RotFalse = Exclude<RotationTask["variant"], "rotado">;
 
 export const MEM_LEVEL_PARAMS: {
-  gridSize: Six<number>;
-  dots: Six<Range>;
-  exposureMs: Six<number>;
-  gapMs: Six<number>;
-  recallSec: Six<number | null>;
-  challenges: Six<number>;
-  kinds: Six<readonly ChallengeKind[]>;
-  symCells: Six<Range>;
-  rotSize: Six<number>;
-  opCells: Six<Range>;
-  ops: Six<readonly ReasoningOp[]>;
+  reds: Six<number>;
+  dotsFrom: Six<number>;
+  dotsTo: Six<number>;
+  poolExtra: Six<number>;
+  kinds: Six<readonly TaskKind[]>;
+  symDiffs: Six<Range>;
+  rotFalse: Six<readonly RotFalse[]>;
+  rotDiffs: Six<Range>;
+  eqOps: Six<readonly EqOp[]>;
+  eqSegs: Six<Range>;
 } = {
-  gridSize: [4, 4, 4, 5, 5, 5],
-  dots: [
-    [3, 3],
-    [3, 4],
-    [4, 4],
-    [4, 5],
-    [5, 6],
-    [6, 7],
-  ],
-  exposureMs: [1300, 1150, 1000, 900, 800, 650],
-  gapMs: [350, 320, 280, 250, 220, 200],
-  /** Recuperación con límite desde el nivel 3. */
-  recallSec: [null, null, 30, 25, 20, 15],
-  challenges: [2, 2, 2, 3, 3, 3],
+  /** Puntos rojos por misión (= imágenes y tareas). */
+  reds: [5, 5, 5, 6, 7, 7],
+  /** Puntos de la primera y de la última imagen (interpolado). */
+  dotsFrom: [8, 8, 8, 9, 10, 10],
+  dotsTo: [10, 10, 10, 11, 12, 13],
+  /** Distractores blancos añadidos al pool de recuperación. */
+  poolExtra: [4, 5, 6, 6, 7, 8],
   kinds: [
     ["simetria"],
     ["simetria", "rotacion"],
-    ["simetria", "rotacion", "razonamiento"],
-    ["simetria", "rotacion", "razonamiento"],
-    ["simetria", "rotacion", "razonamiento"],
-    ["simetria", "rotacion", "razonamiento"],
+    ["simetria", "rotacion", "ecuacion"],
+    ["simetria", "rotacion", "ecuacion"],
+    ["simetria", "rotacion", "ecuacion"],
+    ["simetria", "rotacion", "ecuacion"],
   ],
-  /** Celdas de los patrones de simetría. */
-  symCells: [
-    [3, 4],
-    [4, 5],
-    [4, 6],
-    [5, 7],
-    [6, 8],
-    [7, 9],
+  /** Celdas cambiadas en los pares NO simétricos (menos = más difícil). */
+  symDiffs: [
+    [2, 3],
+    [2, 3],
+    [1, 2],
+    [1, 2],
+    [1, 1],
+    [1, 1],
   ],
-  /** Tamaño de las figuras rotadas. */
-  rotSize: [4, 4, 5, 5, 6, 7],
-  /** Celdas de A y B en razonamiento gráfico. */
-  opCells: [
-    [3, 4],
-    [3, 4],
-    [3, 5],
-    [4, 6],
-    [5, 7],
-    [6, 8],
+  rotFalse: [
+    ["espejo"],
+    ["espejo"],
+    ["espejo", "alterado"],
+    ["espejo", "sentido", "alterado"],
+    ["espejo", "sentido", "alterado"],
+    ["espejo", "sentido", "alterado"],
   ],
-  ops: [
-    ["union"],
-    ["union"],
-    ["union", "resta"],
-    ["union", "resta", "interseccion"],
-    ["union", "resta", "interseccion", "xor"],
-    ["union", "resta", "interseccion", "xor"],
+  rotDiffs: [
+    [2, 2],
+    [2, 2],
+    [1, 2],
+    [1, 2],
+    [1, 1],
+    [1, 1],
+  ],
+  eqOps: [["+"], ["+"], ["+"], ["+", "-"], ["+", "-"], ["+", "-"]],
+  /** Segmentos por operando. */
+  eqSegs: [
+    [1, 2],
+    [1, 2],
+    [1, 2],
+    [2, 3],
+    [2, 3],
+    [2, 4],
   ],
 };
 
 const P = MEM_LEVEL_PARAMS;
-const challengeGrid = (level: AonLevel) => (level >= 4 ? 5 : 4);
 
-// ── Generadores de retos ─────────────────────────────────────────────────
-
-export function genSymmetry(rng: Rng, level: AonLevel, forceMatch?: boolean): SymmetryChallenge {
-  const n = challengeGrid(level);
-  const [lo, hi] = byLevel(P.symCells, level);
-  let left = randomCells(rng, n, randInt(rng, lo, hi));
-  // Asimétrico (respecto a ambos ejes y a 180°) para que «copia» y «vertical» sean un NO claro.
-  for (let i = 0; i < 200; i++) {
-    const m = mirrorH(left, n);
-    if (
-      !sameCells(m, left) &&
-      !sameCells(mirrorV(left, n), m) &&
-      !sameCells(mirrorV(left, n), left)
-    )
-      break;
-    left = randomCells(rng, n, randInt(rng, lo, hi));
-  }
-  const mirror = mirrorH(left, n);
-  const isMatch = forceMatch ?? rng() < 0.5;
-  if (isMatch)
-    return { kind: "simetria", n, left, right: mirror, isMatch: true, variant: "espejo" };
-  const variants: SymmetryChallenge["variant"][] =
-    level <= 1
-      ? ["copia", "vertical"]
-      : level <= 3
-        ? ["copia", "vertical", "alterado"]
-        : ["alterado", "alterado", "vertical"];
-  const variant = pick(rng, variants);
-  let right =
-    variant === "copia"
-      ? norm(left)
-      : variant === "vertical"
-        ? mirrorV(left, n)
-        : moveOneCell(rng, mirror, n, level >= 4);
-  if (sameCells(right, mirror)) right = moveOneCell(rng, mirror, n, false);
-  return { kind: "simetria", n, left, right, isMatch: sameCells(right, mirror), variant };
+/** Puntos de la imagen `i` (0-based) de una misión con `n` imágenes. */
+export function dotsForStep(level: AonLevel, i: number, n: number): number {
+  const from = byLevel(P.dotsFrom, level);
+  const to = byLevel(P.dotsTo, level);
+  if (n <= 1) return from;
+  return Math.round(from + ((to - from) * i) / (n - 1));
 }
 
-export function genRotation(rng: Rng, level: AonLevel, forceMatch?: boolean): RotationChallenge {
-  const n = challengeGrid(level);
-  const size = byLevel(P.rotSize, level);
-  let fig = randomPolyomino(rng, n, size);
-  for (let i = 0; i < 300; i++) {
-    const chiral =
-      !isRotationOf(fig, mirrorH(fig, n), n) && shapeKey(mirrorH(fig, n), n) !== shapeKey(fig, n);
-    if (fig.length === size && chiral && !hasRotationalSymmetry(fig, n)) break;
-    fig = randomPolyomino(rng, n, size);
+// ── Geometría del tablero ────────────────────────────────────────────────
+
+/** Margen al borde del tablero (unidades). */
+export const DOT_MARGIN = 8;
+/** Separación mínima entre centros de puntos de una misma imagen o del pool. */
+export const MIN_DOT_DIST = 14;
+/** Separación mínima entre los puntos rojos de una misión. */
+export const RED_MIN_DIST = 20;
+
+export const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+function randPt(rng: Rng): Pt {
+  const span = 100 - 2 * DOT_MARGIN;
+  return { x: round1(DOT_MARGIN + rng() * span), y: round1(DOT_MARGIN + rng() * span) };
+}
+
+/** Coloca `count` puntos nuevos separados entre sí y de `existing`. null si no cabe. */
+function placePoints(rng: Rng, count: number, existing: readonly Pt[], minDist: number) {
+  const out: Pt[] = [];
+  for (let tries = 0; out.length < count && tries < 4000; tries++) {
+    const p = randPt(rng);
+    if (existing.every((q) => dist(p, q) >= minDist) && out.every((q) => dist(p, q) >= minDist))
+      out.push(p);
   }
-  const angles: RotationAngle[] = level <= 2 ? [180, 90] : [90, 180, 270];
-  const angle = pick(rng, angles);
-  const isMatch = forceMatch ?? rng() < 0.5;
-  const rotated = rotateCells(fig, n, angle);
-  if (isMatch) {
+  return out.length === count ? out : null;
+}
+
+function placeOrThrow(rng: Rng, count: number, existing: readonly Pt[], minDist: number): Pt[] {
+  for (let k = 0; k < 20; k++) {
+    const pts = placePoints(rng, count, existing, minDist);
+    if (pts) return pts;
+  }
+  throw new Error(`memoria: no caben ${count} puntos`);
+}
+
+/** Separación mínima de una lista de puntos (Infinity si hay < 2). */
+export function minSeparation(pts: readonly Pt[]): number {
+  let m = Infinity;
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++) m = Math.min(m, dist(pts[i], pts[j]));
+  return m;
+}
+
+// ── Paneles de círculos y cuadrados ──────────────────────────────────────
+
+export const PANEL_ROWS = 3;
+export const PANEL_COLS = 8;
+
+export const clonePanel = (p: Panel): Panel => p.map((row) => row.slice());
+
+export function randomPanel(rng: Rng, rows = PANEL_ROWS, cols = PANEL_COLS): Panel {
+  return Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => (rng() < 0.5 ? 0 : 1) as Shape),
+  );
+}
+
+/** Espejo respecto al eje vertical (izquierda ↔ derecha). */
+export function mirrorLR(p: Panel): Panel {
+  return p.map((row) => row.slice().reverse());
+}
+
+/** Giro de 90° en sentido horario: h × w → w × h. */
+export function rotCW(p: Panel): Panel {
+  const h = p.length;
+  const w = p[0].length;
+  return Array.from({ length: w }, (_, i) => Array.from({ length: h }, (_, j) => p[h - 1 - j][i]));
+}
+
+/** Giro de 90° en sentido antihorario: h × w → w × h. */
+export function rotCCW(p: Panel): Panel {
+  const h = p.length;
+  const w = p[0].length;
+  return Array.from({ length: w }, (_, i) => Array.from({ length: h }, (_, j) => p[j][w - 1 - i]));
+}
+
+export function panelsEqual(a: Panel, b: Panel): boolean {
+  return (
+    a.length === b.length &&
+    a.every((row, r) => row.length === b[r].length && row.every((v, c) => v === b[r][c]))
+  );
+}
+
+/** Celdas distintas entre dos paneles del mismo tamaño. */
+export function panelDiff(a: Panel, b: Panel): number {
+  let d = 0;
+  a.forEach((row, r) => row.forEach((v, c) => (d += v === b[r][c] ? 0 : 1)));
+  return d;
+}
+
+/** Cambia la figura de `k` celdas distintas. */
+function flipCells(rng: Rng, p: Panel, k: number): Panel {
+  const out = clonePanel(p);
+  const cells = shuffle(
+    rng,
+    Array.from({ length: p.length * p[0].length }, (_, i) => i),
+  ).slice(0, k);
+  const w = p[0].length;
+  for (const cell of cells) {
+    const r = Math.floor(cell / w);
+    const c = cell % w;
+    out[r][c] = (1 - out[r][c]) as Shape;
+  }
+  return out;
+}
+
+/** Panel 3 × 8 sin simetría especular ni de 180° (evita respuestas ambiguas). */
+function asymmetricPanel(rng: Rng): Panel {
+  for (;;) {
+    const p = randomPanel(rng);
+    if (!panelsEqual(mirrorLR(p), p) && !panelsEqual(rotCW(rotCW(p)), p)) return p;
+  }
+}
+
+export function genSymmetry(rng: Rng, level: AonLevel, isTrue: boolean): SymmetryTask {
+  const left = asymmetricPanel(rng);
+  const mirror = mirrorLR(left);
+  if (isTrue) return { kind: "simetria", left, right: mirror, isTrue: true, diffs: 0 };
+  const [lo, hi] = byLevel(P.symDiffs, level);
+  const diffs = randInt(rng, lo, hi);
+  return { kind: "simetria", left, right: flipCells(rng, mirror, diffs), isTrue: false, diffs };
+}
+
+export function genRotation(rng: Rng, level: AonLevel, isTrue: boolean): RotationTask {
+  const left = asymmetricPanel(rng);
+  // Panel derecho tal que girarlo 90° en sentido horario da el izquierdo.
+  const exact = rotCCW(left);
+  if (isTrue)
+    return { kind: "rotacion", left, right: exact, isTrue: true, variant: "rotado", diffs: 0 };
+  const variant = pick(rng, byLevel(P.rotFalse, level));
+  if (variant === "espejo")
     return {
       kind: "rotacion",
-      n,
-      left: fig,
-      right: rotated,
-      isMatch: true,
-      angle,
-      variant: "rotado",
+      left,
+      right: rotCCW(mirrorLR(left)),
+      isTrue: false,
+      variant,
+      diffs: 0,
     };
-  }
-  let variant: RotationChallenge["variant"] = level >= 4 && rng() < 0.5 ? "alterado" : "espejo";
-  let right = rotateCells(mirrorH(fig, n), n, angle);
-  if (variant === "alterado") {
-    let found: number[] | null = null;
-    for (let i = 0; i < 60 && !found; i++) {
-      const cand = moveOneCell(rng, rotated, n, true);
-      if (
-        isConnected(cand, n) &&
-        !isRotationOf(fig, cand, n) &&
-        shapeKey(cand, n) !== shapeKey(fig, n)
-      )
-        found = cand;
-    }
-    if (found) right = found;
-    else variant = "espejo";
-  }
-  const match = isRotationOf(fig, right, n) || shapeKey(fig, n) === shapeKey(right, n);
-  return { kind: "rotacion", n, left: fig, right, isMatch: match, angle, variant };
-}
-
-export function genReasoning(rng: Rng, level: AonLevel, forceMatch?: boolean): ReasoningChallenge {
-  const n = level >= 5 ? 5 : 4;
-  const [lo, hi] = byLevel(P.opCells, level);
-  const op = pick(rng, byLevel(P.ops, level));
-  let a = randomCells(rng, n, randInt(rng, lo, hi));
-  let b = randomCells(rng, n, randInt(rng, lo, hi));
-  for (let i = 0; i < 200; i++) {
-    const common = a.filter((x) => b.includes(x)).length;
-    const res = applyOp(op, a, b);
-    // Al menos una coincidencia (excepto en «superponer», donde puede no haberla) y resultado no vacío.
-    if (res.length > 0 && (op === "union" ? common <= 1 : common >= 1) && !sameCells(a, b)) break;
-    a = randomCells(rng, n, randInt(rng, lo, hi));
-    b = randomCells(rng, n, randInt(rng, lo, hi));
-  }
-  const truth = applyOp(op, a, b);
-  const isMatch = forceMatch ?? rng() < 0.5;
-  if (isMatch) return { kind: "razonamiento", n, a, b, op, shown: truth, isMatch: true };
-  // Error plausible: una celda de A o B cuya pertenencia al resultado se invierte.
-  const plausible = norm([...a, ...b]);
-  const cell = pick(rng, plausible);
-  let shown = toggleCell(truth, cell);
-  if (shown.length === 0)
-    shown = toggleCell(
-      truth,
-      pick(
-        rng,
-        plausible.filter((x) => x !== cell),
-      ),
-    );
-  return { kind: "razonamiento", n, a, b, op, shown, isMatch: sameCells(shown, truth) };
-}
-
-function genChallenge(rng: Rng, kind: ChallengeKind, level: AonLevel): MemChallenge {
-  if (kind === "simetria") return genSymmetry(rng, level);
-  if (kind === "rotacion") return genRotation(rng, level);
-  return genReasoning(rng, level);
-}
-
-/** Verdad de un reto recalculada desde sus datos (independiente del flag). */
-export function challengeTruth(ch: MemChallenge): boolean {
-  if (ch.kind === "simetria") return sameCells(ch.right, mirrorH(ch.left, ch.n));
-  if (ch.kind === "rotacion") return isRotationOf(ch.left, ch.right, ch.n);
-  return sameCells(ch.shown, applyOp(ch.op, ch.a, ch.b));
-}
-
-// ── Rondas ───────────────────────────────────────────────────────────────
-
-function chebyshev(a: number, b: number, n: number): number {
-  const [ra, ca] = rc(a, n);
-  const [rb, cb] = rc(b, n);
-  return Math.max(Math.abs(ra - rb), Math.abs(ca - cb));
-}
-
-function genSequence(rng: Rng, n: number, count: number, level: AonLevel): number[] {
-  const all = Array.from({ length: n * n }, (_, i) => i);
-  for (let tries = 0; tries < 400; tries++) {
-    const seq = shuffle(rng, all).slice(0, count);
-    // Niveles 1-2: posiciones sencillas (ningún par de puntos adyacente).
-    if (level <= 2 && seq.some((a, i) => seq.some((b, j) => i < j && chebyshev(a, b, n) < 2)))
-      continue;
-    // Nivel 4+: posiciones menos intuitivas (nunca en orden de lectura).
-    if (level >= 4 && seq.every((x, i) => i === 0 || x > seq[i - 1])) continue;
-    return seq;
-  }
-  return shuffle(rng, all).slice(0, count);
-}
-
-export function buildMemRound(rng: Rng, level: AonLevel): MemRound {
-  const n = byLevel(P.gridSize, level);
-  const [lo, hi] = byLevel(P.dots, level);
-  const sequence = genSequence(rng, n, randInt(rng, lo, hi), level);
-  const count = byLevel(P.challenges, level);
-  const kinds = byLevel(P.kinds, level);
-  // Variedad: recorre los tipos disponibles en orden aleatorio.
-  const order = shuffle(rng, kinds);
-  const challenges = Array.from({ length: count }, (_, i) =>
-    genChallenge(rng, order[i % order.length], level),
-  );
+  if (variant === "sentido")
+    return { kind: "rotacion", left, right: rotCW(left), isTrue: false, variant, diffs: 0 };
+  const [lo, hi] = byLevel(P.rotDiffs, level);
+  const diffs = randInt(rng, lo, hi);
   return {
-    level,
-    n,
-    sequence,
-    exposureMs: byLevel(P.exposureMs, level),
-    gapMs: byLevel(P.gapMs, level),
-    challenges,
-    recallSec: byLevel(P.recallSec, level),
+    kind: "rotacion",
+    left,
+    right: flipCells(rng, exact, diffs),
+    isTrue: false,
+    variant,
+    diffs,
   };
 }
 
-/** Rondas de una sesión: Práctica en el nivel elegido; Examen 1→5 + reto final. */
-export function buildMemSession(
-  seed: number,
-  mode: AonRunMode,
-  level: number,
-  rounds: number,
-): MemRound[] {
-  if (mode === "tutorial") return MEM_TUTORIAL_ROUNDS.slice(0, Math.max(1, rounds));
-  const rng = mulberry32(deriveSeed(seed, 0x3e30));
-  const practiceLevel = Math.max(1, Math.min(5, Math.round(level))) as AonLevel;
-  return Array.from({ length: Math.max(1, rounds) }, (_, i) =>
-    buildMemRound(rng, mode === "exam" ? examLevelForItem(i, rounds) : practiceLevel),
+// ── Ecuación gráfica (cuadros 3 × 3 de puntos) ───────────────────────────
+
+export type SegKind = "h" | "v" | "d1" | "d2";
+
+export interface Segment {
+  id: number;
+  kind: SegKind;
+  /** Celda de anclaje (fila, columna) de la esquina superior izquierda. */
+  r: number;
+  c: number;
+  /** Puntos extremos (`fila * 3 + columna`). */
+  p: number;
+  q: number;
+}
+
+const pt3 = (r: number, c: number) => r * 3 + c;
+
+/** Los 20 segmentos entre puntos vecinos de una cuadrícula 3 × 3. */
+export const SEGMENTS: readonly Segment[] = (() => {
+  const out: Segment[] = [];
+  const add = (kind: SegKind, r: number, c: number, p: number, q: number) =>
+    out.push({ id: out.length, kind, r, c, p, q });
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) add("h", r, c, pt3(r, c), pt3(r, c + 1));
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) add("v", r, c, pt3(r, c), pt3(r + 1, c));
+  for (let r = 0; r < 2; r++)
+    for (let c = 0; c < 2; c++) add("d1", r, c, pt3(r, c), pt3(r + 1, c + 1));
+  for (let r = 0; r < 2; r++)
+    for (let c = 0; c < 2; c++) add("d2", r, c, pt3(r + 1, c), pt3(r, c + 1));
+  return out;
+})();
+
+export function segId(kind: SegKind, r: number, c: number): number {
+  const s = SEGMENTS.find((x) => x.kind === kind && x.r === r && x.c === c);
+  if (!s) throw new Error(`memoria: segmento inexistente ${kind} ${r},${c}`);
+  return s.id;
+}
+
+export const normSegs = (ids: Iterable<number>): number[] =>
+  Array.from(new Set(ids)).sort((x, y) => x - y);
+export const sameSegs = (a: readonly number[], b: readonly number[]): boolean =>
+  normSegs(a).join(",") === normSegs(b).join(",");
+
+/** Mismo tipo de segmento, desplazado una posición (arriba/abajo/izquierda/derecha). */
+export function shiftNeighbors(id: number): number[] {
+  const s = SEGMENTS[id];
+  return SEGMENTS.filter(
+    (t) => t.kind === s.kind && Math.abs(t.r - s.r) + Math.abs(t.c - s.c) === 1,
+  ).map((t) => t.id);
+}
+
+const touches = (a: Segment, b: Segment) =>
+  a.p === b.p || a.p === b.q || a.q === b.p || a.q === b.q;
+
+/** + = unión de segmentos; − = A sin los segmentos de B. */
+export function applyEq(op: EqOp, a: readonly number[], b: readonly number[]): number[] {
+  if (op === "+") return normSegs([...a, ...b]);
+  const B = new Set(b);
+  return normSegs(a.filter((x) => !B.has(x)));
+}
+
+const ALL_SEGS = SEGMENTS.map((s) => s.id);
+
+export function genEquation(rng: Rng, level: AonLevel, isTrue: boolean): EquationTask {
+  const op = pick(rng, byLevel(P.eqOps, level));
+  const [lo, hi] = byLevel(P.eqSegs, level);
+  let a: number[];
+  let b: number[];
+  if (op === "+") {
+    const ka = randInt(rng, lo, hi);
+    const kb = randInt(rng, lo, hi);
+    const segs = shuffle(rng, ALL_SEGS);
+    a = normSegs(segs.slice(0, ka));
+    b = normSegs(segs.slice(ka, ka + kb));
+  } else {
+    // A con más segmentos; B ⊆ A, y el resultado nunca queda vacío.
+    const kb = randInt(rng, lo, hi);
+    const ka = kb + randInt(rng, Math.max(1, lo), hi);
+    a = normSegs(shuffle(rng, ALL_SEGS).slice(0, ka));
+    b = normSegs(shuffle(rng, a).slice(0, kb));
+  }
+  const truth = applyEq(op, a, b);
+  if (isTrue)
+    return { kind: "ecuacion", a, b, op, shown: truth, isTrue: true, variant: "correcto" };
+
+  const variants: EquationTask["variant"][] = ["falta", "sobra", "desplazado"];
+  for (const variant of shuffle(rng, variants)) {
+    if (variant === "falta" && truth.length >= 2) {
+      const drop = pick(rng, truth);
+      return {
+        kind: "ecuacion",
+        a,
+        b,
+        op,
+        shown: truth.filter((x) => x !== drop),
+        isTrue: false,
+        variant,
+      };
+    }
+    if (variant === "sobra") {
+      // Errores plausibles: en − olvidar restar un segmento de B; en + un vecino.
+      const pool =
+        op === "-"
+          ? b
+          : ALL_SEGS.filter(
+              (x) => !truth.includes(x) && truth.some((t) => touches(SEGMENTS[t], SEGMENTS[x])),
+            );
+      const free = pool.filter((x) => !truth.includes(x));
+      if (free.length)
+        return {
+          kind: "ecuacion",
+          a,
+          b,
+          op,
+          shown: normSegs([...truth, pick(rng, free)]),
+          isTrue: false,
+          variant,
+        };
+    }
+    if (variant === "desplazado") {
+      const movable = truth.filter((t) => shiftNeighbors(t).some((x) => !truth.includes(x)));
+      if (movable.length) {
+        const from = pick(rng, movable);
+        const to = pick(
+          rng,
+          shiftNeighbors(from).filter((x) => !truth.includes(x)),
+        );
+        return {
+          kind: "ecuacion",
+          a,
+          b,
+          op,
+          shown: normSegs([...truth.filter((x) => x !== from), to]),
+          isTrue: false,
+          variant,
+        };
+      }
+    }
+  }
+  // Inalcanzable en la práctica: siempre hay un segmento libre que agregar.
+  const extra = ALL_SEGS.find((x) => !truth.includes(x)) as number;
+  return {
+    kind: "ecuacion",
+    a,
+    b,
+    op,
+    shown: normSegs([...truth, extra]),
+    isTrue: false,
+    variant: "sobra",
+  };
+}
+
+export function genTask(rng: Rng, kind: TaskKind, level: AonLevel, isTrue: boolean): MemTask {
+  if (kind === "simetria") return genSymmetry(rng, level, isTrue);
+  if (kind === "rotacion") return genRotation(rng, level, isTrue);
+  return genEquation(rng, level, isTrue);
+}
+
+/** Verdad de una tarea recalculada desde sus datos (independiente del flag). */
+export function taskTruth(t: MemTask): boolean {
+  if (t.kind === "simetria") return panelsEqual(t.right, mirrorLR(t.left));
+  if (t.kind === "rotacion") return panelsEqual(rotCW(t.right), t.left);
+  return sameSegs(t.shown, applyEq(t.op, t.a, t.b));
+}
+
+// ── Misiones ─────────────────────────────────────────────────────────────
+
+/** Tipos de tarea de la misión: recorre los permitidos en bloques mezclados. */
+function taskKinds(rng: Rng, kinds: readonly TaskKind[], n: number): TaskKind[] {
+  const out: TaskKind[] = [];
+  while (out.length < n) {
+    const block = shuffle(rng, kinds);
+    // Evita repetir tipo en la unión de bloques cuando hay alternativa.
+    if (out.length && block.length > 1 && block[0] === out[out.length - 1])
+      block.push(block.shift() as TaskKind);
+    out.push(...block);
+  }
+  return out.slice(0, n);
+}
+
+/** Respuestas SÍ/NO equilibradas (mitad y mitad; el impar se sortea). */
+function balancedTruths(rng: Rng, n: number): boolean[] {
+  const yes = Math.floor(n / 2) + (n % 2 === 1 && rng() < 0.5 ? 1 : 0);
+  return shuffle(
+    rng,
+    Array.from({ length: n }, (_, i) => i < yes),
   );
 }
 
-// ── Tutorial: ejemplos fijos, separados del generador ───────────────────
+export function buildMission(rng: Rng, level: AonLevel): MemMission {
+  const n = byLevel(P.reds, level);
+  const reds = placeOrThrow(rng, n, [], RED_MIN_DIST);
+  const extras = placeOrThrow(rng, byLevel(P.poolExtra, level), reds, MIN_DOT_DIST);
+  const pool = shuffle(rng, [...reds, ...extras]);
+  const target = reds.map((r) => pool.indexOf(r));
+  const kinds = taskKinds(rng, byLevel(P.kinds, level), n);
+  const truths = balancedTruths(rng, n);
+  const steps: MemStep[] = reds.map((red, i) => {
+    const whites = placeOrThrow(rng, dotsForStep(level, i, n) - 1, [red], MIN_DOT_DIST);
+    const dots = shuffle(rng, [red, ...whites]);
+    return { dots, redIndex: dots.indexOf(red), task: genTask(rng, kinds[i], level, truths[i]) };
+  });
+  return {
+    level,
+    steps,
+    pool,
+    target,
+    memorizeMs: MEMORIZE_MS,
+    taskSec: TASK_SEC,
+    recallSec: recallSecFor(n),
+    leadMs: LEAD_MS,
+  };
+}
+
+/** Misión `index` de una sesión: determinista por seed, índice y nivel. */
+export function missionFor(seed: number, index: number, level: AonLevel): MemMission {
+  return buildMission(mulberry32(deriveSeed(seed, 0x3e30 + index * 7919 + level)), level);
+}
+
+/** Práctica: 2 misiones (o `missions`) en el nivel elegido. */
+export function buildPracticeMissions(seed: number, level: number, missions = 2): MemMission[] {
+  const lv = Math.max(1, Math.min(5, Math.round(level))) as AonLevel;
+  return Array.from({ length: Math.max(1, missions) }, (_, i) => missionFor(seed, i, lv));
+}
+
+/** Examen: el nivel de cada misión depende del tiempo transcurrido al empezarla. */
+export function examMissionLevel(elapsedSec: number, examSec: number): AonLevel {
+  return examLevelAt(examSec > 0 ? elapsedSec / examSec : 0);
+}
+
+/** Duración aproximada de una misión con respuestas al límite (s). */
+export function missionMaxSec(m: MemMission): number {
+  const per = (m.leadMs + m.memorizeMs) / 1000 + (m.taskSec ?? 0);
+  return m.steps.length * per + (m.recallSec ?? 0);
+}
 
 /**
- * Ronda 1: 3 puntos + un reto de simetría (SÍ). Ronda 2: 3 puntos + figuras
- * rotadas (NO: imagen especular) + razonamiento gráfico (SÍ).
+ * Examen: tras la tarea de la imagen `done` (rojos ya mostrados), ¿conviene
+ * pasar ya a la recuperación porque no alcanza el tiempo para otra imagen y su
+ * recuperación? Requiere al menos 3 rojos aprendidos.
  */
-export const MEM_TUTORIAL_ROUNDS: readonly MemRound[] = [
-  {
-    level: 1,
-    n: 4,
-    sequence: [1, 11, 12],
-    exposureMs: 1400,
-    gapMs: 400,
-    recallSec: null,
-    challenges: [
-      {
+export function shouldRecallEarly(done: number, remainingSec: number): boolean {
+  if (done < 3) return false;
+  const nextStep = (LEAD_MS + MEMORIZE_MS) / 1000 + TASK_SEC;
+  return remainingSec < nextStep + recallSecFor(done + 1);
+}
+
+/**
+ * Tiempo mínimo para empezar otra misión de examen: 3 imágenes con respuestas
+ * de ≈3 s más una recuperación de 14 s (≈30 s). Con menos, el examen termina
+ * en vez de iniciar una misión cuya recuperación cortaría el reloj.
+ */
+export const EXAM_MIN_MISSION_SEC = 30;
+
+export function canStartExamMission(remainingSec: number): boolean {
+  return remainingSec >= EXAM_MIN_MISSION_SEC;
+}
+
+// ── Tutorial: ejemplo fijo, separado del generador ───────────────────────
+
+/** Panel desde texto: «o» = círculo, «s» = cuadrado. */
+export function parsePanel(rows: readonly string[]): Panel {
+  return rows.map((row) => Array.from(row, (ch) => (ch === "s" ? 1 : 0) as Shape));
+}
+
+const TUT_SYM_LEFT = parsePanel(["oossosoo", "sooossos", "ossoooss"]);
+const TUT_ROT_LEFT = parsePanel(["ssooosoo", "oosossso", "sooososs"]);
+const TUT_R1: Pt = { x: 24, y: 30 };
+const TUT_R2: Pt = { x: 70, y: 66 };
+const TUT_R3: Pt = { x: 62, y: 22 };
+
+/**
+ * Demostración: 3 rojos, imágenes de 8, 9 y 10 puntos y una tarea de cada
+ * tipo — simetría (SÍ), rotación (NO: es un espejo) y la ecuación del
+ * ejemplo del responsable (línea vertical + línea horizontal = ambas juntas:
+ * SÍ). Tiempos relajados: imagen 4 s, tareas y recuperación sin límite.
+ */
+export const MEM_TUTORIAL_MISSION: MemMission = {
+  level: 1,
+  memorizeMs: 4000,
+  taskSec: null,
+  recallSec: null,
+  leadMs: 800,
+  steps: [
+    {
+      dots: [
+        { x: 50, y: 14 },
+        { x: 82, y: 30 },
+        TUT_R1,
+        { x: 15, y: 60 },
+        { x: 42, y: 52 },
+        { x: 66, y: 45 },
+        { x: 85, y: 82 },
+        { x: 30, y: 86 },
+      ],
+      redIndex: 2,
+      task: {
         kind: "simetria",
-        n: 4,
-        left: [0, 4, 5, 9],
-        right: [3, 6, 7, 10],
-        isMatch: true,
-        variant: "espejo",
+        left: TUT_SYM_LEFT,
+        right: mirrorLR(TUT_SYM_LEFT),
+        isTrue: true,
+        diffs: 0,
       },
-    ],
-  },
-  {
-    level: 1,
-    n: 4,
-    sequence: [5, 15, 2],
-    exposureMs: 1400,
-    gapMs: 400,
-    recallSec: null,
-    challenges: [
-      {
+    },
+    {
+      dots: [
+        { x: 20, y: 18 },
+        { x: 45, y: 25 },
+        { x: 82, y: 14 },
+        { x: 12, y: 50 },
+        { x: 38, y: 46 },
+        TUT_R2,
+        { x: 52, y: 86 },
+        { x: 88, y: 45 },
+        { x: 24, y: 80 },
+      ],
+      redIndex: 5,
+      task: {
         kind: "rotacion",
-        n: 4,
-        left: [1, 5, 9, 10],
-        right: [5, 9, 10, 11],
-        isMatch: false,
-        angle: 90,
+        left: TUT_ROT_LEFT,
+        right: rotCCW(mirrorLR(TUT_ROT_LEFT)),
+        isTrue: false,
         variant: "espejo",
+        diffs: 0,
       },
-      {
-        kind: "razonamiento",
-        n: 4,
-        a: [0, 1, 5],
-        b: [5, 10, 15],
-        op: "union",
-        shown: [0, 1, 5, 10, 15],
-        isMatch: true,
+    },
+    {
+      dots: [
+        { x: 14, y: 14 },
+        { x: 38, y: 12 },
+        TUT_R3,
+        { x: 86, y: 36 },
+        { x: 18, y: 44 },
+        { x: 44, y: 40 },
+        { x: 70, y: 52 },
+        { x: 12, y: 82 },
+        { x: 40, y: 70 },
+        { x: 82, y: 86 },
+      ],
+      redIndex: 2,
+      task: {
+        kind: "ecuacion",
+        a: normSegs([segId("v", 0, 1), segId("v", 1, 1)]),
+        b: normSegs([segId("h", 1, 0), segId("h", 1, 1)]),
+        op: "+",
+        shown: normSegs([segId("v", 0, 1), segId("v", 1, 1), segId("h", 1, 0), segId("h", 1, 1)]),
+        isTrue: true,
+        variant: "correcto",
       },
-    ],
-  },
-];
+    },
+  ],
+  pool: [
+    { x: 45, y: 45 },
+    TUT_R2,
+    { x: 20, y: 75 },
+    TUT_R1,
+    { x: 86, y: 24 },
+    TUT_R3,
+    { x: 78, y: 88 },
+  ],
+  target: [3, 1, 5],
+};
 
 // ── Evaluación ───────────────────────────────────────────────────────────
 
-/** Separa errores de ubicación (puntos olvidados/celdas equivocadas) de errores de orden. */
-export function scoreRecall(sequence: readonly number[], picks: readonly number[]): RecallScore {
-  const uniq = picks.filter((x, i) => picks.indexOf(x) === i);
-  const seqSet = new Set(sequence);
-  const locationHits = uniq.filter((x) => seqSet.has(x)).length;
-  const orderHits = sequence.filter((x, i) => uniq[i] === x).length;
-  const wrongPicks = uniq.length - locationHits;
+export interface RecallScore {
+  /** Rojos a recuperar. */
+  n: number;
+  /** Toques en la posición correcta y en su turno. */
+  orderHits: number;
+  /** Rojos tocados en cualquier turno. */
+  locationHits: number;
+  /** Rojos tocados fuera de su turno. */
+  outOfOrder: number;
+  /** Toques en puntos blancos. */
+  wrongPicks: number;
+  /** Rojos no tocados. */
+  missed: number;
+  /** Turnos sin toque. */
+  emptySlots: number;
+  /** Puntos de recuperación: orden = 1, posición fuera de orden = 0.5. */
+  points: number;
+}
+
+/** Peso de un rojo bien ubicado pero en otro turno. */
+export const OUT_OF_ORDER_CREDIT = 0.5;
+
+export function scoreRecall(target: readonly number[], picks: readonly number[]): RecallScore {
+  const uniq = picks.filter((x, i) => picks.indexOf(x) === i).slice(0, target.length);
+  const set = new Set(target);
+  const orderHits = target.filter((t, i) => uniq[i] === t).length;
+  const locationHits = uniq.filter((x) => set.has(x)).length;
+  const outOfOrder = locationHits - orderHits;
   return {
-    locationHits,
+    n: target.length,
     orderHits,
-    wrongPicks,
-    missed: sequence.length - locationHits,
-    sequenceErrors: locationHits - orderHits,
+    locationHits,
+    outOfOrder,
+    wrongPicks: uniq.length - locationHits,
+    missed: target.length - locationHits,
+    emptySlots: target.length - uniq.length,
+    points: orderHits + OUT_OF_ORDER_CREDIT * outOfOrder,
   };
 }
 
-const cellName = (cell: number, n: number) => {
-  const [r, c] = rc(cell, n);
-  return `fila ${r + 1}, columna ${c + 1}`;
-};
+export interface TaskRecord {
+  kind: TaskKind;
+  /** null = sin respuesta (tiempo agotado). */
+  answer: boolean | null;
+  ok: boolean;
+  timeSec: number | null;
+}
 
-/** Explicación de Práctica para un reto. */
-export function explainChallenge(ch: MemChallenge): string {
-  if (ch.kind === "simetria") {
-    if (ch.isMatch)
-      return "SÍ: cada celda de la derecha está a la misma distancia del eje que su pareja de la izquierda.";
-    if (ch.variant === "copia") return "NO: el patrón derecho es una copia sin reflejar.";
-    if (ch.variant === "vertical")
-      return "NO: está reflejado de arriba abajo, no de izquierda a derecha.";
-    const mirror = mirrorH(ch.left, ch.n);
-    const extra = ch.right.find((x) => !mirror.includes(x));
-    return extra !== undefined
-      ? `NO: la celda de la ${cellName(extra, ch.n)} no corresponde al reflejo.`
-      : "NO: una celda no corresponde al reflejo.";
-  }
-  if (ch.kind === "rotacion") {
-    if (ch.isMatch) {
-      const turn =
-        ch.angle === 180 ? "180°" : ch.angle === 90 ? "90° a la derecha" : "90° a la izquierda";
-      return `SÍ: la figura derecha es la izquierda girada ${turn}.`;
+export interface MissionRecord {
+  level: AonLevel;
+  tasks: TaskRecord[];
+  recall: RecallScore | null;
+  recallTimeSec: number | null;
+}
+
+/** Ponderación del score 0-100. */
+export const RECALL_WEIGHT = 0.65;
+export const TASK_WEIGHT = 0.35;
+
+/**
+ * Score 0-100 = 65 % recuperación + 35 % tareas.
+ * Recuperación = Σ puntos (orden 1, fuera de orden 0.5) / Σ rojos pedidos.
+ * Tareas = aciertos / tareas presentadas (las omitidas cuentan como fallo).
+ */
+export function memoriaScore(records: readonly MissionRecord[]): number {
+  let pts = 0;
+  let reds = 0;
+  let ok = 0;
+  let tasks = 0;
+  for (const r of records) {
+    if (r.recall) {
+      pts += r.recall.points;
+      reds += r.recall.n;
     }
-    if (ch.variant === "espejo")
-      return "NO: es la imagen en espejo de la figura; ningún giro la hace coincidir.";
-    return "NO: una celda está desplazada; ningún giro hace coincidir ambas figuras.";
+    tasks += r.tasks.length;
+    ok += r.tasks.filter((t) => t.ok).length;
   }
-  const info = OP_INFO[ch.op];
-  const truth = applyOp(ch.op, ch.a, ch.b);
-  if (ch.isMatch) return `SÍ: «${info.name}» deja ${info.rule} (${truth.length} celdas).`;
-  const extra = ch.shown.find((x) => !truth.includes(x));
-  const missing = truth.find((x) => !ch.shown.includes(x));
+  const recallRate = reds > 0 ? pts / reds : 0;
+  const taskRate = tasks > 0 ? ok / tasks : 0;
+  return Math.round(100 * (RECALL_WEIGHT * recallRate + TASK_WEIGHT * taskRate));
+}
+
+/** Explicación de una tarea (tutorial). */
+export function explainTask(t: MemTask): string {
+  if (t.kind === "simetria") {
+    if (t.isTrue)
+      return "SÍ: cada figura de la derecha repite a su pareja de la izquierda a la misma distancia del eje.";
+    return `NO: ${t.diffs === 1 ? "una celda no coincide" : `${t.diffs} celdas no coinciden`} con el reflejo.`;
+  }
+  if (t.kind === "rotacion") {
+    if (t.isTrue)
+      return "SÍ: al girar el panel derecho 90° en sentido horario, su columna izquierda pasa a ser la fila superior y queda igual al izquierdo.";
+    if (t.variant === "espejo")
+      return "NO: el panel derecho está girado, pero además reflejado en espejo; ningún giro lo hace coincidir.";
+    if (t.variant === "sentido")
+      return "NO: el panel derecho está girado en sentido contrario; con 90° horario quedaría de cabeza.";
+    return `NO: tras el giro, ${t.diffs === 1 ? "una celda cambia" : `${t.diffs} celdas cambian`}.`;
+  }
+  const rule =
+    t.op === "+" ? "+ junta los segmentos de A y de B" : "− quita a A los segmentos de B";
+  if (t.isTrue) return `SÍ: ${rule}, y el resultado los muestra exactamente.`;
   const detail =
-    extra !== undefined
-      ? `sobra la celda de la ${cellName(extra, ch.n)}`
-      : missing !== undefined
-        ? `falta la celda de la ${cellName(missing, ch.n)}`
-        : "el resultado no coincide";
-  return `NO: «${info.name}» deja ${info.rule}; ${detail}.`;
+    t.variant === "falta"
+      ? "falta un segmento"
+      : t.variant === "sobra"
+        ? "sobra un segmento"
+        : "un segmento está desplazado";
+  return `NO: ${rule}; en el resultado ${detail}.`;
 }
 
 /**
  * Resultado de la sesión.
  *
- * Conteo para `AonOutcome`: cada punto memorizado es un reactivo de UBICACIÓN
- * (correcto si se marcó en cualquier posición de la secuencia) y cada reto
- * intermedio es un reactivo. Así `total = puntos + retos` y
- * `correct = puntos ubicados + retos acertados`.
- *  - Punto no recordado: «incorrecto» si en su lugar se marcó una celda
- *    equivocada (min(olvidados, selecciones erróneas)); el resto, «omitido».
- *  - Rondas/retos no alcanzados (examen) cuentan como omitidos.
- * La precisión del ORDEN va aparte, en métricas y desglose («Memoria · Orden»).
- * `responseTimesSec` contiene los tiempos de respuesta de los retos SÍ/NO; los
- * tiempos de recuperación van en métricas.
+ * Reactivos de `AonOutcome`: cada rojo pedido en una recuperación (correcto si
+ * se tocó en su turno; incorrecto si en su turno se tocó otro punto; omitido
+ * si el turno quedó vacío) y cada tarea presentada (omitida si se agotó el
+ * tiempo). Misiones interrumpidas por el reloj del examen antes de la
+ * recuperación sólo aportan sus tareas. `score` = 65 % recuperación + 35 %
+ * tareas (ver `memoriaScore`).
  */
 export function memoriaOutcome(
-  rounds: readonly MemRound[],
-  records: readonly (MemRoundRecord | undefined)[],
-  opts: { durationSec: number; interruptions: number; roundsStarted: number },
+  records: readonly MissionRecord[],
+  opts: { durationSec: number; interruptions: number },
 ): AonOutcome {
   let total = 0;
   let correct = 0;
   let incorrect = 0;
   let omitted = 0;
-  let points = 0;
-  let locHits = 0;
-  let ordHits = 0;
+  let reds = 0;
+  let orderHits = 0;
+  let locationHits = 0;
   let wrongPicks = 0;
-  let missedPts = 0;
-  let seqErrors = 0;
-  let recalledPoints = 0;
+  let points = 0;
+  let recalls = 0;
+  let taskOmitted = 0;
   const responseTimesSec: number[] = [];
   const recallTimes: number[] = [];
-  const memorizeTimes: number[] = [];
   const breakdown: AonBreakdownRow[] = [];
-  const chTally: Record<ChallengeKind, { ok: number; total: number }> = {
+  const tally: Record<TaskKind, { ok: number; total: number }> = {
     simetria: { ok: 0, total: 0 },
     rotacion: { ok: 0, total: 0 },
-    razonamiento: { ok: 0, total: 0 },
+    ecuacion: { ok: 0, total: 0 },
   };
 
-  rounds.forEach((round, i) => {
-    const rec = records[i];
-    const len = round.sequence.length;
-    total += len + round.challenges.length;
-    points += len;
-    if (rec) {
-      if (rec.memorizeSec > 0) memorizeTimes.push(rec.memorizeSec);
-      rec.challenges.forEach((c) => {
-        if (c.ok) correct++;
-        else incorrect++;
-        responseTimesSec.push(c.timeSec);
-        chTally[c.kind].total++;
-        if (c.ok) chTally[c.kind].ok++;
-      });
-      omitted += round.challenges.length - rec.challenges.length;
-    } else {
-      omitted += round.challenges.length;
+  for (const rec of records) {
+    for (const t of rec.tasks) {
+      total++;
+      tally[t.kind].total++;
+      if (t.answer === null) {
+        omitted++;
+        taskOmitted++;
+      } else if (t.ok) {
+        correct++;
+        tally[t.kind].ok++;
+      } else incorrect++;
+      if (t.answer !== null && t.timeSec !== null) responseTimesSec.push(t.timeSec);
     }
-    if (rec?.recall) {
-      const s = rec.recall;
-      recalledPoints += len;
-      correct += s.locationHits;
-      const wrongForMissed = Math.min(s.missed, s.wrongPicks);
-      incorrect += wrongForMissed;
-      omitted += s.missed - wrongForMissed;
-      locHits += s.locationHits;
-      ordHits += s.orderHits;
+    const s = rec.recall;
+    if (s) {
+      recalls++;
+      total += s.n;
+      correct += s.orderHits;
+      incorrect += s.n - s.emptySlots - s.orderHits;
+      omitted += s.emptySlots;
+      reds += s.n;
+      orderHits += s.orderHits;
+      locationHits += s.locationHits;
       wrongPicks += s.wrongPicks;
-      missedPts += s.missed;
-      seqErrors += s.sequenceErrors;
+      points += s.points;
       if (rec.recallTimeSec !== null) recallTimes.push(rec.recallTimeSec);
-    } else {
-      omitted += len;
     }
-  });
-
-  // Desglose: Memoria (por punto de rondas con recuperación) y Retos (respondidos).
-  if (recalledPoints > 0) {
-    breakdown.push({
-      group: "Memoria",
-      label: "Ubicación",
-      correct: locHits,
-      total: recalledPoints,
-    });
-    breakdown.push({ group: "Memoria", label: "Orden", correct: ordHits, total: recalledPoints });
   }
-  (Object.keys(chTally) as ChallengeKind[]).forEach((k) => {
-    const t = chTally[k];
-    for (let j = 0; j < t.total; j++) tallyRow(breakdown, "Retos", CHALLENGE_LABEL[k], j < t.ok);
+
+  if (reds > 0) {
+    breakdown.push({ group: "Recuperación", label: "En orden", correct: orderHits, total: reds });
+    breakdown.push({
+      group: "Recuperación",
+      label: "Posición (cualquier orden)",
+      correct: locationHits,
+      total: reds,
+    });
+  }
+  (Object.keys(tally) as TaskKind[]).forEach((k) => {
+    const t = tally[k];
+    for (let j = 0; j < t.total; j++) tallyRow(breakdown, "Tarea", TASK_LABEL[k], j < t.ok);
   });
 
-  const started = Math.max(1, Math.min(rounds.length, opts.roundsStarted));
-  const levelReached = Math.max(...rounds.slice(0, started).map((r) => r.level)) as AonLevel;
-  const chMetric = (k: ChallengeKind) =>
-    chTally[k].total > 0 ? `${chTally[k].ok}/${chTally[k].total}` : "—";
+  const levelReached = (records.length ? Math.max(...records.map((r) => r.level)) : 1) as AonLevel;
+  const taskTotal = tally.simetria.total + tally.rotacion.total + tally.ecuacion.total;
+  const taskOk = tally.simetria.ok + tally.rotacion.ok + tally.ecuacion.ok;
+  const kindMetric = (k: TaskKind) =>
+    tally[k].total > 0 ? `${tally[k].ok}/${tally[k].total}` : "—";
+  const score = memoriaScore(records);
 
   return {
     total,
@@ -733,75 +930,82 @@ export function memoriaOutcome(
     responseTimesSec,
     durationSec: opts.durationSec,
     levelReached,
+    score,
     metrics: [
       {
-        key: "location",
-        label: "Ubicación",
-        value: `${pct(locHits, points)}%`,
-        hint: `${locHits} de ${points} puntos recordados (sin importar el orden).`,
+        key: "recall_order",
+        label: "En orden",
+        value: `${pct(orderHits, reds)}%`,
+        hint: `Recuperación en orden: ${orderHits} de ${reds} puntos rojos tocados en su posición y en su turno.`,
         higherIsBetter: true,
       },
       {
-        key: "order",
-        label: "Orden",
-        value: `${pct(ordHits, points)}%`,
-        hint: `${ordHits} de ${points} puntos en su posición exacta de la secuencia.`,
+        key: "recall_location",
+        label: "Posiciones",
+        value: `${pct(locationHits, reds)}%`,
+        hint: `Sin importar el orden: ${locationHits} de ${reds} puntos rojos localizados (fuera de turno valen medio punto).`,
         higherIsBetter: true,
-      },
-      {
-        key: "location_errors",
-        label: "Errores de ubicación",
-        value: String(missedPts),
-        hint: "Puntos olvidados o sustituidos por otra celda.",
-        higherIsBetter: false,
-      },
-      {
-        key: "sequence_errors",
-        label: "Errores de secuencia",
-        value: String(seqErrors),
-        hint: "Puntos bien ubicados pero recuperados en otro orden.",
-        higherIsBetter: false,
       },
       {
         key: "wrong_picks",
-        label: "Selecciones erróneas",
+        label: "Toques en blanco",
         value: String(wrongPicks),
-        hint: "Celdas marcadas que no eran puntos.",
+        hint: "Posiciones del pool que nunca fueron rojas.",
         higherIsBetter: false,
       },
-      { key: "symmetry", label: "Simetría", value: chMetric("simetria"), higherIsBetter: true },
       {
-        key: "rotation",
-        label: "Figuras rotadas",
-        value: chMetric("rotacion"),
+        key: "task_accuracy",
+        label: "Tareas",
+        value: `${pct(taskOk, taskTotal)}%`,
+        hint: `${taskOk} de ${taskTotal} tareas de simetría, rotación y ecuación.`,
         higherIsBetter: true,
       },
       {
-        key: "reasoning",
-        label: "Razonamiento gráfico",
-        value: chMetric("razonamiento"),
+        key: "task_simetria",
+        label: "Simetría",
+        value: kindMetric("simetria"),
         higherIsBetter: true,
       },
       {
-        key: "memorize_time",
-        label: "Fase de memorización",
-        value: fmtSec(mean(memorizeTimes)),
-        hint: "Exposición media por ronda.",
+        key: "task_rotacion",
+        label: "Rotación",
+        value: kindMetric("rotacion"),
+        higherIsBetter: true,
       },
       {
-        key: "challenge_time",
-        label: "Fase de retos",
+        key: "task_ecuacion",
+        label: "Ecuación",
+        value: kindMetric("ecuacion"),
+        higherIsBetter: true,
+      },
+      {
+        key: "task_omitted",
+        label: "Tareas omitidas",
+        value: String(taskOmitted),
+        hint: `Se agotaron los ${TASK_SEC} s sin respuesta.`,
+        higherIsBetter: false,
+      },
+      {
+        key: "task_time",
+        label: "Tiempo por tarea",
         value: fmtSec(mean(responseTimesSec)),
-        hint: "Tiempo medio por respuesta SÍ/NO.",
+        hint: "Promedio de las tareas respondidas.",
         higherIsBetter: false,
       },
       {
         key: "recall_time",
-        label: "Fase de recuperación",
+        label: "Tiempo recup.",
+        hint: "Tiempo medio por recuperación.",
         value: fmtSec(mean(recallTimes)),
-        hint: "Tiempo medio por ronda para recuperar la secuencia.",
         higherIsBetter: false,
       },
+      {
+        key: "missions",
+        label: "Misiones",
+        value: String(recalls),
+        hint: `${recalls} completadas de ${records.length} iniciadas.`,
+      },
+      { key: "level", label: "Nivel", value: levelName(levelReached) },
     ],
     breakdown,
     interruptions: opts.interruptions,
@@ -810,21 +1014,26 @@ export function memoriaOutcome(
       correct,
       incorrect,
       omitted,
-      points,
-      locationHits: locHits,
-      orderHits: ordHits,
+      score,
+      missionsStarted: records.length,
+      missionsCompleted: recalls,
+      reds,
+      recallOrderHits: orderHits,
+      recallLocationHits: locationHits,
+      recallPoints: points,
       wrongPicks,
-      missedPoints: missedPts,
-      sequenceErrors: seqErrors,
-      symmetryCorrect: chTally.simetria.ok,
-      symmetryTotal: chTally.simetria.total,
-      rotationCorrect: chTally.rotacion.ok,
-      rotationTotal: chTally.rotacion.total,
-      reasoningCorrect: chTally.razonamiento.ok,
-      reasoningTotal: chTally.razonamiento.total,
-      meanChallengeSec: mean(responseTimesSec) ?? -1,
+      taskTotal,
+      taskCorrect: taskOk,
+      taskOmitted,
+      symmetryCorrect: tally.simetria.ok,
+      symmetryTotal: tally.simetria.total,
+      rotationCorrect: tally.rotacion.ok,
+      rotationTotal: tally.rotacion.total,
+      equationCorrect: tally.ecuacion.ok,
+      equationTotal: tally.ecuacion.total,
+      meanTaskSec: mean(responseTimesSec) ?? -1,
       meanRecallSec: mean(recallTimes) ?? -1,
-      meanMemorizeSec: mean(memorizeTimes) ?? -1,
+      levelReached,
     },
   };
 }

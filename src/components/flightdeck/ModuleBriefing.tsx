@@ -52,7 +52,7 @@ const BRIEFINGS: Record<
     title: "INGLÉS",
     eyebrow: "CONTACTO · INGLÉS AERONÁUTICO",
     description:
-      "Tu voz, tu criterio y tu próximo nivel. Entrevista por voz con Yaris y ejercicios de comprensión, gramática y vocabulario.",
+      "Tu voz, tu criterio y tu próximo nivel. Entrevista por voz con un sinodal y ejercicios de comprensión, gramática y vocabulario.",
     image: "foto-piloto-cabina.jpg",
   },
   compass: {

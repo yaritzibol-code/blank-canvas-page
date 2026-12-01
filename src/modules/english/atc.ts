@@ -91,8 +91,11 @@ type Kind =
   | "qnh"
   | "wind";
 
+/** "literal": tramo de una transcripción real que no sigue una plantilla. */
+type InstrKind = Kind | "literal";
+
 export interface AtcInstruction {
-  kind: Kind;
+  kind: InstrKind;
   /** Parámetros; todos string para comparar y mutar de forma uniforme. */
   p: Record<string, string>;
 }
@@ -150,6 +153,8 @@ function text(i: AtcInstruction): string {
       return `QNH ${p.qnh}`;
     case "wind":
       return `wind ${p.dir} degrees ${p.kt} knots`;
+    case "literal":
+      return p.text;
   }
 }
 
@@ -186,6 +191,8 @@ function speech(i: AtcInstruction): string {
       return `Q N H ${spellDigits(p.qnh)}`;
     case "wind":
       return `wind ${spellDigits(p.dir)} degrees, ${spellDigits(p.kt)} knots`;
+    case "literal":
+      return p.text.replace(/\d[\d.]*/g, (m) => spellDigits(m.replace(/\.$/, "")));
   }
 }
 
@@ -309,10 +316,16 @@ function bumpDigit(s: string, rng: Rng, max = 9): string {
   return s.slice(0, i) + nd + s.slice(i + 1);
 }
 
+/**
+ * Cambia un dato concreto de una instrucción. `phraseSwaps` permite además
+ * cambiar la fraseología (p. ej. "cleared to land" por "line up and wait");
+ * las transcripciones reales lo desactivan para variar solo datos concretos.
+ */
 function mutate(
   i: AtcInstruction,
   rng: Rng,
   subtle: boolean,
+  phraseSwaps = true,
 ): { instr: AtcInstruction; note: string } | null {
   const p = { ...i.p };
   const out = (np: Record<string, string>, note: string) => ({
@@ -400,7 +413,7 @@ function mutate(
         const rw = p.rw.slice(0, 2) + (side === "L" ? "R" : "L");
         return out({ ...p, rw }, `runway ${rw} instead of ${p.rw}`);
       }
-      if (!subtle && rng() < 0.35) {
+      if (!subtle && phraseSwaps && rng() < 0.35) {
         const kind: Kind =
           i.kind === "land" ? "lineup" : i.kind === "takeoff" ? "lineup" : "takeoff";
         const changed = { kind, p: { ...p } };
@@ -461,7 +474,82 @@ function mutate(
       const cand = pad3(Number(p.dir) + pick(rng, [20, -20, 30]));
       return out({ ...p, dir: cand }, `wind ${cand} degrees instead of ${p.dir}`);
     }
+    case "literal":
+      return mutateLiteral(p.text, rng);
   }
+}
+
+/**
+ * Tramo libre (transcripción real): cambia un dato concreto con las mismas
+ * reglas que las plantillas: pista (número o lado), frecuencia, valores de
+ * diez en diez (rumbo, nivel, velocidad), squawk, otros números (dígitos
+ * invertidos o uno distinto) o el sentido del viraje.
+ */
+function mutateLiteral(t: string, rng: Rng): { instr: AtcInstruction; note: string } | null {
+  type Slot = { at: number; old: string; gen: () => string | null };
+  const slots: Slot[] = [];
+  const covered: [number, number][] = [];
+  // Cada dato se cuenta una vez: la regla más específica gana su tramo.
+  const add = (re: RegExp, gen: (m: RegExpMatchArray) => string | null, group = 0) => {
+    for (const m of t.matchAll(re)) {
+      const from = m.index ?? 0;
+      const to = from + m[0].length;
+      if (covered.some(([a, b]) => from < b && to > a)) continue;
+      covered.push([from, to]);
+      slots.push({ at: from + m[0].indexOf(m[group]), old: m[group], gen: () => gen(m) });
+    }
+  };
+  // El tipo de aeronave ("heavy Airbus 340") no es un dato de la autorización:
+  // se reserva su tramo para que ninguna regla lo cambie a un tipo inexistente.
+  add(/\b(?:Airbus|Boeing|Embraer|Airbus A|Boeing B)\s?\d{3}\b/g, () => null);
+  // Pista: "runway 5L", "runway 24", "cross 24L", "the 5L localizer". Siempre
+  // 1-36; se respeta el formato de un dígito ("5L" → "4L", no "05L").
+  const runwayGen = (num: string, side: string) => {
+    if (side && rng() < 0.5) return num + (side === "L" ? "R" : side === "R" ? "L" : "R");
+    const n = ((Number(num) - 1 + pick(rng, [1, -1, 2, -2, 3, -3]) + 36) % 36) + 1;
+    return (num.length === 2 && n < 10 ? String(n).padStart(2, "0") : String(n)) + side;
+  };
+  add(/\brunway ((\d{1,2})([LRC]?))\b/g, (m) => runwayGen(m[2], m[3]), 1);
+  add(/\b((\d{1,2})([LRC]))\b/g, (m) => runwayGen(m[2], m[3]), 1);
+  // Altitud en miles ("4,000", "9,500"): cambian los miles, no los ceros.
+  add(/\b(\d{1,2}),(\d{3})\b/g, (m) => {
+    const th = Number(m[1]) + pick(rng, [1, -1, 2, -2]);
+    return th > 0 ? `${th.toLocaleString("en-US")},${m[2]}` : null;
+  });
+  // Ráfagas: de 5 en 5 nudos, siempre por encima del viento medio.
+  add(
+    /\bgust (\d{2})\b/g,
+    (m) => {
+      const g = Number(m[1]) + pick(rng, [5, -5, 10]);
+      return g >= 10 ? String(g) : null;
+    },
+    1,
+  );
+  add(/\b(1[1-3]\d)\.(\d{1,3})\b/g, (m) => {
+    const [w, d] = [m[1], m[2]];
+    const cand =
+      rng() < 0.5
+        ? `${bumpDigit(w, rng)}.${d}`
+        : `${w}.${d.length === 1 ? bumpDigit(d, rng) : (swapDigits(d, rng) ?? bumpDigit(d, rng))}`;
+    const num = Number(cand);
+    return num < 118 || num > 136.975 || cand.endsWith(".0") ? null : cand;
+  });
+  add(/squawk (\d{4})\b/g, (m) => bumpDigit(m[1], rng, 7), 1);
+  add(/\b\d{2,3}0\b/g, (m) => {
+    const n = Number(m[0]) + pick(rng, [10, -10, 20, -20]);
+    return n > 0 ? String(n).padStart(m[0].length, "0") : null;
+  });
+  add(/\d+/g, (m) => {
+    const cand = (rng() < 0.5 ? swapDigits(m[0], rng) : null) ?? bumpDigit(m[0], rng);
+    return m[0].length > 1 && cand.startsWith("0") && !m[0].startsWith("0") ? null : cand;
+  });
+  add(/\b(left|right)\b/g, (m) => (m[1] === "left" ? "right" : "left"));
+  if (!slots.length) return null;
+  const sl = pick(rng, slots);
+  const cand = sl.gen();
+  if (!cand || cand === sl.old) return null;
+  const nt = t.slice(0, sl.at) + cand + t.slice(sl.at + sl.old.length);
+  return { instr: { kind: "literal", p: { text: nt } }, note: `${cand} instead of ${sl.old}` };
 }
 
 /* ── Composición por nivel ──────────────────────────────────────────── */
@@ -532,15 +620,96 @@ export interface AtcItem {
   explanation: string;
 }
 
-function render(callsign: string, instrs: AtcInstruction[], spoken: boolean): string {
+function render(callsign: string, instrs: AtcInstruction[], spoken: boolean, end = "."): string {
   const cs = spoken ? speakCallsign(callsign) : callsign;
   const body = instrs.map((i) => (spoken ? speech(i) : text(i))).join(", ");
-  return `${cs}, ${body}${spoken ? "." : "."}`;
+  return `${cs ? `${cs}, ` : ""}${body}${end}`;
 }
 
 function speakCallsign(cs: string): string {
   const m = cs.match(/^(.*?)\s(\d+)$/);
   return m ? `${m[1]} ${spellDigits(m[2])}` : cs;
+}
+
+interface OptionRules {
+  subtle: boolean;
+  mutationsPerOption: number;
+  /** Probabilidad por mutación de invertir dígitos del identificador. */
+  callsignP: number;
+  phraseSwaps: boolean;
+}
+
+type Option = { text: string; note: string | null };
+
+/** Arma la opción correcta y tres distractores que cambian datos concretos. */
+function assembleOptions(
+  rng: Rng,
+  callsign: string,
+  instrs: AtcInstruction[],
+  rules: OptionRules,
+  end = ".",
+): Option[] | null {
+  const correct = render(callsign, instrs, false, end);
+  const options: Option[] = [{ text: correct, note: null }];
+  let guard = 0;
+  while (options.length < 4 && guard++ < 60) {
+    const changed = instrs.map((i) => ({ ...i, p: { ...i.p } }));
+    let cs = callsign;
+    const notes: string[] = [];
+    const used = new Set<number>();
+    for (let m = 0; m < rules.mutationsPerOption; m++) {
+      // A veces cambia el identificador (dígitos invertidos).
+      if (rules.callsignP > 0 && callsign && !used.has(-1) && rng() < rules.callsignP) {
+        const m = callsign.match(/(\d+)(?!.*\d)/);
+        const sw = m ? swapDigits(m[1], rng) : null;
+        if (m && sw) {
+          const at = m.index ?? 0;
+          cs = callsign.slice(0, at) + sw + callsign.slice(at + m[1].length);
+          notes.push(`callsign ${cs} instead of ${callsign}`);
+          used.add(-1);
+          continue;
+        }
+      }
+      const free = changed.map((_, idx) => idx).filter((idx) => !used.has(idx));
+      if (!free.length) break;
+      const idx = pick(rng, free);
+      const res = mutate(changed[idx], rng, rules.subtle, rules.phraseSwaps);
+      if (!res) continue;
+      changed[idx] = res.instr;
+      used.add(idx);
+      notes.push(res.note);
+    }
+    if (!notes.length) continue;
+    const t = render(cs, changed, false, end);
+    if (options.some((o) => o.text === t)) continue;
+    options.push({ text: t, note: notes.join("; ") });
+  }
+  return options.length < 4 ? null : options;
+}
+
+/** Mezcla las opciones y redacta la explicación. */
+function finish(
+  rng: Rng,
+  options: Option[],
+  base: Pick<AtcItem, "id" | "level" | "transcript" | "speech">,
+): AtcItem {
+  const order = shuffle(rng, [0, 1, 2, 3]);
+  const shuffled = order.map((i) => options[i]);
+  const answer = shuffled.findIndex((o) => o.note === null) as 0 | 1 | 2 | 3;
+  const letters = ["A", "B", "C", "D"];
+  const explanation =
+    `Correct: ${letters[answer]}. ` +
+    shuffled
+      .map((o, i) => (o.note ? `${letters[i]}: ${o.note}.` : null))
+      .filter(Boolean)
+      .join(" ");
+  return {
+    ...base,
+    options: shuffled.map((o) => o.text) as [string, string, string, string],
+    answer,
+    diffs: shuffled.map((o) => o.note),
+    explanation,
+  };
 }
 
 /** Construye un reactivo ATC determinista para `seed` y `level`. */
@@ -550,67 +719,174 @@ export function buildAtcItem(seed: number, level: EnglishLevel): AtcItem {
     const kinds = pick(rng, TEMPLATES[level]);
     const callsign = `${pick(rng, CALLSIGN_NAMES)} ${randInt(rng, level >= 4 ? 100 : 10, level >= 3 ? 9999 : 999)}`;
     const instrs = kinds.map((k) => makeInstruction(k, rng, level));
-    const correct = render(callsign, instrs, false);
-    const subtle = level >= 3;
-    const mutationsPerOption = level === 4 ? 2 : 1;
-
-    const options: { text: string; note: string | null }[] = [{ text: correct, note: null }];
-    let guard = 0;
-    while (options.length < 4 && guard++ < 60) {
-      const changed = instrs.map((i) => ({ ...i, p: { ...i.p } }));
-      let cs = callsign;
-      const notes: string[] = [];
-      const used = new Set<number>();
-      for (let m = 0; m < mutationsPerOption; m++) {
-        // En nivel 5, a veces cambia el identificador (dígitos invertidos).
-        if (level === 5 && !used.has(-1) && rng() < 0.18) {
-          const num = callsign.split(" ").pop() ?? "";
-          const sw = swapDigits(num, rng);
-          if (sw) {
-            cs = callsign.replace(new RegExp(`${num}$`), sw);
-            notes.push(`callsign ${cs} instead of ${callsign}`);
-            used.add(-1);
-            continue;
-          }
-        }
-        const free = changed.map((_, idx) => idx).filter((idx) => !used.has(idx));
-        if (!free.length) break;
-        const idx = pick(rng, free);
-        const res = mutate(changed[idx], rng, subtle);
-        if (!res) continue;
-        changed[idx] = res.instr;
-        used.add(idx);
-        notes.push(res.note);
-      }
-      if (!notes.length) continue;
-      const t = render(cs, changed, false);
-      if (options.some((o) => o.text === t)) continue;
-      options.push({ text: t, note: notes.join("; ") });
-    }
-    if (options.length < 4) continue;
-
-    const order = shuffle(rng, [0, 1, 2, 3]);
-    const shuffled = order.map((i) => options[i]);
-    const answer = shuffled.findIndex((o) => o.note === null) as 0 | 1 | 2 | 3;
-    const letters = ["A", "B", "C", "D"];
-    const explanation =
-      `Correct: ${letters[answer]}. ` +
-      shuffled
-        .map((o, i) => (o.note ? `${letters[i]}: ${o.note}.` : null))
-        .filter(Boolean)
-        .join(" ");
-    return {
+    const options = assembleOptions(rng, callsign, instrs, {
+      subtle: level >= 3,
+      mutationsPerOption: level === 4 ? 2 : 1,
+      // En nivel 5, a veces cambia el identificador.
+      callsignP: level === 5 ? 0.18 : 0,
+      phraseSwaps: true,
+    });
+    if (!options) continue;
+    return finish(rng, options, {
       id: `atc-${level}-${seed >>> 0}`,
       level,
-      transcript: correct,
+      transcript: options[0].text,
       speech: render(callsign, instrs, true),
-      options: shuffled.map((o) => o.text) as [string, string, string, string],
-      answer,
-      diffs: shuffled.map((o) => o.note),
-      explanation,
-    };
+    });
   }
   throw new Error("No se pudo generar un reactivo ATC válido");
+}
+
+/* ── Transcripciones fijas (grabaciones reales) ─────────────────────── */
+
+const UNIT_RE = UNITS.join("|");
+/** Patrones de `text()`: cada tramo reconocido se vuelve a escribir igual. */
+const PARSERS: { re: RegExp; make: (m: RegExpMatchArray) => AtcInstruction }[] = [
+  {
+    re: /^climb and maintain flight level (\d{2,3})$/,
+    make: (m) => ({ kind: "climb", p: { fl: m[1] } }),
+  },
+  {
+    re: /^cleared to descend to flight level (\d{2,3})$/,
+    make: (m) => ({ kind: "descendFl", p: { fl: m[1] } }),
+  },
+  {
+    re: /^descend and maintain (\d{1,2},\d{3}|\d{3,5}) feet$/,
+    make: (m) => ({ kind: "descendFt", p: { ft: m[1].replace(",", "") } }),
+  },
+  {
+    re: /^turn (left|right) heading (\d{3})$/,
+    make: (m) => ({ kind: "turn", p: { dir: m[1], hdg: m[2] } }),
+  },
+  {
+    re: new RegExp(`^contact (${UNIT_RE}) on (1\\d{2}\\.\\d{1,3})$`),
+    make: (m) => ({ kind: "contact", p: { unit: m[1], freq: m[2] } }),
+  },
+  { re: /^reduce speed to (\d{3}) knots$/, make: (m) => ({ kind: "speed", p: { kt: m[1] } }) },
+  { re: /^squawk ([0-7]{4})$/, make: (m) => ({ kind: "squawk", p: { code: m[1] } }) },
+  {
+    re: /^runway (\d{2}[LRC]?), cleared to land$/,
+    make: (m) => ({ kind: "land", p: { rw: m[1] } }),
+  },
+  {
+    re: /^runway (\d{2}[LRC]?), cleared for takeoff$/,
+    make: (m) => ({ kind: "takeoff", p: { rw: m[1] } }),
+  },
+  {
+    re: /^runway (\d{2}[LRC]?), line up and wait$/,
+    make: (m) => ({ kind: "lineup", p: { rw: m[1] } }),
+  },
+  {
+    re: new RegExp(
+      `^taxi to holding point runway (\\d{2}[LRC]?) via ([${TAXIWAYS.join("")}]), ([${TAXIWAYS.join("")}])$`,
+    ),
+    make: (m) => ({ kind: "taxi", p: { rw: m[1], tw1: m[2], tw2: m[3] } }),
+  },
+  {
+    re: new RegExp(
+      `^hold at (${FIXES.join("|")}) as published, expect further clearance at (\\d{4})$`,
+    ),
+    make: (m) => ({ kind: "hold", p: { fix: m[1], time: m[2] } }),
+  },
+  {
+    re: new RegExp(`^proceed direct (${FIXES.join("|")})$`),
+    make: (m) => ({ kind: "direct", p: { fix: m[1] } }),
+  },
+  { re: /^QNH (\d{3,4})$/, make: (m) => ({ kind: "qnh", p: { qnh: m[1] } }) },
+  {
+    re: /^wind (\d{3}) degrees (\d{2}) knots$/,
+    make: (m) => ({ kind: "wind", p: { dir: m[1], kt: m[2] } }),
+  },
+];
+
+function parsePart(part: string): AtcInstruction | null {
+  for (const { re, make } of PARSERS) {
+    const m = part.match(re);
+    if (!m) continue;
+    const instr = make(m);
+    // Solo si se reescribe idéntico (p. ej. "8000 feet" queda como tramo libre).
+    if (text(instr) === part) return instr;
+  }
+  return null;
+}
+
+export interface ParsedTranscript {
+  callsign: string;
+  instrs: AtcInstruction[];
+  /** Puntuación final original ("." o ""). */
+  end: string;
+}
+
+/**
+ * Divide una transcripción escrita ("Callsign, instr, instr.") en el
+ * identificador y sus instrucciones. Los tramos que siguen las plantillas del
+ * generador se reconocen (y mutan igual que en `buildAtcItem`); el resto queda
+ * como tramo libre. Volver a escribirla reproduce exactamente el texto.
+ */
+export function parseAtcTranscript(transcript: string): ParsedTranscript {
+  const t = transcript.trim();
+  const end = /[.!]$/.test(t) ? t.slice(-1) : "";
+  const parts = (end ? t.slice(0, -1) : t).split(", ");
+  let callsign = "";
+  if (
+    parts.length > 1 &&
+    /^[A-Za-z][A-Za-z .'-]*\s\d+[A-Z]{0,2}(?: heavy| super)?$/i.test(parts[0]) &&
+    !parsePart(parts[0])
+  ) {
+    callsign = parts.shift() ?? "";
+  }
+  const instrs: AtcInstruction[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const two = i + 1 < parts.length ? parsePart(`${parts[i]}, ${parts[i + 1]}`) : null;
+    if (two) {
+      instrs.push(two);
+      i++;
+      continue;
+    }
+    instrs.push(parsePart(parts[i]) ?? { kind: "literal", p: { text: parts[i] } });
+  }
+  return { callsign, instrs, end };
+}
+
+/**
+ * Reactivo a partir de una transcripción fija (grabación real): la opción
+ * correcta es la transcripción tal cual y los distractores cambian solo datos
+ * concretos (números, pista, rumbo, frecuencia, nivel, dígitos del
+ * identificador, sentido del viraje, unidad o fijo), con las mismas mutaciones
+ * del generador. Determinista por `seed`.
+ */
+export function buildAtcItemFromTranscript(
+  transcript: string,
+  level: EnglishLevel,
+  seed: number,
+  id = `atc-${level}-t${seed >>> 0}`,
+): AtcItem {
+  const parsed = parseAtcTranscript(transcript);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const rng = mulberry32((seed ^ (attempt * 0x9e3779b1)) >>> 0);
+    const options = assembleOptions(
+      rng,
+      parsed.callsign,
+      parsed.instrs,
+      {
+        // Como el generador: cambios sutiles desde nivel 3; si un tramo no da
+        // tres variantes distintas, se prueban cambios más amplios.
+        subtle: level >= 3 && attempt < 10,
+        mutationsPerOption: level === 4 ? 2 : 1,
+        callsignP: attempt < 20 ? (level >= 5 ? 0.18 : 0.1) : 0.4,
+        phraseSwaps: false,
+      },
+      parsed.end,
+    );
+    if (!options) continue;
+    return finish(rng, options, {
+      id,
+      level,
+      transcript: options[0].text,
+      speech: render(parsed.callsign, parsed.instrs, true, parsed.end),
+    });
+  }
+  throw new Error(`No se pudieron crear distractores para: ${transcript}`);
 }
 
 /** Ejemplo ilustrativo del documento (referencia de la mecánica). */

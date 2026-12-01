@@ -33,17 +33,35 @@ export interface RtariSaldoInfo {
 
 /** Saldo del alumno, con los minutos del ciclo ya otorgados. */
 export async function fetchSaldo(): Promise<RtariSaldoInfo | null> {
+  return (await fetchSaldoCompra()).saldo;
+}
+
+/**
+ * Saldo y, si se pasa el id del checkout de un paquete, si ESA compra ya se
+ * acreditó (`undefined` cuando el servidor no lo pudo confirmar).
+ */
+export async function fetchSaldoCompra(
+  compra?: string,
+): Promise<{ saldo: RtariSaldoInfo | null; compraAcreditada?: boolean }> {
   const token = await bearer();
-  if (!token) return null;
+  if (!token) return { saldo: null };
   try {
-    const res = await fetch("/api/rtari/saldo", {
+    const url = compra
+      ? `/api/rtari/saldo?compra=${encodeURIComponent(compra)}`
+      : "/api/rtari/saldo";
+    const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { saldo?: RtariSaldoInfo };
-    return body.saldo ?? null;
+    if (!res.ok) return { saldo: null };
+    const body = (await res.json()) as { saldo?: RtariSaldoInfo; compraAcreditada?: boolean };
+    return {
+      saldo: body.saldo ?? null,
+      ...(typeof body.compraAcreditada === "boolean"
+        ? { compraAcreditada: body.compraAcreditada }
+        : {}),
+    };
   } catch {
-    return null;
+    return { saldo: null };
   }
 }
 

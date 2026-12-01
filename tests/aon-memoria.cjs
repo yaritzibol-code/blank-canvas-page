@@ -34,8 +34,8 @@ function load(file) {
 }
 
 const M = load(path.join(repo, "src/modules/aon/memoria.ts"));
-const { examLevelForItem } = load(path.join(repo, "src/modules/aon/levels.ts"));
 const { mulberry32 } = load(path.join(repo, "src/modules/compass/rng.ts"));
+const { AON_EXERCISE_MAP, aonRunShape } = load(path.join(repo, "src/modules/aon/config.ts"));
 
 let checks = 0;
 const test = (name, fn) => {
@@ -43,320 +43,438 @@ const test = (name, fn) => {
   checks++;
   console.log("✓", name);
 };
+const LEVELS = [1, 2, 3, 4, 5, 6];
+const SEEDS = Array.from({ length: 120 }, (_, i) => 1000 + i * 37);
 
-// ── Transformaciones independientes (matrices booleanas) ────────────────
-const toMatrix = (cells, n) => {
-  const m = Array.from({ length: n }, () => Array(n).fill(false));
-  for (const c of cells) m[Math.floor(c / n)][c % n] = true;
+// ── Implementaciones independientes (no usan el módulo) ────────────────
+const indepMirror = (p) => p.map((row) => [...row].reverse());
+/** Gira 90° horario mapeando coordenadas: (r, c) en h × w → (c, h-1-r). */
+const indepRotCW = (p) => {
+  const h = p.length;
+  const w = p[0].length;
+  const out = Array.from({ length: w }, () => Array(h).fill(null));
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) out[c][h - 1 - r] = p[r][c];
+  return out;
+};
+const eqPanel = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const diffCount = (a, b) => a.flat().filter((v, i) => v !== b.flat()[i]).length;
+const setOf = (xs) => new Set(xs);
+const indepEq = (op, a, b) =>
+  op === "+" ? [...setOf([...a, ...b])].sort((x, y) => x - y) : a.filter((x) => !b.includes(x)).sort((x, y) => x - y);
+const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+const indepTruth = (t) => {
+  if (t.kind === "simetria") return eqPanel(t.right, indepMirror(t.left));
+  if (t.kind === "rotacion") return eqPanel(indepRotCW(t.right), t.left);
+  return sameSet(t.shown, indepEq(t.op, t.a, t.b));
+};
+const d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const minSep = (pts) => {
+  let m = Infinity;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) m = Math.min(m, d(pts[i], pts[j]));
   return m;
 };
-const fromMatrix = (m) => {
-  const n = m.length;
-  const out = [];
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) out.push(r * n + c);
-  return out;
-};
-const flipLR = (m) => m.map((row) => row.slice().reverse());
-const rotCW = (m) => m[0].map((_, c) => m.map((row) => row[c]).reverse());
-const setKey = (cells) => [...new Set(cells)].sort((a, b) => a - b).join(",");
-const shape = (m) => {
-  const pts = [];
-  m.forEach((row, r) => row.forEach((v, c) => v && pts.push([r, c])));
-  const r0 = Math.min(...pts.map((p) => p[0]));
-  const c0 = Math.min(...pts.map((p) => p[1]));
-  return pts
-    .map(([r, c]) => `${r - r0}:${c - c0}`)
-    .sort()
-    .join(",");
-};
-const indepMirror = (cells, n) => fromMatrix(flipLR(toMatrix(cells, n)));
-const indepRotations = (cells, n) => {
-  const out = [];
-  let m = toMatrix(cells, n);
-  for (let k = 1; k <= 3; k++) {
-    m = rotCW(m);
-    out.push(m);
-  }
-  return out;
-};
-const indepIsRotation = (a, b, n) => {
-  const sb = shape(toMatrix(b, n));
-  return indepRotations(a, n).some((m) => shape(m) === sb);
-};
-const indepOp = (op, a, b) => {
-  const A = new Set(a);
-  const B = new Set(b);
-  if (op === "union") return [...new Set([...a, ...b])];
-  if (op === "resta") return a.filter((x) => !B.has(x));
-  if (op === "interseccion") return a.filter((x) => B.has(x));
-  return [...a.filter((x) => !B.has(x)), ...b.filter((x) => !A.has(x))];
-};
-const inGrid = (cells, n) => cells.every((c) => Number.isInteger(c) && c >= 0 && c < n * n);
-const distinct = (cells) => new Set(cells).size === cells.length;
+const inBoard = (p) => p.x >= M.DOT_MARGIN && p.x <= 100 - M.DOT_MARGIN && p.y >= M.DOT_MARGIN && p.y <= 100 - M.DOT_MARGIN;
 
-test("transformaciones del módulo coinciden con las independientes", () => {
-  const rng = mulberry32(42);
-  for (let i = 0; i < 200; i++) {
-    const n = i % 2 ? 4 : 5;
-    const cells = [...new Set(Array.from({ length: 6 }, () => Math.floor(rng() * n * n)))];
-    assert.equal(setKey(M.mirrorH(cells, n)), setKey(indepMirror(cells, n)));
-    const rots = indepRotations(cells, n).map(fromMatrix);
-    assert.equal(setKey(M.rotateCells(cells, n, 90)), setKey(rots[0]));
-    assert.equal(setKey(M.rotateCells(cells, n, 180)), setKey(rots[1]));
-    assert.equal(setKey(M.rotateCells(cells, n, 270)), setKey(rots[2]));
-  }
+// ── Parámetros y tiempos ────────────────────────────────────────────────
+test("tiempos fijos: 2 s, 7 s, 14 s (+2 s por rojo extra)", () => {
+  assert.equal(M.MEMORIZE_MS, 2000);
+  assert.equal(M.TASK_SEC, 7);
+  assert.equal(M.recallSecFor(5), 14);
+  assert.equal(M.recallSecFor(3), 14);
+  assert.equal(M.recallSecFor(6), 16);
+  assert.equal(M.recallSecFor(7), 18);
 });
 
-const SEEDS = 300;
-
-test("simetría: la verdad del reto coincide con el espejo independiente", () => {
-  const seen = { true: 0, false: 0 };
-  for (let level = 1; level <= 6; level++) {
-    for (let s = 1; s <= SEEDS; s++) {
-      const ch = M.genSymmetry(mulberry32(s * 31 + level), level);
-      assert.ok(inGrid(ch.left, ch.n) && inGrid(ch.right, ch.n));
-      assert.ok(distinct(ch.left) && distinct(ch.right));
-      const truth = setKey(ch.right) === setKey(indepMirror(ch.left, ch.n));
-      assert.equal(ch.isMatch, truth, `nivel ${level} seed ${s} (${ch.variant})`);
-      assert.equal(M.challengeTruth(ch), truth);
-      assert.notEqual(setKey(indepMirror(ch.left, ch.n)), setKey(ch.left), "patrón asimétrico");
-      if (level === 1 && !truth) assert.ok(["copia", "vertical"].includes(ch.variant));
-      seen[truth]++;
+test("tabla de niveles: rojos ≥5, puntos 8-10+, tipos y pool crecientes", () => {
+  const P = M.MEM_LEVEL_PARAMS;
+  assert.deepEqual([...P.reds], [5, 5, 5, 6, 7, 7]);
+  assert.deepEqual([...P.kinds[0]], ["simetria"]);
+  assert.deepEqual([...P.kinds[1]], ["simetria", "rotacion"]);
+  for (let i = 2; i < 6; i++) assert.deepEqual([...P.kinds[i]].sort(), ["ecuacion", "rotacion", "simetria"]);
+  assert.deepEqual([...P.eqOps[2]], ["+"]);
+  assert.ok(P.eqOps[3].includes("-"));
+  for (let i = 0; i < 6; i++) {
+    assert.ok(P.reds[i] >= 5);
+    assert.equal(P.dotsFrom[i] >= 8, true);
+    assert.ok(P.dotsTo[i] >= 10 && P.dotsTo[i] >= P.dotsFrom[i]);
+    if (i > 0) {
+      assert.ok(P.reds[i] >= P.reds[i - 1], "rojos no bajan");
+      assert.ok(P.poolExtra[i] >= P.poolExtra[i - 1], "pool no baja");
+      assert.ok(P.symDiffs[i][1] <= P.symDiffs[i - 1][1], "menos diferencias al subir");
     }
   }
-  assert.ok(seen.true > 400 && seen.false > 400, JSON.stringify(seen));
+  assert.equal(P.dotsFrom[0], 8);
+  assert.equal(P.dotsTo[0], 10);
 });
 
-test("figuras rotadas: SÍ sólo si un giro de 90/180/270 hace coincidir la forma", () => {
-  const seen = { true: 0, false: 0 };
-  for (let level = 1; level <= 6; level++) {
-    for (let s = 1; s <= SEEDS; s++) {
-      const ch = M.genRotation(mulberry32(s * 53 + level), level);
-      assert.ok(inGrid(ch.left, ch.n) && inGrid(ch.right, ch.n));
-      assert.equal(ch.left.length, ch.right.length, "misma cantidad de celdas (distractor no evidente)");
-      const truth = indepIsRotation(ch.left, ch.right, ch.n);
-      assert.equal(ch.isMatch, truth, `nivel ${level} seed ${s} (${ch.variant})`);
-      assert.equal(M.challengeTruth(ch), truth);
-      // Nunca la misma figura sin girar en un NO, ni figura con simetría rotacional.
-      if (!truth) assert.notEqual(shape(toMatrix(ch.right, ch.n)), shape(toMatrix(ch.left, ch.n)));
-      if (truth) {
-        const exact = fromMatrix(indepRotations(ch.left, ch.n)[ch.angle / 90 - 1]);
-        assert.equal(setKey(ch.right), setKey(exact), "giro exacto dentro de la cuadrícula");
+test("progresión de puntos por imagen: empieza en 8+, nunca baja, llega al máximo", () => {
+  for (const lv of LEVELS) {
+    const n = M.MEM_LEVEL_PARAMS.reds[lv - 1];
+    const seq = Array.from({ length: n }, (_, i) => M.dotsForStep(lv, i, n));
+    assert.equal(seq[0], M.MEM_LEVEL_PARAMS.dotsFrom[lv - 1]);
+    assert.equal(seq[n - 1], M.MEM_LEVEL_PARAMS.dotsTo[lv - 1]);
+    for (let i = 1; i < n; i++) assert.ok(seq[i] >= seq[i - 1]);
+  }
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => M.dotsForStep(1, i, 5)), [8, 9, 9, 10, 10]);
+});
+
+// ── Generador de misiones ───────────────────────────────────────────────
+test("misiones válidas: separación, un rojo por imagen, pool y orden", () => {
+  for (const lv of LEVELS) {
+    const P = M.MEM_LEVEL_PARAMS;
+    for (const seed of SEEDS.slice(0, 50)) {
+      const m = M.missionFor(seed, 0, lv);
+      const n = P.reds[lv - 1];
+      assert.equal(m.level, lv);
+      assert.equal(m.steps.length, n);
+      assert.equal(m.memorizeMs, 2000);
+      assert.equal(m.taskSec, 7);
+      assert.equal(m.recallSec, M.recallSecFor(n));
+      const counts = m.steps.map((s) => s.dots.length);
+      m.steps.forEach((s, i) => {
+        assert.equal(s.dots.length, M.dotsForStep(lv, i, n));
+        assert.ok(Number.isInteger(s.redIndex) && s.redIndex >= 0 && s.redIndex < s.dots.length, "un rojo");
+        assert.ok(minSep(s.dots) >= M.MIN_DOT_DIST, `separación ${minSep(s.dots)}`);
+        assert.ok(s.dots.every(inBoard));
+        assert.ok(P.kinds[lv - 1].includes(s.task.kind), "tipo permitido");
+        // El rojo de la imagen i es la posición i del pool en el orden de recuperación.
+        assert.deepEqual(m.pool[m.target[i]], s.dots[s.redIndex]);
+      });
+      for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[i - 1], "puntos crecen");
+      assert.equal(m.pool.length, n + P.poolExtra[lv - 1]);
+      assert.equal(new Set(m.target).size, n);
+      assert.ok(minSep(m.pool) >= M.MIN_DOT_DIST, "pool separado");
+      assert.ok(minSep(m.target.map((i) => m.pool[i])) >= M.RED_MIN_DIST, "rojos distinguibles");
+      assert.ok(m.pool.every(inBoard));
+      // Cada imagen usa posiciones nuevas: los blancos no se repiten entre imágenes.
+      const key = (p) => `${p.x},${p.y}`;
+      const whites = m.steps.flatMap((s) => s.dots.filter((_, j) => j !== s.redIndex).map(key));
+      assert.ok(new Set(whites).size > whites.length * 0.95);
+    }
+  }
+});
+
+test("mezcla de tipos dentro de la misión (niveles con varios tipos)", () => {
+  for (const lv of [2, 3, 4, 5, 6]) {
+    for (const seed of SEEDS.slice(0, 30)) {
+      const kinds = M.missionFor(seed, 0, lv).steps.map((s) => s.task.kind);
+      assert.equal(new Set(kinds).size, M.MEM_LEVEL_PARAMS.kinds[lv - 1].length, `nivel ${lv} usa todos sus tipos`);
+    }
+  }
+});
+
+// ── Simetría ────────────────────────────────────────────────────────────
+test("simetría: verdad correcta en casos SÍ y NO (1-3 diferencias según nivel)", () => {
+  for (const lv of LEVELS) {
+    const rng = mulberry32(7 + lv);
+    for (let i = 0; i < 80; i++) {
+      for (const want of [true, false]) {
+        const t = M.genSymmetry(rng, lv, want);
+        assert.equal(t.left.length, 3);
+        assert.equal(t.left[0].length, 8);
+        assert.equal(t.right.length, 3);
+        assert.equal(t.right[0].length, 8);
+        assert.ok(t.left.flat().every((v) => v === 0 || v === 1));
+        assert.equal(t.isTrue, want);
+        assert.equal(indepTruth(t), want);
+        assert.equal(M.taskTruth(t), want);
+        const dc = diffCount(t.right, indepMirror(t.left));
+        assert.equal(dc, t.diffs);
+        if (!want) {
+          const [lo, hi] = M.MEM_LEVEL_PARAMS.symDiffs[lv - 1];
+          assert.ok(dc >= lo && dc <= hi && dc >= 1 && dc <= 3, `diferencias ${dc}`);
+        }
       }
-      if (level <= 2) assert.ok([90, 180].includes(ch.angle));
-      seen[truth]++;
     }
   }
-  assert.ok(seen.true > 400 && seen.false > 400, JSON.stringify(seen));
+  // Caso fijo a mano.
+  const left = M.parsePanel(["oossoooo", "soooooos", "osoooooo"]);
+  const right = M.parsePanel(["oooossoo", "soooooos", "oooooooo".slice(0, 6) + "so"]);
+  assert.equal(M.taskTruth({ kind: "simetria", left, right, isTrue: true, diffs: 0 }), true);
+  right[1][0] = 0;
+  assert.equal(M.taskTruth({ kind: "simetria", left, right, isTrue: false, diffs: 1 }), false);
 });
 
-test("razonamiento gráfico: el resultado mostrado se valida con la operación independiente", () => {
+// ── Rotación ────────────────────────────────────────────────────────────
+test("rotación: panel 8×3 y 3×8, giro horario; verdad en SÍ y en cada trampa", () => {
+  const seen = new Set();
+  for (const lv of [2, 3, 4, 5, 6]) {
+    const rng = mulberry32(99 + lv);
+    for (let i = 0; i < 80; i++) {
+      for (const want of [true, false]) {
+        const t = M.genRotation(rng, lv, want);
+        assert.equal(t.left.length, 3);
+        assert.equal(t.left[0].length, 8);
+        assert.equal(t.right.length, 8, "panel derecho vertical");
+        assert.equal(t.right[0].length, 3);
+        assert.equal(t.isTrue, want);
+        assert.equal(indepTruth(t), want);
+        assert.equal(M.taskTruth(t), want);
+        seen.add(t.variant);
+        if (t.variant === "rotado") assert.ok(eqPanel(indepRotCW(t.right), t.left));
+        if (t.variant === "espejo") assert.ok(eqPanel(indepRotCW(t.right), indepMirror(t.left)));
+        if (t.variant === "sentido")
+          assert.ok(eqPanel(indepRotCW(indepRotCW(indepRotCW(t.right))), t.left), "es el giro antihorario");
+        if (t.variant === "alterado") {
+          const dc = diffCount(indepRotCW(t.right), t.left);
+          assert.equal(dc, t.diffs);
+          assert.ok(dc >= 1 && dc <= 2);
+        }
+        if (lv <= 2) assert.ok(t.variant === "rotado" || t.variant === "espejo");
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["alterado", "espejo", "rotado", "sentido"]);
+  // rotCW y rotCCW del módulo coinciden con la implementación independiente.
+  const p = M.parsePanel(["osssoooo", "soosssoo", "oooososs"]);
+  assert.deepEqual(M.rotCW(p), indepRotCW(p));
+  assert.deepEqual(M.rotCW(M.rotCCW(p)), p);
+});
+
+// ── Ecuación gráfica ────────────────────────────────────────────────────
+test("segmentos 3×3: 20 segmentos entre vecinos (6 H, 6 V, 8 diagonales)", () => {
+  assert.equal(M.SEGMENTS.length, 20);
+  const byKind = (k) => M.SEGMENTS.filter((s) => s.kind === k).length;
+  assert.deepEqual([byKind("h"), byKind("v"), byKind("d1"), byKind("d2")], [6, 6, 4, 4]);
+  for (const s of M.SEGMENTS) {
+    const [r1, c1, r2, c2] = [Math.floor(s.p / 3), s.p % 3, Math.floor(s.q / 3), s.q % 3];
+    assert.ok(Math.max(Math.abs(r1 - r2), Math.abs(c1 - c2)) === 1, "puntos vecinos");
+  }
+  const keys = M.SEGMENTS.map((s) => [Math.min(s.p, s.q), Math.max(s.p, s.q)].join("-"));
+  assert.equal(new Set(keys).size, 20);
+});
+
+test("ejemplo del responsable: línea vertical + línea horizontal = ambas juntas (correcto)", () => {
+  const v = [M.segId("v", 0, 1), M.segId("v", 1, 1)];
+  const h = [M.segId("h", 1, 0), M.segId("h", 1, 1)];
+  const t = { kind: "ecuacion", a: v, b: h, op: "+", shown: [...v, ...h], isTrue: true, variant: "correcto" };
+  assert.equal(M.taskTruth(t), true);
+  assert.equal(M.taskTruth({ ...t, shown: v }), false);
+  // Resta: (vertical + horizontal) − horizontal = vertical.
+  assert.deepEqual(M.applyEq("-", [...v, ...h], h), [...v].sort((a, b) => a - b));
+});
+
+test("ecuación: + es unión, − quita B ⊆ A; los incorrectos difieren en un segmento", () => {
+  const variants = new Set();
   const ops = new Set();
-  for (let level = 1; level <= 6; level++) {
-    for (let s = 1; s <= SEEDS; s++) {
-      const ch = M.genReasoning(mulberry32(s * 97 + level), level);
-      assert.ok(inGrid(ch.a, ch.n) && inGrid(ch.b, ch.n) && inGrid(ch.shown, ch.n));
-      const truth = setKey(ch.shown) === setKey(indepOp(ch.op, ch.a, ch.b));
-      assert.equal(ch.isMatch, truth, `nivel ${level} seed ${s} (${ch.op})`);
-      assert.equal(M.challengeTruth(ch), truth);
-      assert.ok(ch.shown.length > 0);
-      assert.ok(M.MEM_LEVEL_PARAMS.ops[level - 1].includes(ch.op));
-      if (level <= 3) assert.ok(["union", "resta"].includes(ch.op));
-      ops.add(ch.op);
-    }
-  }
-  assert.deepEqual([...ops].sort(), ["interseccion", "resta", "union", "xor"]);
-});
-
-const DOTS = { 1: [3, 3], 2: [3, 4], 3: [4, 4], 4: [4, 5], 5: [5, 6], 6: [6, 7] };
-
-test("rondas: puntos distintos, rangos por nivel y tipos de reto permitidos", () => {
-  for (let level = 1; level <= 6; level++) {
-    for (let s = 1; s <= 150; s++) {
-      const r = M.buildMemRound(mulberry32(s * 13 + level), level);
-      assert.equal(r.level, level);
-      assert.equal(r.n, level >= 4 ? 5 : 4);
-      assert.ok(inGrid(r.sequence, r.n) && distinct(r.sequence), "celdas distintas");
-      const [lo, hi] = DOTS[level];
-      assert.ok(r.sequence.length >= lo && r.sequence.length <= hi, `nivel ${level}: ${r.sequence.length}`);
-      if (level <= 2) {
-        for (let i = 0; i < r.sequence.length; i++)
-          for (let j = i + 1; j < r.sequence.length; j++) {
-            const [a, b] = [r.sequence[i], r.sequence[j]];
-            const d = Math.max(
-              Math.abs(Math.floor(a / r.n) - Math.floor(b / r.n)),
-              Math.abs((a % r.n) - (b % r.n)),
-            );
-            assert.ok(d >= 2, "posiciones sencillas (no adyacentes)");
+  for (const lv of [3, 4, 5, 6]) {
+    const rng = mulberry32(4242 + lv);
+    for (let i = 0; i < 150; i++) {
+      for (const want of [true, false]) {
+        const t = M.genEquation(rng, lv, want);
+        ops.add(t.op);
+        assert.ok(M.MEM_LEVEL_PARAMS.eqOps[lv - 1].includes(t.op));
+        const truth = indepEq(t.op, t.a, t.b);
+        assert.ok(truth.length >= 1, "resultado no vacío");
+        if (t.op === "+") assert.ok(t.a.every((x) => !t.b.includes(x)), "A y B sin traslape en +");
+        else {
+          assert.ok(t.b.every((x) => t.a.includes(x)), "B ⊆ A en −");
+          assert.ok(t.b.length >= 1 && t.a.length > t.b.length);
+        }
+        assert.equal(t.isTrue, want);
+        assert.equal(indepTruth(t), want);
+        assert.equal(M.taskTruth(t), want);
+        assert.ok(t.shown.length >= 1, "resultado mostrado no vacío");
+        if (!want) {
+          variants.add(t.variant);
+          const extra = t.shown.filter((x) => !truth.includes(x));
+          const missing = truth.filter((x) => !t.shown.includes(x));
+          // «Difiere en un segmento»: uno de más, uno de menos o uno movido.
+          assert.ok(Math.max(extra.length, missing.length) === 1, `${t.variant}: +${extra} −${missing}`);
+          if (t.variant === "falta") assert.deepEqual([extra.length, missing.length], [0, 1]);
+          if (t.variant === "sobra") assert.deepEqual([extra.length, missing.length], [1, 0]);
+          if (t.variant === "desplazado") {
+            assert.deepEqual([extra.length, missing.length], [1, 1]);
+            const a = M.SEGMENTS[missing[0]];
+            const b = M.SEGMENTS[extra[0]];
+            assert.equal(a.kind, b.kind, "mismo tipo de segmento");
+            assert.equal(Math.abs(a.r - b.r) + Math.abs(a.c - b.c), 1, "desplazado una posición");
           }
+        }
       }
-      assert.equal(r.challenges.length, level >= 4 ? 3 : 2);
-      const kinds = r.challenges.map((c) => c.kind);
-      if (level === 1) assert.ok(kinds.every((k) => k === "simetria"));
-      if (level === 2) assert.ok(kinds.every((k) => k !== "razonamiento"));
-      if (level >= 2) assert.equal(new Set(kinds).size, Math.min(kinds.length, level === 2 ? 2 : 3));
-      assert.equal(r.recallSec === null, level <= 2);
-      for (const ch of r.challenges) assert.equal(M.challengeTruth(ch), ch.isMatch);
     }
   }
-  const p = M.MEM_LEVEL_PARAMS;
-  for (let i = 1; i < 6; i++) assert.ok(p.exposureMs[i] < p.exposureMs[i - 1], "menos exposición");
-  for (let i = 3; i < 6; i++) assert.ok(p.recallSec[i] < p.recallSec[i - 1], "menos recuperación");
+  assert.deepEqual([...ops].sort(), ["+", "-"]);
+  assert.deepEqual([...variants].sort(), ["desplazado", "falta", "sobra"]);
 });
 
-test("sesiones: examen 1→5 + reto final, práctica en el nivel elegido, tutorial fijo", () => {
-  const exam = M.buildMemSession(2024, "exam", 2, 6);
+// ── Equilibrio SÍ/NO ────────────────────────────────────────────────────
+test("equilibrio ≈50/50 de respuestas, global y por tipo", () => {
+  const tally = { simetria: [0, 0], rotacion: [0, 0], ecuacion: [0, 0] };
+  for (const seed of SEEDS) {
+    for (const lv of LEVELS) {
+      const m = M.missionFor(seed, 0, lv);
+      const yes = m.steps.filter((s) => s.task.isTrue).length;
+      assert.ok(Math.abs(yes - m.steps.length / 2) <= 0.5, "cada misión equilibrada");
+      for (const s of m.steps) {
+        tally[s.task.kind][0] += s.task.isTrue ? 1 : 0;
+        tally[s.task.kind][1]++;
+        assert.equal(indepTruth(s.task), s.task.isTrue);
+      }
+    }
+  }
+  let y = 0;
+  let n = 0;
+  for (const [k, [yes, total]] of Object.entries(tally)) {
+    const r = yes / total;
+    assert.ok(r > 0.42 && r < 0.58, `${k}: ${r.toFixed(3)} SÍ`);
+    y += yes;
+    n += total;
+  }
+  assert.ok(Math.abs(y / n - 0.5) < 0.03, `global ${(y / n).toFixed(3)}`);
+});
+
+// ── Recuperación ────────────────────────────────────────────────────────
+test("recuperación: en orden, fuera de orden, omisiones y toques en blancos", () => {
+  const target = [3, 7, 1, 9, 4];
+  let s = M.scoreRecall(target, [3, 7, 1, 9, 4]);
   assert.deepEqual(
-    exam.map((r) => r.level),
-    Array.from({ length: 6 }, (_, i) => examLevelForItem(i, 6)),
+    [s.n, s.orderHits, s.locationHits, s.outOfOrder, s.wrongPicks, s.missed, s.emptySlots, s.points],
+    [5, 5, 5, 0, 0, 0, 0, 5],
   );
-  assert.deepEqual(exam.map((r) => r.level), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(M.buildMemSession(2024, "exam", 5, 6), exam, "determinista");
-  assert.ok(M.buildMemSession(1, "practice", 3, 2).every((r) => r.level === 3));
-  const tut = M.buildMemSession(1, "tutorial", 1, 2);
-  assert.equal(tut.length, 2);
-  assert.equal(tut[0], M.MEM_TUTORIAL_ROUNDS[0]);
+  // Todas las posiciones, orden invertido: sólo la central queda en su turno.
+  s = M.scoreRecall(target, [4, 9, 1, 7, 3]);
+  assert.deepEqual([s.orderHits, s.locationHits, s.outOfOrder, s.points], [1, 5, 4, 1 + 4 * 0.5]);
+  // Omisiones: tres toques, dos en su turno; un blanco.
+  s = M.scoreRecall(target, [3, 7, 8]);
+  assert.deepEqual([s.orderHits, s.locationHits, s.wrongPicks, s.missed, s.emptySlots, s.points], [2, 2, 1, 3, 2, 2]);
+  // Sin toques.
+  s = M.scoreRecall(target, []);
+  assert.deepEqual([s.orderHits, s.locationHits, s.missed, s.emptySlots, s.points], [0, 0, 5, 5, 0]);
+  // Repetidos y toques de más se ignoran.
+  s = M.scoreRecall([1, 2], [1, 1, 2, 5]);
+  assert.deepEqual([s.orderHits, s.wrongPicks, s.emptySlots], [2, 0, 0]);
+  // Desfase de uno: posiciones correctas pero todas fuera de turno.
+  s = M.scoreRecall(target, [8, 3, 7, 1, 9]);
+  assert.deepEqual([s.orderHits, s.locationHits, s.wrongPicks, s.points], [0, 4, 1, 2]);
 });
 
-test("tutorial: ejemplos fijos con verdad correcta (independiente)", () => {
-  const [r1, r2] = M.MEM_TUTORIAL_ROUNDS;
-  assert.equal(r1.sequence.length, 3);
-  assert.equal(r1.challenges.length, 1);
-  assert.equal(r1.challenges[0].kind, "simetria");
-  for (const r of M.MEM_TUTORIAL_ROUNDS) {
-    assert.ok(inGrid(r.sequence, r.n) && distinct(r.sequence));
-    for (const ch of r.challenges) {
-      let truth;
-      if (ch.kind === "simetria") truth = setKey(ch.right) === setKey(indepMirror(ch.left, ch.n));
-      else if (ch.kind === "rotacion") truth = indepIsRotation(ch.left, ch.right, ch.n);
-      else truth = setKey(ch.shown) === setKey(indepOp(ch.op, ch.a, ch.b));
-      assert.equal(ch.isMatch, truth, `${ch.kind}`);
-    }
-  }
-  assert.deepEqual(
-    r2.challenges.map((c) => [c.kind, c.isMatch]),
-    [
-      ["rotacion", false],
-      ["razonamiento", true],
+test("resultado: conteos, métricas por tipo, omisiones y score 65/35", () => {
+  const recA = {
+    level: 1,
+    tasks: [
+      { kind: "simetria", answer: true, ok: true, timeSec: 2 },
+      { kind: "simetria", answer: false, ok: false, timeSec: 4 },
+      { kind: "simetria", answer: null, ok: false, timeSec: null },
+      { kind: "simetria", answer: true, ok: true, timeSec: 3 },
+      { kind: "simetria", answer: false, ok: true, timeSec: 3 },
     ],
-  );
-});
-
-test("recuperación: separa errores de ubicación y de orden", () => {
-  const seq = [1, 6, 11];
-  assert.deepEqual(M.scoreRecall(seq, [1, 6, 11]), {
-    locationHits: 3,
-    orderHits: 3,
-    wrongPicks: 0,
-    missed: 0,
-    sequenceErrors: 0,
-  });
-  // Celdas correctas, orden equivocado: ubicación perfecta, orden 0.
-  assert.deepEqual(M.scoreRecall(seq, [11, 1, 6]), {
-    locationHits: 3,
-    orderHits: 0,
-    wrongPicks: 0,
-    missed: 0,
-    sequenceErrors: 3,
-  });
-  // Intercambio de dos: un punto en su sitio.
-  assert.deepEqual(M.scoreRecall(seq, [1, 11, 6]), {
-    locationHits: 3,
-    orderHits: 1,
-    wrongPicks: 0,
-    missed: 0,
-    sequenceErrors: 2,
-  });
-  // Una celda equivocada en medio: error de ubicación, el resto en orden.
-  assert.deepEqual(M.scoreRecall(seq, [1, 9, 11]), {
-    locationHits: 2,
-    orderHits: 2,
-    wrongPicks: 1,
-    missed: 1,
-    sequenceErrors: 0,
-  });
-  // Menos selecciones y duplicados ignorados.
-  assert.deepEqual(M.scoreRecall(seq, [6, 6]), {
-    locationHits: 1,
-    orderHits: 0,
-    wrongPicks: 0,
-    missed: 2,
-    sequenceErrors: 1,
-  });
-  assert.deepEqual(M.scoreRecall(seq, []), {
-    locationHits: 0,
-    orderHits: 0,
-    wrongPicks: 0,
-    missed: 3,
-    sequenceErrors: 0,
-  });
-});
-
-test("resultado: total = puntos + retos, orden aparte y desglose Memoria / Retos", () => {
-  const rounds = M.buildMemSession(5, "exam", 1, 6);
-  const points = rounds.reduce((a, r) => a + r.sequence.length, 0);
-  const challenges = rounds.reduce((a, r) => a + r.challenges.length, 0);
-  const r0 = rounds[0];
-  const r1 = rounds[1];
-  const reversed = r0.sequence.slice().reverse();
-  const records = [
-    {
-      challenges: r0.challenges.map((c, i) => ({ kind: c.kind, ok: i === 0, timeSec: 2 + i })),
-      recall: M.scoreRecall(r0.sequence, reversed), // ubicación perfecta, orden invertido
-      memorizeSec: 5,
-      recallTimeSec: 6,
-    },
-    {
-      challenges: [{ kind: r1.challenges[0].kind, ok: true, timeSec: 3 }], // el resto sin responder
-      recall: null, // se agotó el tiempo antes de recuperar
-      memorizeSec: 6,
-      recallTimeSec: null,
-    },
-  ];
-  const o = M.memoriaOutcome(rounds, records, { durationSec: 480, interruptions: 0, roundsStarted: 2 });
-  assert.equal(o.total, points + challenges);
-  assert.equal(o.correct, r0.sequence.length + 1 + 1);
-  assert.equal(o.incorrect, r0.challenges.length - 1);
+    recall: M.scoreRecall([3, 7, 1, 9, 4], [3, 7, 9, 1]),
+    recallTimeSec: 10,
+  };
+  const recB = {
+    level: 3,
+    tasks: [
+      { kind: "rotacion", answer: true, ok: true, timeSec: 5 },
+      { kind: "ecuacion", answer: true, ok: false, timeSec: 6 },
+    ],
+    recall: null,
+    recallTimeSec: null,
+  };
+  const o = M.memoriaOutcome([recA, recB], { durationSec: 90, interruptions: 1 });
+  // Reactivos: 7 tareas + 5 rojos de la misión con recuperación.
+  assert.equal(o.total, 12);
+  assert.equal(o.correct, 4 + 2);
+  assert.equal(o.omitted, 1 + 1);
+  assert.equal(o.incorrect, 2 + 2);
   assert.equal(o.correct + o.incorrect + o.omitted, o.total);
-  assert.equal(o.levelReached, 2);
-  assert.deepEqual(o.responseTimesSec, [...r0.challenges.map((_, i) => 2 + i), 3]);
+  assert.deepEqual(o.responseTimesSec, [2, 4, 3, 3, 5, 6]);
+  assert.equal(o.levelReached, 3);
+  assert.equal(o.interruptions, 1);
+  // Recuperación: 2 en orden + 2 fuera de orden (½) = 3 / 5; tareas 4 / 7.
+  const expected = Math.round(100 * (0.65 * (3 / 5) + 0.35 * (4 / 7)));
+  assert.equal(o.score, expected);
+  assert.equal(M.memoriaScore([recA, recB]), expected);
+  const metric = (k) => o.metrics.find((m) => m.key === k).value;
+  assert.equal(metric("recall_order"), "40%");
+  assert.equal(metric("recall_location"), "80%");
+  assert.equal(metric("task_simetria"), "3/5");
+  assert.equal(metric("task_rotacion"), "1/1");
+  assert.equal(metric("task_ecuacion"), "0/1");
+  assert.equal(metric("task_omitted"), "1");
+  assert.equal(metric("task_time"), "3.8 s");
+  assert.equal(metric("level"), "Intermediate");
+  assert.equal(o.raw.taskOmitted, 1);
+  assert.equal(o.raw.recallPoints, 3);
   const row = (g, l) => o.breakdown.find((r) => r.group === g && r.label === l);
-  const len = r0.sequence.length;
-  const expectedOrder = r0.sequence.filter((c, i) => reversed[i] === c).length; // centro, si es impar
-  assert.deepEqual(row("Memoria", "Ubicación"), {
-    group: "Memoria",
-    label: "Ubicación",
-    correct: len,
-    total: len,
-  });
-  assert.equal(row("Memoria", "Orden").correct, expectedOrder);
-  assert.equal(o.metrics.find((m) => m.key === "sequence_errors").value, String(len - expectedOrder));
-  assert.equal(o.metrics.find((m) => m.key === "location_errors").value, "0");
-  const retos = o.breakdown.filter((r) => r.group === "Retos");
-  assert.ok(retos.length >= 1);
-  assert.ok(retos.every((r) => ["Simetría", "Figuras rotadas", "Razonamiento gráfico"].includes(r.label)));
-  assert.equal(
-    retos.reduce((a, r) => a + r.total, 0),
-    r0.challenges.length + 1,
-  );
-  // Celda equivocada en lugar de un punto → incorrecto; punto sin marcar → omitido.
-  const single = [r0];
-  const empty = r0.sequence.length < r0.n * r0.n ? [...Array(r0.n * r0.n).keys()].find((c) => !r0.sequence.includes(c)) : 0;
-  const o2 = M.memoriaOutcome(
-    single,
-    [
-      {
-        challenges: [],
-        recall: M.scoreRecall(r0.sequence, [r0.sequence[0], empty]),
-        memorizeSec: 4,
-        recallTimeSec: 5,
-      },
-    ],
-    { durationSec: 30, interruptions: 0, roundsStarted: 1 },
-  );
-  assert.equal(o2.correct, 1);
-  assert.equal(o2.incorrect, 1);
-  assert.equal(o2.omitted, r0.sequence.length - 2 + r0.challenges.length);
+  assert.deepEqual([row("Recuperación", "En orden").correct, row("Recuperación", "En orden").total], [2, 5]);
+  assert.deepEqual([row("Tarea", "Simetría").correct, row("Tarea", "Simetría").total], [3, 5]);
+  // Perfecto = 100; vacío = 0.
+  const perfect = {
+    level: 2,
+    tasks: [{ kind: "simetria", answer: true, ok: true, timeSec: 1 }],
+    recall: M.scoreRecall([1, 2], [1, 2]),
+    recallTimeSec: 5,
+  };
+  assert.equal(M.memoriaOutcome([perfect], { durationSec: 1, interruptions: 0 }).score, 100);
+  assert.equal(M.memoriaOutcome([], { durationSec: 0, interruptions: 0 }).score, 0);
 });
 
-console.log(`\naon-memoria: ${checks} pruebas OK`);
+// ── Determinismo y sesiones ─────────────────────────────────────────────
+test("determinismo por seed (misión, índice y nivel)", () => {
+  for (const lv of LEVELS) {
+    assert.deepEqual(M.missionFor(321, 2, lv), M.missionFor(321, 2, lv));
+    assert.notDeepEqual(M.missionFor(321, 2, lv), M.missionFor(322, 2, lv));
+    assert.notDeepEqual(M.missionFor(321, 0, lv), M.missionFor(321, 1, lv));
+  }
+  const a = M.buildPracticeMissions(55, 3);
+  assert.equal(a.length, 2, "práctica: 2 misiones");
+  assert.ok(a.every((m) => m.level === 3));
+  assert.deepEqual(a, M.buildPracticeMissions(55, 3));
+  assert.equal(M.buildPracticeMissions(55, 9)[0].level, 5, "práctica limitada a 1-5");
+});
+
+test("examen: nivel por tiempo transcurrido 1→5 + reto final; recuperación anticipada", () => {
+  const exam = 8 * 60;
+  const lv = Array.from({ length: 49 }, (_, i) => M.examMissionLevel(i * 10, exam));
+  assert.equal(lv[0], 1);
+  assert.equal(M.examMissionLevel(exam - 1, exam), 6);
+  for (let i = 1; i < lv.length; i++) assert.ok(lv[i] >= lv[i - 1]);
+  assert.deepEqual([...new Set(lv)], [1, 2, 3, 4, 5, 6]);
+  // Una misión de 5 rojos dura ≈ 5 × (2 + 7) + 14 ≈ 60 s con respuestas al límite.
+  const t = M.missionMaxSec(M.missionFor(1, 0, 1));
+  assert.ok(t > 59 && t < 64, `misión ${t}s`);
+  assert.equal(M.shouldRecallEarly(2, 5), false, "menos de 3 rojos: sigue");
+  assert.equal(M.shouldRecallEarly(3, 15), true);
+  assert.equal(M.shouldRecallEarly(3, 60), false);
+  assert.equal(M.shouldRecallEarly(5, 20), true, "6.º rojo + 16 s no caben en 20 s");
+  // No se inicia una misión que el reloj cortaría antes de su recuperación.
+  assert.equal(M.EXAM_MIN_MISSION_SEC, 30);
+  assert.equal(M.canStartExamMission(29), false);
+  assert.equal(M.canStartExamMission(30), true);
+  // Con respuestas de ≈3 s, una misión mínima (3 rojos + recuperación) cabe en 30 s.
+  assert.ok(3 * ((M.LEAD_MS + M.MEMORIZE_MS) / 1000 + 3) + M.recallSecFor(3) <= M.EXAM_MIN_MISSION_SEC + 1);
+});
+
+test("tutorial: misión fija de 3 rojos con los tres tipos y tiempos relajados", () => {
+  const m = M.MEM_TUTORIAL_MISSION;
+  assert.equal(m.steps.length, 3);
+  assert.deepEqual(m.steps.map((s) => s.dots.length), [8, 9, 10]);
+  assert.deepEqual(m.steps.map((s) => s.task.kind), ["simetria", "rotacion", "ecuacion"]);
+  assert.deepEqual(m.steps.map((s) => s.task.isTrue), [true, false, true]);
+  assert.equal(m.taskSec, null);
+  assert.equal(m.recallSec, null);
+  assert.ok(m.memorizeMs > M.MEMORIZE_MS);
+  for (const [i, s] of m.steps.entries()) {
+    assert.equal(indepTruth(s.task), s.task.isTrue);
+    assert.ok(minSep(s.dots) >= M.MIN_DOT_DIST, `imagen ${i + 1}: ${minSep(s.dots)}`);
+    assert.ok(s.dots.every(inBoard));
+    assert.deepEqual(m.pool[m.target[i]], s.dots[s.redIndex]);
+  }
+  assert.ok(minSep(m.pool) >= M.MIN_DOT_DIST);
+  assert.equal(new Set(m.target).size, 3);
+  assert.equal(m.steps[1].task.variant, "espejo");
+  for (const s of m.steps) assert.ok(M.explainTask(s.task).startsWith(s.task.isTrue ? "SÍ" : "NO"));
+});
+
+test("config: práctica 2 misiones, examen continuo de 8 min", () => {
+  const def = AON_EXERCISE_MAP.memoria;
+  assert.equal(def.practiceItems, 2);
+  assert.equal(def.examSec, 8 * 60);
+  assert.equal(def.examItems, 0);
+  assert.deepEqual(aonRunShape(def, "exam"), { examSec: 480, sessionSec: 480, items: 0 });
+  assert.equal(aonRunShape(def, "practice").items, 2);
+  assert.equal(def.levelNotes.length, 5);
+});
+
+console.log(`aon-memoria: ${checks} grupos de pruebas OK`);

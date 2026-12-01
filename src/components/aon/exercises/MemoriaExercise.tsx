@@ -1,24 +1,37 @@
 /**
  * AON · Memoria y simetría.
  *
- * Ronda = memorización (puntos que se iluminan en orden) → retos SÍ/NO
- * (simetría, figuras rotadas, razonamiento gráfico) → recuperación de la
- * secuencia (clic en celdas en el orden original, con «Deshacer»).
+ * Misión = N × (Memoriza 2 s: puntos blancos libres con uno rojo → Tarea SÍ/NO
+ * de 7 s: simetría, rotación o ecuación gráfica) → Recupera (14 s): tocar en
+ * orden los N puntos rojos dentro de un pool de puntos blancos.
  *
- * Práctica/Tutorial: retroalimentación tras cada reto y tras la recuperación
- * (se muestra la secuencia real). Examen: reloj global, progresión fija por
- * ronda (1→5 + reto final), sin retroalimentación.
+ * Práctica: 2 misiones al nivel elegido; marca de acierto breve tras cada
+ * tarea (≈380 ms) y revisión de la recuperación. Examen: misiones hasta que
+ * se agota el reloj, nivel según el tiempo transcurrido (1→5 + reto final),
+ * retroalimentación neutra y sin revisión. Tutorial: misión fija de 3 rojos,
+ * imagen 4 s, tareas y recuperación sin límite, con explicación.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  CHALLENGE_LABEL,
-  OP_INFO,
-  buildMemSession,
-  explainChallenge,
+  SEGMENTS,
+  TASK_LABEL,
+  TASK_QUESTION,
+  MEM_TUTORIAL_MISSION,
+  buildPracticeMissions,
+  canStartExamMission,
+  examMissionLevel,
+  explainTask,
   memoriaOutcome,
+  missionFor,
+  recallSecFor,
   scoreRecall,
-  type MemChallenge,
-  type MemRoundRecord,
+  shouldRecallEarly,
+  type EquationTask,
+  type MemMission,
+  type MemTask,
+  type MissionRecord,
+  type Panel,
+  type Pt,
   type RecallScore,
 } from "@/modules/aon/memoria";
 import { levelName } from "@/modules/aon/levels";
@@ -35,181 +48,338 @@ import {
 } from "../kit";
 import "./memoria.css";
 
-type Phase = "memorize" | "challenge" | "recall" | "review";
+type Phase = "lead" | "memorize" | "task" | "recall" | "review";
+type Mark = "ok" | "bad" | "timeout";
+
+/** Marca de acierto en Práctica antes de pasar a la siguiente imagen (ms). */
+const PRACTICE_MARK_MS = 380;
 
 const PHASE_LABEL: Record<Phase, string> = {
-  memorize: "Fase de memoria",
-  challenge: "Retos",
-  recall: "Recuperación",
-  review: "Recuperación",
+  lead: "Memoriza",
+  memorize: "Memoriza",
+  task: "Tarea",
+  recall: "Recupera",
+  review: "Revisión",
 };
 
-/** Etapas de la ronda para el indicador de fases. */
-const STAGES: { key: "memorize" | "challenge" | "recall"; n: string; label: string }[] = [
-  { key: "memorize", n: "1", label: "Memoriza" },
-  { key: "challenge", n: "2", label: "Retos" },
-  { key: "recall", n: "3", label: "Recupera" },
-];
+// ── Indicador de fases ────────────────────────────────────────────────────
 
-function PhaseSteps({ phase, hasChallenges }: { phase: Phase; hasChallenges: boolean }) {
-  const cur = phase === "review" ? "recall" : phase;
-  const order = STAGES.findIndex((s) => s.key === cur);
+function PhaseSteps({
+  phase,
+  step,
+  total,
+  recallN,
+}: {
+  phase: Phase;
+  step: number;
+  total: number;
+  recallN: number;
+}) {
+  const stage = phase === "lead" || phase === "memorize" ? 0 : phase === "task" ? 1 : 2;
+  const seen = stage === 2 ? recallN : step + (phase === "lead" ? 0 : 1);
+  const cls = (i: number) => (i === stage ? "is-now" : i < stage ? "is-done" : "is-next");
   return (
-    <ol className="ax-memoria-steps" aria-label="Fases de la ronda">
-      {STAGES.map((s, i) => {
-        const skip = s.key === "challenge" && !hasChallenges;
-        const state = i === order ? "is-now" : i < order ? "is-done" : skip ? "is-skip" : "is-next";
-        return (
-          <li key={s.key} className={state} aria-current={i === order ? "step" : undefined}>
-            <b>{i < order ? "✓" : s.n}</b>
-            <span>{s.label}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="ax-memoria-hud">
+      <ol className="ax-memoria-steps" aria-label="Fases de la misión">
+        <li
+          className={stage === 2 ? "is-done" : cls(0)}
+          aria-current={stage === 0 ? "step" : undefined}
+        >
+          <b>1</b>
+          <span>Memoriza</span>
+        </li>
+        <li
+          className={stage === 2 ? "is-done" : cls(1)}
+          aria-current={stage === 1 ? "step" : undefined}
+        >
+          <b>2</b>
+          <span>Tarea</span>
+        </li>
+        <li className={`ax-memoria-loop${stage < 2 ? " is-live" : " is-done"}`}>
+          <span aria-hidden="true">↻</span>
+          <em>
+            {stage < 2 ? step + 1 : recallN}/{total}
+          </em>
+        </li>
+        <li className={cls(2)} aria-current={stage === 2 ? "step" : undefined}>
+          <b>3</b>
+          <span>Recupera</span>
+        </li>
+      </ol>
+      <div
+        className="ax-memoria-reds"
+        role="img"
+        aria-label={`Puntos rojos aprendidos: ${seen} de ${total}`}
+      >
+        {Array.from({ length: total }, (_, i) => (
+          <i
+            key={i}
+            className={
+              i < seen
+                ? i === seen - 1 && stage < 2
+                  ? "is-now"
+                  : "is-on"
+                : stage === 2 && i >= recallN
+                  ? "is-skip"
+                  : undefined
+            }
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
-/** Pausa antes del primer punto (ms). */
-const LEAD_IN_MS = 900;
+/** Barra de cuenta regresiva de la fase actual (se reinicia con `key`). */
+function Countdown({ ms, paused = false }: { ms: number | null; paused?: boolean }) {
+  const [left, setLeft] = useState(ms ?? 0);
+  const startRef = useRef(performance.now());
+  useEffect(() => {
+    // Una vez en pausa (tarea respondida) la fase termina: no se reanuda.
+    if (ms === null || paused) return;
+    const start = startRef.current;
+    const iv = window.setInterval(() => {
+      const l = Math.max(0, ms - (performance.now() - start));
+      setLeft(l);
+      if (l <= 0) window.clearInterval(iv);
+    }, 100);
+    return () => window.clearInterval(iv);
+  }, [ms, paused]);
+  if (ms === null)
+    return (
+      <div className="ax-memoria-timer is-free">
+        <b>Sin límite de tiempo</b>
+      </div>
+    );
+  const sec = left / 1000;
+  return (
+    <div
+      className={`ax-memoria-timer${sec <= Math.min(3, ms / 3000) ? " is-low" : ""}${paused ? " is-paused" : ""}`}
+      role="timer"
+      aria-label={`Quedan ${Math.ceil(sec)} segundos`}
+    >
+      <i
+        style={
+          {
+            animationDuration: `${ms}ms`,
+            "--ax-steps": Math.max(1, Math.round(ms / 1000)),
+          } as React.CSSProperties
+        }
+      />
+      <b>{sec < 10 ? sec.toFixed(1) : Math.ceil(sec)} s</b>
+    </div>
+  );
+}
 
-function MiniGrid({
-  n,
-  cells,
-  tone,
+// ── Tablero de puntos ─────────────────────────────────────────────────────
+
+function Field({
+  children,
   label,
+  role = "img",
+  fieldRef,
+  className = "",
 }: {
-  n: number;
-  cells: readonly number[];
-  tone: "cyan" | "amber" | "ink";
+  children: ReactNode;
   label: string;
+  role?: "img" | "group";
+  fieldRef?: React.Ref<HTMLDivElement>;
+  className?: string;
 }) {
-  const s = 100 / n;
-  const lines = [];
-  for (let i = 1; i < n; i++) {
-    lines.push(<line key={`v${i}`} x1={i * s} y1={0} x2={i * s} y2={100} />);
-    lines.push(<line key={`h${i}`} x1={0} y1={i * s} x2={100} y2={i * s} />);
-  }
+  return (
+    <div ref={fieldRef} className={`ax-memoria-field ${className}`} role={role} aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+const at = (p: Pt) => ({ left: `${p.x}%`, top: `${p.y}%` });
+
+// ── Visuales de las tareas ────────────────────────────────────────────────
+
+function PanelSvg({ panel, label, className }: { panel: Panel; label: string; className: string }) {
+  const rows = panel.length;
+  const cols = panel[0].length;
+  const S = 10;
   return (
     <svg
-      viewBox="0 0 100 100"
-      className={`ax-memoria-mini is-${tone}`}
+      viewBox={`-2 -2 ${cols * S + 4} ${rows * S + 4}`}
+      className={`ax-memoria-panel ${className}`}
       role="img"
       aria-label={label}
     >
-      <rect x="0.5" y="0.5" width="99" height="99" rx="3" className="ax-memoria-mini-bg" />
-      <g className="ax-memoria-mini-lines">{lines}</g>
-      {cells.map((c) => (
-        <rect
-          key={c}
-          x={(c % n) * s + s * 0.12}
-          y={Math.floor(c / n) * s + s * 0.12}
-          width={s * 0.76}
-          height={s * 0.76}
-          rx={s * 0.12}
-          className="ax-memoria-mini-cell"
-        />
+      <rect
+        x={-1.5}
+        y={-1.5}
+        width={cols * S + 3}
+        height={rows * S + 3}
+        rx={2}
+        className="ax-memoria-panel-bg"
+      />
+      {panel.map((row, r) =>
+        row.map((v, c) =>
+          v === 0 ? (
+            <circle key={`${r}-${c}`} cx={c * S + 5} cy={r * S + 5} r={3.4} />
+          ) : (
+            <rect
+              key={`${r}-${c}`}
+              x={c * S + 1.8}
+              y={r * S + 1.8}
+              width={6.4}
+              height={6.4}
+              rx={0.6}
+            />
+          ),
+        ),
+      )}
+    </svg>
+  );
+}
+
+const P3 = [12, 50, 88];
+
+function EqGrid({ segs, tone, label }: { segs: readonly number[]; tone: string; label: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={`ax-memoria-eq is-${tone}`} role="img" aria-label={label}>
+      <rect x="2" y="2" width="96" height="96" rx="8" className="ax-memoria-eq-bg" />
+      {segs.map((id) => {
+        const s = SEGMENTS[id];
+        return (
+          <line
+            key={id}
+            x1={P3[s.p % 3]}
+            y1={P3[Math.floor(s.p / 3)]}
+            x2={P3[s.q % 3]}
+            y2={P3[Math.floor(s.q / 3)]}
+          />
+        );
+      })}
+      {Array.from({ length: 9 }, (_, i) => (
+        <circle key={i} cx={P3[i % 3]} cy={P3[Math.floor(i / 3)]} r="4.5" />
       ))}
     </svg>
   );
 }
 
-function questionFor(ch: MemChallenge): string {
-  if (ch.kind === "simetria")
-    return "¿El patrón de la derecha es el reflejo exacto (en espejo) del de la izquierda?";
-  if (ch.kind === "rotacion")
-    return "¿Las dos figuras son el mismo patrón girado 90° o 180° (en cualquier sentido)?";
-  const info = OP_INFO[ch.op];
-  return `${info.name} (A ${info.symbol} B): ${info.rule}. ¿El resultado mostrado es correcto?`;
-}
-
-function ChallengeVisual({ ch }: { ch: MemChallenge }) {
-  if (ch.kind === "razonamiento") {
-    const info = OP_INFO[ch.op];
-    return (
-      <div className="ax-memoria-visual is-op">
-        <figure>
-          <MiniGrid n={ch.n} cells={ch.a} tone="cyan" label="Conjunto A" />
-          <figcaption>A</figcaption>
-        </figure>
-        <span className="ax-memoria-sym" aria-hidden="true">
-          {info.symbol}
+function EquationVisual({ t }: { t: EquationTask }) {
+  return (
+    <div className="ax-memoria-eqwrap">
+      <div className="ax-memoria-eqrow">
+        <EqGrid segs={t.a} tone="a" label={`Cuadro A con ${t.a.length} segmentos`} />
+        <span className="ax-memoria-op" aria-label={t.op === "+" ? "más" : "menos"}>
+          {t.op === "+" ? "+" : "−"}
         </span>
-        <figure>
-          <MiniGrid n={ch.n} cells={ch.b} tone="amber" label="Conjunto B" />
-          <figcaption>B</figcaption>
-        </figure>
-        <span className="ax-memoria-sym" aria-hidden="true">
+        <EqGrid segs={t.b} tone="b" label={`Cuadro B con ${t.b.length} segmentos`} />
+      </div>
+      <div className="ax-memoria-eqrow is-result">
+        <span className="ax-memoria-op" aria-label="igual a">
           =
         </span>
-        <figure>
-          <MiniGrid n={ch.n} cells={ch.shown} tone="ink" label="Resultado mostrado" />
-          <figcaption>Resultado</figcaption>
-        </figure>
+        <EqGrid segs={t.shown} tone="r" label={`Resultado con ${t.shown.length} segmentos`} />
+      </div>
+    </div>
+  );
+}
+
+function TaskVisual({ t }: { t: MemTask }) {
+  if (t.kind === "ecuacion") return <EquationVisual t={t} />;
+  if (t.kind === "simetria")
+    return (
+      <div className="ax-memoria-symwrap">
+        <PanelSvg panel={t.left} label="Panel izquierdo de 8 por 3" className="is-wide" />
+        <span className="ax-memoria-axis" aria-hidden="true" />
+        <PanelSvg panel={t.right} label="Panel derecho de 8 por 3" className="is-wide" />
       </div>
     );
-  }
-  const isSym = ch.kind === "simetria";
   return (
-    <div className={`ax-memoria-visual${isSym ? " is-sym" : ""}`}>
-      <figure>
-        <MiniGrid n={ch.n} cells={ch.left} tone="cyan" label="Patrón izquierdo" />
-        <figcaption>{isSym ? "Original" : "Figura 1"}</figcaption>
+    <div className="ax-memoria-rotwrap">
+      <figure className="is-left">
+        <PanelSvg
+          panel={t.left}
+          label="Panel izquierdo horizontal de 8 por 3"
+          className="is-wide"
+        />
+        <figcaption>Izquierdo</figcaption>
       </figure>
-      {isSym ? (
-        <span className="ax-memoria-axis" aria-hidden="true" />
-      ) : (
-        <span className="ax-memoria-sym" aria-hidden="true">
-          ↻
-        </span>
-      )}
-      <figure>
-        <MiniGrid n={ch.n} cells={ch.right} tone="cyan" label="Patrón derecho" />
-        <figcaption>{isSym ? "¿Espejo?" : "Figura 2"}</figcaption>
+      <figure className="is-right">
+        <PanelSvg panel={t.right} label="Panel derecho vertical de 3 por 8" className="is-tall" />
+        <figcaption>
+          <span aria-hidden="true">↻</span> 90°
+        </figcaption>
       </figure>
     </div>
   );
 }
 
+// ── Ejercicio ─────────────────────────────────────────────────────────────
+
 export function MemoriaExercise(props: AonRunProps) {
-  const { mode, onFinish, onQuit } = props;
+  const { mode, onFinish, onQuit, seed } = props;
   const isExam = mode === "exam";
+  const isTutorial = mode === "tutorial";
+  const examSec = props.examSec ?? 0;
   const fx = useAonFx();
   const fxRef = useRef(fx);
   fxRef.current = fx;
-  const boardRef = useRef<HTMLDivElement>(null);
-  const rounds = useMemo(
-    () => buildMemSession(props.seed, mode, props.level, Math.max(1, props.items || 1)),
-    [props.seed, mode, props.level, props.items],
-  );
-
-  const [roundIdx, setRoundIdx] = useState(0);
-  const [phase, setPhase] = useState<Phase>("memorize");
-  const [lit, setLit] = useState(-1);
-  const [shownCount, setShownCount] = useState(0);
-  const [chIdx, setChIdx] = useState(0);
-  const [chAnswer, setChAnswer] = useState<boolean | null>(null);
-  const [picks, setPicks] = useState<number[]>([]);
-  const [review, setReview] = useState<RecallScore | null>(null);
-  const [recallLeft, setRecallLeft] = useState<number | null>(null);
-
-  const records = useRef<MemRoundRecord[]>([]);
-  const finished = useRef(false);
-  const phaseStart = useRef(performance.now());
-  const roundRef = useRef(0);
-  roundRef.current = roundIdx;
-  const picksRef = useRef<number[]>([]);
-  const yesNoEls = useRef<(HTMLButtonElement | null)[]>([]);
-  picksRef.current = picks;
   const elapsed = useElapsed();
   const interruptions = useInterruptions();
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const yesNoEls = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const round = rounds[Math.min(roundIdx, rounds.length - 1)];
-  const record = (): MemRoundRecord => {
-    let r = records.current[roundIdx];
+  const [missions, setMissions] = useState<MemMission[]>(() =>
+    isTutorial
+      ? [MEM_TUTORIAL_MISSION]
+      : isExam
+        ? [missionFor(seed, 0, examMissionLevel(0, examSec))]
+        : buildPracticeMissions(seed, props.level, Math.max(1, props.items || 2)),
+  );
+  const [mIdx, setMIdx] = useState(0);
+  const [sIdx, setSIdx] = useState(0);
+  const [phase, setPhaseState] = useState<Phase>("lead");
+  const [mark, setMark] = useState<{ m: Mark; yes: boolean | null } | null>(null);
+  const [picks, setPicksState] = useState<number[]>([]);
+  const [recallN, setRecallN] = useState(missions[0].steps.length);
+  const [review, setReview] = useState<RecallScore | null>(null);
+
+  const mission = missions[Math.min(mIdx, missions.length - 1)];
+  const step = mission.steps[Math.min(sIdx, mission.steps.length - 1)];
+  const N = mission.steps.length;
+
+  const records = useRef<MissionRecord[]>([]);
+  const finished = useRef(false);
+  const phaseRef = useRef<Phase>("lead");
+  const picksRef = useRef<number[]>([]);
+  const answeredRef = useRef(false);
+  const phaseStart = useRef(performance.now());
+  const timers = useRef(new Set<number>());
+
+  const later = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+    }, ms);
+    timers.current.add(id);
+  };
+  const clearTimers = () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current.clear();
+  };
+  useEffect(() => () => clearTimers(), []);
+
+  const setPhase = (p: Phase) => {
+    phaseRef.current = p;
+    phaseStart.current = performance.now();
+    setPhaseState(p);
+  };
+  const setPicks = (p: number[]) => {
+    picksRef.current = p;
+    setPicksState(p);
+  };
+  const record = (): MissionRecord => {
+    let r = records.current[mIdx];
     if (!r) {
-      r = { challenges: [], recall: null, memorizeSec: 0, recallTimeSec: null };
-      records.current[roundIdx] = r;
+      r = { level: mission.level, tasks: [], recall: null, recallTimeSec: null };
+      records.current[mIdx] = r;
     }
     return r;
   };
@@ -217,286 +387,293 @@ export function MemoriaExercise(props: AonRunProps) {
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current.clear();
     onFinish(
-      memoriaOutcome(rounds, records.current, {
+      memoriaOutcome(records.current.filter(Boolean), {
         durationSec: elapsed(),
         interruptions: interruptions.current,
-        roundsStarted: roundRef.current + 1,
       }),
     );
-  }, [rounds, onFinish, elapsed, interruptions]);
+  }, [onFinish, elapsed, interruptions]);
 
-  const remaining = useExamClock(isExam ? props.examSec : null, finish);
-
-  const startPhase = (p: Phase) => {
-    phaseStart.current = performance.now();
-    setPhase(p);
-  };
-
-  // ── Fase 1: memorización ───────────────────────────────────────────────
-  const endMemorize = (sec: number) => {
-    if (finished.current) return;
-    record().memorizeSec = sec;
-    setLit(-1);
-    setChIdx(0);
-    setChAnswer(null);
-    setPicks([]);
-    startPhase(round.challenges.length > 0 ? "challenge" : "recall");
-  };
-  const endMemorizeRef = useRef(endMemorize);
-  endMemorizeRef.current = endMemorize;
-
-  useEffect(() => {
-    if (phase !== "memorize") return;
-    const timers: number[] = [];
-    const step = round.exposureMs + round.gapMs;
-    setLit(-1);
-    setShownCount(0);
-    round.sequence.forEach((_, i) => {
-      const t = LEAD_IN_MS + i * step;
-      timers.push(
-        window.setTimeout(() => {
-          setLit(i);
-          setShownCount(i + 1);
-          // El tono sube con el orden del punto.
-          fxRef.current.sfx("dot_light", { rate: 1 + 0.07 * i });
-        }, t),
-      );
-      timers.push(window.setTimeout(() => setLit(-1), t + round.exposureMs));
-    });
-    const exposure = round.sequence.length * step;
-    timers.push(
-      window.setTimeout(() => endMemorizeRef.current(exposure / 1000), LEAD_IN_MS + exposure),
-    );
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [phase, round]);
-
-  // ── Fase 2: retos SÍ/NO ────────────────────────────────────────────────
-  const challenge = round.challenges[Math.min(chIdx, round.challenges.length - 1)];
-
-  const goRecall = () => {
-    setChAnswer(null);
-    setPicks([]);
-    startPhase("recall");
-  };
-
-  const nextChallenge = () => {
-    if (phase !== "challenge" || record().challenges.length <= chIdx) return;
-    setChAnswer(null);
-    if (chIdx + 1 < round.challenges.length) {
-      setChIdx(chIdx + 1);
-      phaseStart.current = performance.now();
-    } else {
-      goRecall();
+  // Reloj del examen: una recuperación interrumpida sólo cuenta si ya estaban
+  // todos los toques (sin confirmar); si no, la misión aporta sólo sus tareas.
+  const onExamExpire = () => {
+    if (phaseRef.current === "recall" && picksRef.current.length >= recallN) {
+      const r = record();
+      if (!r.recall) {
+        r.recall = scoreRecall(mission.target.slice(0, recallN), picksRef.current);
+        r.recallTimeSec = (performance.now() - phaseStart.current) / 1000;
+      }
     }
+    finish();
+  };
+  const expireRef = useRef(onExamExpire);
+  expireRef.current = onExamExpire;
+  const remaining = useExamClock(isExam ? props.examSec : null, () => expireRef.current());
+
+  // ── Transiciones ───────────────────────────────────────────────────────
+  const showDots = () => {
+    if (finished.current) return;
+    record();
+    setPhase("memorize");
+    fxRef.current.sfx("dot_light", { rate: 1 + 0.04 * sIdx });
   };
 
-  const answer = (yes: boolean, at?: Element | null) => {
-    if (finished.current || phase !== "challenge" || chAnswer !== null) return;
-    const r = record();
-    if (r.challenges.length > chIdx) return;
-    const ok = yes === challenge.isMatch;
-    r.challenges.push({
-      kind: challenge.kind,
+  const goTask = () => {
+    if (finished.current) return;
+    answeredRef.current = false;
+    setMark(null);
+    setPhase("task");
+  };
+
+  const goRecall = (k: number) => {
+    setRecallN(k);
+    setPicks([]);
+    setMark(null);
+    setPhase("recall");
+  };
+
+  const advance = () => {
+    if (finished.current || phaseRef.current !== "task") return;
+    const done = sIdx + 1;
+    if (done < N) {
+      if (isExam && shouldRecallEarly(done, examSec - elapsed())) {
+        goRecall(done);
+        return;
+      }
+      setSIdx(done);
+      setMark(null);
+      setPhase("lead");
+    } else goRecall(N);
+  };
+
+  const afterTask = (m: Mark, yes: boolean | null) => {
+    if (isExam) {
+      advance();
+      return;
+    }
+    setMark({ m, yes });
+    if (!isTutorial) later(() => act.current.advance(), PRACTICE_MARK_MS);
+  };
+
+  const answer = (yes: boolean, el?: Element | null) => {
+    if (finished.current || phaseRef.current !== "task" || answeredRef.current) return;
+    answeredRef.current = true;
+    const ok = yes === step.task.isTrue;
+    record().tasks.push({
+      kind: step.task.kind,
+      answer: yes,
       ok,
       timeSec: (performance.now() - phaseStart.current) / 1000,
     });
-    fx.feedback(ok ? "correct" : "wrong", at ?? null);
-    if (isExam) {
-      if (chIdx + 1 < round.challenges.length) {
-        setChIdx(chIdx + 1);
-        phaseStart.current = performance.now();
-      } else goRecall();
-      return;
-    }
-    setChAnswer(yes);
+    fx.sfx("ui_select", { volume: 0.7 });
+    // Examen: sin señal de acierto (el clic de selección basta como confirmación).
+    if (!isExam) fx.feedback(ok ? "correct" : "wrong", el ?? null);
+    afterTask(ok ? "ok" : "bad", yes);
   };
 
-  // ── Fase 3: recuperación ───────────────────────────────────────────────
-  const nextRound = () => {
+  const timeoutTask = () => {
+    if (finished.current || phaseRef.current !== "task" || answeredRef.current) return;
+    answeredRef.current = true;
+    record().tasks.push({ kind: step.task.kind, answer: null, ok: false, timeSec: null });
+    fx.feedback("timeout", null);
+    afterTask("timeout", null);
+  };
+
+  const nextMission = () => {
     if (finished.current) return;
-    if (!records.current[roundIdx]?.recall) return;
-    if (roundIdx + 1 >= rounds.length) {
+    let next: MemMission;
+    if (isExam) {
+      if (!canStartExamMission(examSec - elapsed())) {
+        finish();
+        return;
+      }
+      next = missionFor(seed, mIdx + 1, examMissionLevel(elapsed(), examSec));
+      setMissions((ms) => [...ms, next]);
+    } else if (mIdx + 1 < missions.length) {
+      next = missions[mIdx + 1];
+    } else {
       finish();
       return;
     }
-    setRoundIdx(roundIdx + 1);
+    setMIdx(mIdx + 1);
+    setSIdx(0);
+    setRecallN(next.steps.length);
     setReview(null);
     setPicks([]);
-    setChIdx(0);
-    setChAnswer(null);
-    startPhase("memorize");
+    setMark(null);
+    setPhase("lead");
   };
 
   const submitRecall = () => {
-    if (finished.current || phase !== "recall") return;
+    if (finished.current || phaseRef.current !== "recall") return;
     const r = record();
     if (r.recall) return;
-    r.recall = scoreRecall(round.sequence, picksRef.current);
+    const s = scoreRecall(mission.target.slice(0, recallN), picksRef.current);
+    r.recall = s;
     r.recallTimeSec = (performance.now() - phaseStart.current) / 1000;
-    const perfect =
-      r.recall.locationHits === round.sequence.length &&
-      r.recall.orderHits === round.sequence.length;
-    // Examen: `fx.feedback` es un clic neutro y no suena «secuencia correcta».
-    fx.feedback(perfect ? "correct" : "wrong", boardRef.current);
-    if (perfect && !isExam) window.setTimeout(() => fxRef.current.sfx("sequence_ok"), 220);
+    const perfect = s.orderHits === s.n;
+    // Examen: `feedback` es un clic neutro; nunca suena «secuencia correcta».
+    fx.feedback(perfect ? "correct" : "wrong", fieldRef.current);
     if (isExam) {
-      if (roundIdx + 1 >= rounds.length) finish();
-      else {
-        setRoundIdx(roundIdx + 1);
-        setPicks([]);
-        setChIdx(0);
-        startPhase("memorize");
-      }
+      nextMission();
       return;
     }
-    setReview(r.recall);
-    startPhase("review");
+    if (perfect) later(() => fxRef.current.sfx("sequence_ok"), 220);
+    setReview(s);
+    setPhase("review");
   };
-  const submitRef = useRef(submitRecall);
-  submitRef.current = submitRecall;
 
-  const recallLimit = round.recallSec;
+  const act = useRef({ showDots, goTask, timeoutTask, submitRecall, advance });
+  act.current = { showDots, goTask, timeoutTask, submitRecall, advance };
+
+  // Temporizadores de cada fase.
+  const recallLimit = mission.recallSec === null ? null : recallSecFor(recallN);
   useEffect(() => {
-    if (phase !== "recall" || recallLimit === null) {
-      setRecallLeft(null);
-      return;
-    }
-    const start = phaseStart.current;
-    setRecallLeft(recallLimit);
-    const iv = window.setInterval(() => {
-      const rem = recallLimit - (performance.now() - start) / 1000;
-      setRecallLeft(Math.max(0, rem));
-      if (rem <= 0) {
-        window.clearInterval(iv);
-        submitRef.current();
-      }
-    }, 200);
-    return () => window.clearInterval(iv);
-  }, [phase, roundIdx, recallLimit]);
+    if (finished.current) return;
+    let id = 0;
+    if (phase === "lead") id = window.setTimeout(() => act.current.showDots(), mission.leadMs);
+    else if (phase === "memorize")
+      id = window.setTimeout(() => act.current.goTask(), mission.memorizeMs);
+    else if (phase === "task" && mission.taskSec !== null)
+      id = window.setTimeout(() => act.current.timeoutTask(), mission.taskSec * 1000);
+    else if (phase === "recall" && recallLimit !== null)
+      id = window.setTimeout(() => act.current.submitRecall(), recallLimit * 1000);
+    return () => window.clearTimeout(id);
+  }, [phase, mIdx, sIdx, mission, recallLimit]);
 
-  const seqLen = round.sequence.length;
-  const clickCell = (cell: number) => {
-    if (phase !== "recall") return;
-    const cur = picksRef.current;
-    const allowed = cur.includes(cell) ? cur[cur.length - 1] === cell : cur.length < seqLen;
-    if (allowed) fx.sfx("tap", { rate: cur.includes(cell) ? 0.85 : 1 + 0.04 * cur.length });
-    setPicks((p) => {
-      if (p.includes(cell)) return p[p.length - 1] === cell ? p.slice(0, -1) : p;
-      return p.length >= seqLen ? p : [...p, cell];
-    });
-  };
+  // Banner de fase del examen cuando cambia el nivel.
+  useEffect(() => {
+    fx.phase(mission.level);
+  }, [fx, mission.level]);
+
+  // ── Recuperación ───────────────────────────────────────────────────────
   const undo = () => {
-    if (picksRef.current.length > 0) fx.sfx("ui_back", { volume: 0.7 });
-    setPicks((p) => p.slice(0, -1));
+    const cur = picksRef.current;
+    if (phaseRef.current !== "recall" || cur.length === 0) return;
+    fx.sfx("ui_back", { volume: 0.7 });
+    setPicks(cur.slice(0, -1));
   };
-
-  // Banner de fase del examen cuando cambia el nivel presentado.
-  useEffect(() => {
-    fx.phase(round.level);
-  }, [fx, round.level]);
+  const tap = (i: number) => {
+    if (phaseRef.current !== "recall") return;
+    const cur = picksRef.current;
+    if (cur.includes(i)) {
+      if (cur[cur.length - 1] === i) undo();
+      return;
+    }
+    if (cur.length >= recallN) return;
+    fx.sfx("tap", { rate: 1 + 0.05 * cur.length });
+    setPicks([...cur, i]);
+  };
 
   useKeys((e) => {
     const onButton = e.target instanceof HTMLElement && e.target.closest("button") !== null;
     const k = e.key.toLowerCase();
-    if (phase === "challenge") {
-      if (chAnswer === null) {
+    if (phase === "task") {
+      if (!answeredRef.current) {
         if (k === "s") answer(true, yesNoEls.current[0]);
         else if (k === "n") answer(false, yesNoEls.current[1]);
-      } else if (e.key === "Enter" && !onButton) {
+      } else if (isTutorial && e.key === "Enter" && !onButton) {
         e.preventDefault();
-        nextChallenge();
+        advance();
       }
     } else if (phase === "recall") {
       if (e.key === "Backspace") {
         e.preventDefault();
         undo();
-      } else if (e.key === "Enter" && !onButton && picks.length > 0) {
+      } else if (e.key === "Enter" && !onButton) {
         e.preventDefault();
         submitRecall();
       }
     } else if (phase === "review" && e.key === "Enter" && !onButton) {
       e.preventDefault();
-      nextRound();
+      nextMission();
     }
   });
 
   // ── Render ─────────────────────────────────────────────────────────────
-  const tag =
-    mode === "exam"
-      ? round.level >= 6
-        ? "EXAMEN · RETO FINAL"
-        : `EXAMEN · NIVEL ${round.level}`
-      : mode === "tutorial"
-        ? "TUTORIAL · DEMOSTRACIÓN GUIADA"
-        : `PRÁCTICA · NIVEL ${round.level} · ${levelName(round.level).toUpperCase()}`;
-  const isLast = roundIdx + 1 >= rounds.length;
-  const n = round.n;
-  const cells = Array.from({ length: n * n }, (_, i) => i);
+  const lv = mission.level;
+  const tag = isExam
+    ? lv >= 6
+      ? "EXAMEN · RETO FINAL"
+      : `EXAMEN · NIVEL ${lv}`
+    : isTutorial
+      ? "TUTORIAL · DEMOSTRACIÓN GUIADA"
+      : `PRÁCTICA · NIVEL ${lv} · ${levelName(lv).toUpperCase()}`;
   const hint =
-    phase === "challenge"
-      ? "Responde con S (sí) / N (no) o con los botones · Mantén la secuencia en mente"
+    phase === "task"
+      ? "S = sí · N = no · o usa los botones"
       : phase === "recall"
-        ? "Clic en las celdas en el orden original · Retroceso deshace · Enter confirma"
+        ? "Toca los puntos rojos en orden · Retroceso deshace · Enter confirma"
         : phase === "review"
           ? "Enter para continuar"
-          : "Observa el patrón secuencial antes de que desaparezca";
+          : "Aprende la posición del punto rojo";
+  const isLast = !isExam && mIdx + 1 >= missions.length;
 
-  let body;
-  if (phase === "memorize") {
-    const litCell = lit >= 0 ? round.sequence[lit] : -1;
+  let timerMs: number | null = null;
+  if (phase === "memorize") timerMs = mission.memorizeMs;
+  else if (phase === "task") timerMs = mission.taskSec === null ? null : mission.taskSec * 1000;
+  else if (phase === "recall") timerMs = recallLimit === null ? null : recallLimit * 1000;
+  const showTimer = phase === "memorize" || phase === "task" || phase === "recall";
+
+  let body: ReactNode;
+  if (phase === "lead" || phase === "memorize") {
+    const shown = phase === "memorize";
     body = (
       <>
         <div className="ax-memoria-head">
-          <h3>Memoriza la posición</h3>
-          <p>Observa y recuerda qué punto se ilumina y en qué orden.</p>
+          <h3>Memoriza el punto rojo</h3>
+          <p>
+            Punto rojo {sIdx + 1} de {N}
+          </p>
         </div>
-        <div
-          className={`ax-memoria-board${lit >= 0 ? " is-flash" : ""}`}
-          style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
-          role="img"
-          aria-label={`Cuadrícula de ${n} por ${n} con puntos que se iluminan en secuencia`}
+        <Field
+          label={
+            shown
+              ? `${step.dots.length} puntos; uno es rojo. Memoriza su posición.`
+              : "Preparado: los puntos aparecerán en un momento."
+          }
+          className={shown ? "is-shown" : "is-empty"}
         >
-          {cells.map((c) => (
-            <span
-              key={c === litCell ? `${c}-${lit}` : c}
-              className={`ax-memoria-dot${c === litCell ? " is-lit" : ""}`}
-            />
-          ))}
-        </div>
-        <div className="ax-memoria-progress" aria-live="polite">
-          <span>{shownCount === 0 ? "Preparado…" : `Punto ${shownCount} de ${seqLen}`}</span>
-          <div aria-hidden="true">
-            {round.sequence.map((_, i) => (
-              <i
-                key={i}
-                className={i === lit ? "is-now" : i < shownCount ? "is-done" : undefined}
+          {shown ? (
+            step.dots.map((p, i) => (
+              <span
+                key={`${sIdx}-${i}`}
+                className={`ax-memoria-dot${i === step.redIndex ? " is-red" : ""}`}
+                style={at(p)}
               />
-            ))}
-          </div>
-        </div>
+            ))
+          ) : (
+            <span className="ax-memoria-ready">Preparado…</span>
+          )}
+        </Field>
       </>
     );
-  } else if (phase === "challenge") {
-    const ok = chAnswer !== null && chAnswer === challenge.isMatch;
+  } else if (phase === "task") {
+    const t = step.task;
+    const answered = mark !== null;
     body = (
       <>
         <div className="ax-memoria-chhead">
           <span>
-            Reto {chIdx + 1} de {round.challenges.length}
+            Tarea {sIdx + 1} de {N}
           </span>
-          <strong>{CHALLENGE_LABEL[challenge.kind]}</strong>
+          <strong>{TASK_LABEL[t.kind]}</strong>
         </div>
-        <p className="ax-memoria-question">{questionFor(challenge)}</p>
-        <ChallengeVisual key={`${roundIdx}-${chIdx}`} ch={challenge} />
+        <p className="ax-memoria-question">{TASK_QUESTION[t.kind]}</p>
+        <div className="ax-memoria-visual">
+          <TaskVisual t={t} />
+        </div>
         <div className="ax-memoria-yesno">
           {([true, false] as const).map((yes) => {
             const fb =
-              chAnswer === null
+              !answered || isExam
                 ? ""
-                : yes === challenge.isMatch
+                : yes === t.isTrue
                   ? " is-correct"
-                  : yes === chAnswer
+                  : yes === mark.yes
                     ? " is-wrong"
                     : " is-dim";
             return (
@@ -508,96 +685,99 @@ export function MemoriaExercise(props: AonRunProps) {
                 type="button"
                 className={`cx-key is-row ax-memoria-ynkey${fb}`}
                 onClick={(e) => answer(yes, e.currentTarget)}
-                disabled={chAnswer !== null}
+                disabled={answered}
               >
                 <span className="cx-key-n">{yes ? "S" : "N"}</span>
                 <span className="ax-memoria-yn">{yes ? "SÍ" : "NO"}</span>
               </button>
             );
           })}
+          {mark && !isTutorial && (
+            <span className={`ax-memoria-mark is-${mark.m}`} role="status">
+              {mark.m === "ok"
+                ? "✓ Correcto"
+                : mark.m === "bad"
+                  ? "✗ Incorrecto"
+                  : "⏱ Sin respuesta"}
+            </span>
+          )}
         </div>
-        {chAnswer !== null && (
+        {mark && isTutorial && (
           <FeedbackBox
-            ok={ok}
-            title={ok ? "Correcto" : "Incorrecto"}
-            onNext={nextChallenge}
+            ok={mark.m === "ok"}
+            title={mark.m === "ok" ? "Correcto" : mark.m === "bad" ? "Incorrecto" : "Sin respuesta"}
+            onNext={advance}
             nextLabel={
-              chIdx + 1 < round.challenges.length
-                ? "Siguiente reto (Enter)"
-                : "Recuperar secuencia (Enter)"
+              sIdx + 1 < N ? "Siguiente punto rojo (Enter)" : "Ir a la recuperación (Enter)"
             }
           >
-            {explainChallenge(challenge)}
+            {explainTask(t)}
           </FeedbackBox>
         )}
       </>
     );
   } else {
     const isReview = phase === "review";
-    const seqPos = new Map(round.sequence.map((c, i) => [c, i]));
+    const target = mission.target.slice(0, recallN);
     body = (
       <>
         <div className="ax-memoria-head">
-          <h3>{isReview ? "Secuencia real" : "Recupera la secuencia"}</h3>
+          <h3>{isReview ? "Revisión" : "Recupera los puntos rojos"}</h3>
           <p>
             {isReview
-              ? "Los números indican el orden en que aparecieron los puntos."
-              : "Marca las celdas en el mismo orden en que se iluminaron."}
+              ? "Número grande = orden real · número pequeño = tu toque."
+              : `Toca las ${recallN} posiciones rojas en el orden en que aparecieron.`}
           </p>
         </div>
-        <div
-          ref={boardRef}
-          className="ax-memoria-board is-recall"
-          style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
+        <Field
+          fieldRef={fieldRef}
           role="group"
-          aria-label="Cuadrícula de recuperación"
+          label={isReview ? "Revisión de la recuperación" : "Pool de recuperación"}
+          className={isReview ? "is-review" : "is-recall"}
         >
-          {cells.map((c) => {
-            const pickIdx = picks.indexOf(c);
-            const truthIdx = seqPos.get(c);
-            let cls = "ax-memoria-cell";
-            let label: string | null = pickIdx >= 0 ? String(pickIdx + 1) : null;
+          {mission.pool.map((p, i) => {
+            const pickIdx = picks.indexOf(i);
+            const truthIdx = target.indexOf(i);
+            let cls = "ax-memoria-pick";
+            let main: string | null = null;
+            let small: string | null = null;
             if (isReview) {
-              if (truthIdx !== undefined) {
-                label = String(truthIdx + 1);
-                cls += picks[truthIdx] === c ? " is-ok" : pickIdx >= 0 ? " is-order" : " is-missed";
+              if (truthIdx >= 0) {
+                main = String(truthIdx + 1);
+                cls += picks[truthIdx] === i ? " is-ok" : pickIdx >= 0 ? " is-order" : " is-missed";
+                if (pickIdx >= 0 && pickIdx !== truthIdx) small = String(pickIdx + 1);
               } else if (pickIdx >= 0) {
                 cls += " is-wrong";
-                label = "✗";
-              }
+                main = "✗";
+                small = String(pickIdx + 1);
+              } else cls += " is-idle";
             } else if (pickIdx >= 0) {
               cls += " is-picked";
+              main = String(pickIdx + 1);
             }
-            const r = Math.floor(c / n) + 1;
-            const col = (c % n) + 1;
             return (
               <button
-                key={c}
+                key={i}
                 type="button"
                 className={cls}
-                onClick={() => clickCell(c)}
+                style={at(p)}
+                onClick={() => tap(i)}
                 disabled={isReview}
-                aria-label={`Fila ${r}, columna ${col}${pickIdx >= 0 ? `, selección ${pickIdx + 1}` : ""}`}
+                aria-label={`Punto ${i + 1}${pickIdx >= 0 ? `, tu toque ${pickIdx + 1}` : ""}${
+                  isReview && truthIdx >= 0 ? `, rojo número ${truthIdx + 1}` : ""
+                }`}
               >
-                {label}
+                {main}
+                {small && <small>{small}</small>}
               </button>
             );
           })}
-        </div>
+        </Field>
         {!isReview && (
           <div className="ax-memoria-recallbar">
             <span className="ax-memoria-count">
-              {picks.length} / {seqLen} seleccionadas
+              {picks.length} / {recallN}
             </span>
-            {recallLeft !== null && recallLimit !== null && (
-              <span
-                className={`ax-memoria-timer${recallLeft <= 5 ? " is-low" : ""}`}
-                aria-label={`Tiempo de recuperación: ${Math.ceil(recallLeft)} segundos`}
-              >
-                <i style={{ width: `${(recallLeft / recallLimit) * 100}%` }} />
-                <b>{Math.ceil(recallLeft)} s</b>
-              </span>
-            )}
             <button
               type="button"
               className="cx-btn ax-memoria-undo"
@@ -606,38 +786,22 @@ export function MemoriaExercise(props: AonRunProps) {
             >
               ← Deshacer
             </button>
-            <NextButton onClick={submitRecall} disabled={picks.length === 0}>
-              Confirmar →
-            </NextButton>
+            <NextButton onClick={submitRecall}>Confirmar →</NextButton>
           </div>
         )}
         {isReview && review && (
           <FeedbackBox
-            ok={review.locationHits === seqLen && review.orderHits === seqLen}
-            title={`Ubicación ${review.locationHits}/${seqLen} · Orden ${review.orderHits}/${seqLen}`}
-            onNext={nextRound}
+            ok={review.orderHits === review.n}
+            title={`En orden ${review.orderHits}/${review.n} · Posiciones ${review.locationHits}/${review.n}`}
+            onNext={nextMission}
             nextLabel={
-              isLast
-                ? mode === "tutorial"
-                  ? "Terminar"
-                  : "Ver resultados"
-                : "Siguiente ronda (Enter)"
+              isLast ? (isTutorial ? "Terminar" : "Ver resultados") : "Siguiente misión (Enter)"
             }
           >
             <p className="ax-memoria-legend">
-              <i className="is-ok" /> posición y orden correctos · <i className="is-order" /> celda
-              correcta en otro orden · <i className="is-wrong" /> celda equivocada ·{" "}
-              <i className="is-missed" /> punto olvidado
+              <i className="is-ok" /> en su turno · <i className="is-order" /> otro turno (½ punto)
+              · <i className="is-wrong" /> punto blanco · <i className="is-missed" /> no tocado
             </p>
-            {review.sequenceErrors > 0 && review.missed === 0 && review.wrongPicks === 0 && (
-              <p>Recordaste todas las ubicaciones, pero no el orden: es un error de secuencia.</p>
-            )}
-            {review.missed > 0 && (
-              <p>
-                Olvidaste {review.missed} punto{review.missed > 1 ? "s" : ""}: es un error de
-                ubicación.
-              </p>
-            )}
           </FeedbackBox>
         )}
       </>
@@ -648,7 +812,7 @@ export function MemoriaExercise(props: AonRunProps) {
     <AonFrame
       title="Memoria y simetría"
       mode={mode}
-      badge={`Ronda ${roundIdx + 1} de ${rounds.length} · ${PHASE_LABEL[phase]}`}
+      badge={`Misión ${mIdx + 1}${isExam ? "" : ` de ${missions.length}`} · ${PHASE_LABEL[phase]}`}
       remainingSec={isExam ? remaining : null}
       totalSec={isExam ? props.examSec : null}
       tag={tag}
@@ -656,9 +820,20 @@ export function MemoriaExercise(props: AonRunProps) {
       onQuit={onQuit}
     >
       <div className={`ax-memoria is-${phase}`}>
-        <PhaseSteps phase={phase} hasChallenges={round.challenges.length > 0} />
+        <PhaseSteps phase={phase} step={sIdx} total={N} recallN={recallN} />
+        <div className="ax-memoria-timerrow" aria-live="off">
+          {showTimer ? (
+            <Countdown
+              key={`${mIdx}-${sIdx}-${phase}`}
+              ms={timerMs}
+              paused={phase === "task" && mark !== null}
+            />
+          ) : (
+            <div className="ax-memoria-timer is-blank" aria-hidden="true" />
+          )}
+        </div>
         <div
-          key={`${roundIdx}-${phase === "review" ? "recall" : phase}`}
+          key={`${mIdx}-${phase === "review" ? "recall" : phase === "lead" ? "memorize" : phase}-${phase === "task" || phase === "lead" || phase === "memorize" ? sIdx : ""}`}
           className="ax-memoria-stage"
         >
           {body}
