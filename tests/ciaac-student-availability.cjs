@@ -58,6 +58,9 @@ global.fetch = async (url, options) => {
 };
 const auth = { getSessionUser: () => user, isAuthSettled: () => settled };
 const stubs = {
+  // Estas comprobaciones cubren la pausa de CIAAC debajo del mantenimiento
+  // general de Learning Paths; ese mantenimiento se prueba aparte al final.
+  "@/lib/feature-flags": { learningPathsMaintenance: false, studyTogetherMaintenance: true },
   "./auth": auth,
   "@/lib/store/cloud": { supa: () => client },
   "@/lib/store/db": { touch },
@@ -394,6 +397,30 @@ let roleCases = 0;
   await render(rootRoute.component);
   assert.equal(fetchCalls, beforeAirlineCalls, "The airline subtree does not query the admin API");
   assert.ok(document.querySelector("[data-airline]"), "Other LP routes still mount");
+
+  // Mantenimiento general de Learning Paths (interruptor activo): las cuentas
+  // de estudiante ven el aviso y no se monta ninguna ruta; admin entra directo.
+  const maintRoot = loader({
+    ...stubs,
+    "@/lib/feature-flags": { learningPathsMaintenance: true, studyTogetherMaintenance: true },
+  })(file("src/routes/dashboard/rutas.tsx")).Route;
+  serverAdmin = false;
+  verification.clearCiaacAdminVerification();
+  for (const value of students) {
+    user = value;
+    setPath(airlineFirst.id);
+    child = React.createElement("div", { "data-airline": true }, "ATP disponible");
+    const mounts = outletMounts;
+    await render(maintRoot.component);
+    assert.match(document.body.textContent, /En mantenimiento/, "Students see maintenance");
+    assert.equal(outletMounts, mounts, "No Learning Path subtree mounts during maintenance");
+  }
+  user = admin;
+  setPath(airlineFirst.id);
+  child = React.createElement("div", { "data-airline": true }, "ATP disponible");
+  await render(maintRoot.component);
+  assert.doesNotMatch(document.body.textContent, /En mantenimiento/, "Admins skip the notice");
+  assert.ok(document.querySelector("[data-airline]"), "Admins enter directly");
   await React.act(() => root.unmount());
   dom.window.close();
   global.fetch = originalFetch;
