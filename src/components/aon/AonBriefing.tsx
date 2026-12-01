@@ -75,7 +75,7 @@ export function AonBriefing({
               <div>
                 {practice
                   ? def.practiceItems > 0
-                    ? `Sesión corta de ${def.practiceItems} reactivos, sin límite de tiempo estricto. Retroalimentación inmediata en cada respuesta. No afecta tu historial de evaluaciones.`
+                    ? `Sesión corta de ${def.practiceItems} ${def.practiceUnit ?? "reactivos"}${def.practiceTimed ? ", con tiempo por respuesta como en el examen" : ", sin límite de tiempo estricto"}. Retroalimentación inmediata en cada respuesta. No afecta tu historial de evaluaciones.`
                     : `Sesión continua de ${fmtMin(def.practiceSec)} con indicaciones inmediatas. No afecta tu historial de evaluaciones.`
                   : `${fmtMin(def.examSec)}${def.examItems > 0 ? ` · ${def.examItems} reactivos` : " continuos"}. La dificultad sube de forma progresiva hasta un reto final. Sin pausa y sin retroalimentación hasta el reporte.`}
               </div>

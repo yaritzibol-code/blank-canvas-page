@@ -38,6 +38,10 @@ export interface AonExerciseDef {
   /** Exam: duración total (s) y reactivos/rondas (0 = continuo). */
   examSec: number;
   examItems: number;
+  /** Unidad de práctica en textos (p. ej. «rondas», «misiones»). Por defecto «reactivos». */
+  practiceUnit?: string;
+  /** La práctica tiene ventanas de respuesta con tiempo (no es a ritmo libre). */
+  practiceTimed?: boolean;
   /** Descripción de cada nivel en este ejercicio (5 entradas). */
   levelNotes: [string, string, string, string, string];
   examFinal: string;
@@ -96,6 +100,8 @@ export const AON_EXERCISES: AonExerciseDef[] = [
       "Cuenta lo más rápido posible los puntos que se mueven y rebotan dentro de un círculo. Las opciones están a la vista desde el inicio y las rondas se encadenan sin pausa.",
     icon: "eye",
     practiceItems: 10,
+    practiceUnit: "rondas",
+    practiceTimed: true,
     practiceSec: 0,
     // Examen continuo: rondas sin descanso hasta que se acaba el reloj.
     examSec: 2 * 60 + 30,
@@ -183,6 +189,8 @@ export const AON_EXERCISES: AonExerciseDef[] = [
       "Un solo viaje continuo: memoriza hacia dónde mira el avión y, sin volver a verlo, súmale mentalmente cada giro que indica una flecha.",
     icon: "compass",
     practiceItems: 20,
+    practiceUnit: "pasos",
+    practiceTimed: true,
     practiceSec: 0,
     examSec: 4 * 60,
     examItems: 45,
@@ -353,6 +361,8 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     icon: "brain",
     // Práctica: 2 misiones al nivel elegido.
     practiceItems: 2,
+    practiceUnit: "misiones",
+    practiceTimed: true,
     practiceSec: 0,
     // Examen continuo: misiones (≈1 min con 5 rojos) hasta que se acaba el reloj.
     examSec: 8 * 60,
@@ -450,7 +460,7 @@ export function aonDurationLabel(def: AonExerciseDef, mode: AonMode): string {
     const sec = Math.round(def.examSec % 60);
     return sec ? `${m}′ ${sec}″` : `${m}′`;
   }
-  if (def.practiceItems > 0) return `${def.practiceItems} ítems`;
+  if (def.practiceItems > 0) return `${def.practiceItems} ${def.practiceUnit ?? "ítems"}`;
   return `${Math.round(def.practiceSec)} s`;
 }
 

@@ -438,6 +438,12 @@ test("examen: nivel por tiempo transcurrido 1→5 + reto final; recuperación an
   assert.equal(M.shouldRecallEarly(3, 15), true);
   assert.equal(M.shouldRecallEarly(3, 60), false);
   assert.equal(M.shouldRecallEarly(5, 20), true, "6.º rojo + 16 s no caben en 20 s");
+  // No se inicia una misión que el reloj cortaría antes de su recuperación.
+  assert.equal(M.EXAM_MIN_MISSION_SEC, 30);
+  assert.equal(M.canStartExamMission(29), false);
+  assert.equal(M.canStartExamMission(30), true);
+  // Con respuestas de ≈3 s, una misión mínima (3 rojos + recuperación) cabe en 30 s.
+  assert.ok(3 * ((M.LEAD_MS + M.MEMORIZE_MS) / 1000 + 3) + M.recallSecFor(3) <= M.EXAM_MIN_MISSION_SEC + 1);
 });
 
 test("tutorial: misión fija de 3 rojos con los tres tipos y tiempos relajados", () => {

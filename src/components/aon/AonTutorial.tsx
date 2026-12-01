@@ -54,7 +54,7 @@ export function AonTutorial({
         <Steps step={step} />
         <div className="ax-info" style={{ marginBottom: 12 }}>
           <small>Etapa 3 · Demostración guiada</small>
-          <div>{t.demoIntro} Sin tiempo y sin afectar tus estadísticas.</div>
+          <div>{t.demoIntro} Sin límite para responder y sin afectar tus estadísticas.</div>
         </div>
         {demoDone ? (
           <CCard style={{ textAlign: "center", padding: "28px 24px" }}>

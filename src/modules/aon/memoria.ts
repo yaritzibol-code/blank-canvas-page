@@ -610,6 +610,17 @@ export function shouldRecallEarly(done: number, remainingSec: number): boolean {
   return remainingSec < nextStep + recallSecFor(done + 1);
 }
 
+/**
+ * Tiempo mínimo para empezar otra misión de examen: 3 imágenes con respuestas
+ * de ≈3 s más una recuperación de 14 s (≈30 s). Con menos, el examen termina
+ * en vez de iniciar una misión cuya recuperación cortaría el reloj.
+ */
+export const EXAM_MIN_MISSION_SEC = 30;
+
+export function canStartExamMission(remainingSec: number): boolean {
+  return remainingSec >= EXAM_MIN_MISSION_SEC;
+}
+
 // ── Tutorial: ejemplo fijo, separado del generador ───────────────────────
 
 /** Panel desde texto: «o» = círculo, «s» = cuadrado. */
@@ -983,7 +994,8 @@ export function memoriaOutcome(
       },
       {
         key: "recall_time",
-        label: "Tiempo recuperación",
+        label: "Tiempo recup.",
+        hint: "Tiempo medio por recuperación.",
         value: fmtSec(mean(recallTimes)),
         higherIsBetter: false,
       },

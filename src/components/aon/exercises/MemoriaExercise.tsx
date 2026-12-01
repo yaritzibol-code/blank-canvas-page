@@ -18,6 +18,7 @@ import {
   TASK_QUESTION,
   MEM_TUTORIAL_MISSION,
   buildPracticeMissions,
+  canStartExamMission,
   examMissionLevel,
   explainTask,
   memoriaOutcome,
@@ -396,9 +397,10 @@ export function MemoriaExercise(props: AonRunProps) {
     );
   }, [onFinish, elapsed, interruptions]);
 
-  // Reloj del examen: si se agota durante la recuperación, se califica lo marcado.
+  // Reloj del examen: una recuperación interrumpida sólo cuenta si ya estaban
+  // todos los toques (sin confirmar); si no, la misión aporta sólo sus tareas.
   const onExamExpire = () => {
-    if (phaseRef.current === "recall") {
+    if (phaseRef.current === "recall" && picksRef.current.length >= recallN) {
       const r = record();
       if (!r.recall) {
         r.recall = scoreRecall(mission.target.slice(0, recallN), picksRef.current);
@@ -484,6 +486,10 @@ export function MemoriaExercise(props: AonRunProps) {
     if (finished.current) return;
     let next: MemMission;
     if (isExam) {
+      if (!canStartExamMission(examSec - elapsed())) {
+        finish();
+        return;
+      }
       next = missionFor(seed, mIdx + 1, examMissionLevel(elapsed(), examSec));
       setMissions((ms) => [...ms, next]);
     } else if (mIdx + 1 < missions.length) {
