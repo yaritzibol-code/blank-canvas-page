@@ -1,5 +1,5 @@
 /**
- * Canje de cupones de acceso (p. ej. YARIS: 14 días de Pro sin tarjeta).
+ * Canje de cupones de acceso (p. ej. 14FLYFREE: 14 días de Pro sin tarjeta).
  *
  * Todo se valida en el servidor contra el perfil guardado: el código, que no
  * se haya usado en la cuenta y que la cuenta no tenga ni haya pagado Pro.

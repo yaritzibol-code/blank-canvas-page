@@ -1,6 +1,6 @@
 /**
  * Cupones de acceso: códigos que activan Pro por unos días sin pasar por
- * Stripe ni pedir tarjeta (p. ej. YARIS → 14 días gratis).
+ * Stripe ni pedir tarjeta (p. ej. 14FLYFREE → 14 días gratis).
  *
  * Reglas puras, sin dependencias de servidor, para probarlas con node. El
  * canje real lo hace `redeemAccessCoupon` (servidor), que valida todo de
@@ -17,10 +17,17 @@ export interface AccessCoupon {
   code: string;
   /** Días de Pro que concede desde el momento del canje. */
   days: number;
+  /**
+   * Códigos anteriores de la misma promoción: ya no se aceptan, pero quien
+   * canjeó uno de ellos no puede volver a usar la promoción con el nuevo.
+   */
+  previousCodes?: readonly string[];
 }
 
 /** Cupones de acceso vigentes. Para retirar uno, bórralo de aquí. */
-export const ACCESS_COUPONS: readonly AccessCoupon[] = [{ code: "YARIS", days: 14 }];
+export const ACCESS_COUPONS: readonly AccessCoupon[] = [
+  { code: "14FLYFREE", days: 14, previousCodes: ["YARIS"] },
+];
 
 export function normalizeCoupon(code: string): string {
   return code.trim().toUpperCase();
@@ -60,7 +67,7 @@ export function couponRejection(
   const coupon = accessCouponFor(code);
   if (!coupon) return "desconocido";
   const usados = (profile.cupones ?? {}) as Record<string, unknown>;
-  if (usados[coupon.code]) return "ya_usado";
+  if ([coupon.code, ...(coupon.previousCodes ?? [])].some((c) => usados[c])) return "ya_usado";
   if (opts.hasActiveSubscription || hasPaidAccess(profile, opts.now)) return "ya_es_pro";
   if (profile.inscripcionPagada === true) return "ya_pago";
   return null;
