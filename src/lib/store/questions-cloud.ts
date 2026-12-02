@@ -27,6 +27,11 @@ export interface BankScope {
   limit?: number;
   /** Orden estable por id (plan básica) en lugar de aleatorio. */
   ordered?: boolean;
+  /**
+   * Un lote por manual (`fuentes`) con su propio `limit`: el pool básica de
+   * Línea Aérea son las primeras N de CADA manual, no N en total.
+   */
+  perFuente?: boolean;
   /** Solo admin: descarga completa paginada para el editor del banco. */
   all?: boolean;
 }
@@ -51,6 +56,7 @@ function scopeKey(s: BankScope): string {
     s.limit ?? null,
     s.ordered ?? false,
     s.all ?? false,
+    s.perFuente ?? false,
   ]);
 }
 
@@ -168,6 +174,18 @@ async function fetchScope(scope: BankScope): Promise<BankQuestion[] | null> {
     p_scope: scope.scope ?? "all",
     p_ordered: scope.ordered ?? false,
   };
+
+  const fuentes = scope.fuentes?.filter(Boolean) ?? [];
+  if (scope.perFuente && fuentes.length > 0) {
+    const per = Math.max(1, Math.min(scope.limit ?? 200, 600));
+    const pages = await Promise.all(
+      fuentes.map((f) => rpc({ ...base, p_fuentes: [f], p_limit: per })),
+    );
+    if (pages.every((p) => p === null)) return null;
+    const merged: BankQuestion[] = [];
+    pages.forEach((p) => p && merged.push(...p));
+    return merged;
+  }
 
   const materias = scope.materias?.filter(Boolean) ?? [];
   if (materias.length === 0) {

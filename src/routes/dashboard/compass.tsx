@@ -17,6 +17,9 @@ import { rewardCompass } from "@/lib/fp/practice-client";
 import { Icon } from "@/components/ui/fp-icon";
 import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import {
+  BASICA_COMPASS_MAX_LEVEL,
+  canStartCompass,
+  isPaid,
   compassModuleStats,
   compassProfile,
   getCompassSessions,
@@ -70,6 +73,9 @@ import {
   SERIF,
 } from "@/components/compass/ui";
 
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { LockGlyph, PlanLockNote } from "@/components/shared/PlanLockNote";
+
 export const Route = createFileRoute("/dashboard/compass")({
   component: CompassPage,
 });
@@ -119,6 +125,8 @@ function CompassPage() {
   const user = useSessionUser();
   const [fase, setFase] = useState<Fase>({ t: "hub" });
   const [nivel, setNivel] = useState(1);
+  /** Popup de Pro cuando el plan Básica pide algo bloqueado. */
+  const [upgrade, setUpgrade] = useState<string | null>(null);
   const runRef = useRef<string | null>(null);
   const launchRef = useRef(false);
   const finishRef = useRef(false);
@@ -150,14 +158,37 @@ function CompassPage() {
 
   if (!user || !profile || !statsByModule) return null;
 
+  /**
+   * Plan Básica: Práctica en Nivel 1 de cada módulo. El examen de módulo, el
+   * simulacro y los niveles 2-5 se bloquean en `launch`, la única puerta a una
+   * sesión, además de llevar candado en los botones.
+   */
+  const paid = isPaid(user);
+  const maxNivel = paid ? Infinity : BASICA_COMPASS_MAX_LEVEL;
+  const lockedMsg = `Tu plan Básica incluye la Práctica en Nivel ${BASICA_COMPASS_MAX_LEVEL} de los siete módulos. Con Pro entrenas los niveles 1-5, presentas el examen de cada módulo y el simulacro compacto.`;
+  const upgradeModal = (
+    <UpgradeModal
+      open={upgrade !== null}
+      onClose={() => setUpgrade(null)}
+      feature="COMPASS completo"
+      benefit={upgrade ?? undefined}
+      userId={user.id}
+    />
+  );
+
   /* ── Acciones ── */
 
   const abrirBriefing = (moduleId: CompassModuleId, mode: CompassMode) => {
-    setNivel(statsByModule[moduleId].nivelSugerido);
+    setNivel(Math.min(statsByModule[moduleId].nivelSugerido, maxNivel));
     setFase({ t: "briefing", moduleId, mode });
   };
 
   const launch = async (cfg: CompassRunConfig, newBatch = false) => {
+    const gate = canStartCompass({ user, mode: cfg.mode, level: cfg.level });
+    if (!gate.allowed) {
+      setUpgrade(gate.reason ?? lockedMsg);
+      return;
+    }
     if (launchRef.current) return;
     launchRef.current = true;
     const launchToken = ++launchTokenRef.current;
@@ -228,6 +259,26 @@ function CompassPage() {
 
   /* ── Vistas ── */
 
+  // Defensa extra: un estado armado a mano no arranca un modo bloqueado.
+  if (
+    fase.t === "run" &&
+    !canStartCompass({ user, mode: fase.cfg.mode, level: fase.cfg.level }).allowed
+  ) {
+    return (
+      <div className="cx-hub" style={{ fontFamily: SANS, maxWidth: 720, margin: "0 auto" }}>
+        <PlanLockNote
+          feature="compass_locked_run"
+          userId={user.id}
+          title="Esta sesión de COMPASS es parte de Pro"
+          text={lockedMsg}
+        />
+        <CButton variant="ghost" onClick={() => setFase({ t: "hub" })}>
+          Volver al hub
+        </CButton>
+      </div>
+    );
+  }
+
   if (fase.t === "run") {
     const Game = GAME[fase.cfg.moduleId];
     return (
@@ -260,7 +311,12 @@ function CompassPage() {
           setNivel={setNivel}
           onBack={() => { launchTokenRef.current++; setFase({ t: "hub" }); }}
           onStart={() => empezar(fase.moduleId, fase.mode, esPractica ? nivel : def.examenNivel)}
+          maxNivel={maxNivel}
+          locked={!esPractica && !paid}
+          onLocked={() => setUpgrade(lockedMsg)}
+          userId={user.id}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -274,6 +330,7 @@ function CompassPage() {
           onRepeat={() => empezar(fase.record.moduleId, fase.record.mode, fase.record.level)}
           onHub={() => setFase({ t: "hub" })}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -282,6 +339,7 @@ function CompassPage() {
     return (
       <div className="cx-hub" style={{ fontFamily: SANS, maxWidth: 720, margin: "0 auto" }}>
         <SimIntroView onBack={() => { launchTokenRef.current++; setFase({ t: "hub" }); }} onStart={empezarSimulacro} />
+        {upgradeModal}
       </div>
     );
   }
@@ -408,7 +466,9 @@ function CompassPage() {
               <button key={def.id} type="button" onClick={() => abrirBriefing(def.id, "practica")}>
                 <span>
                   {def.nombre}
-                  <small>Nivel {statsByModule[def.id].nivelSugerido} · Practicar</small>
+                  <small>
+                    Nivel {Math.min(statsByModule[def.id].nivelSugerido, maxNivel)} · Practicar
+                  </small>
                 </span>
                 <strong>{profile.porModulo[def.id] ?? "—"} ›</strong>
               </button>
@@ -480,7 +540,15 @@ function CompassPage() {
               <RutaSimulacro />
             </div>
             <div style={{ position: "relative" }}>
-              <CButton onClick={() => setFase({ t: "sim-intro" })}>Iniciar simulacro</CButton>
+              {paid ? (
+                <CButton onClick={() => setFase({ t: "sim-intro" })}>Iniciar simulacro</CButton>
+              ) : (
+                <CButton
+                  onClick={() => setUpgrade(`El simulacro compacto es parte de Pro. ${lockedMsg}`)}
+                >
+                  <LockGlyph /> Simulacro · Pro
+                </CButton>
+              )}
             </div>
           </div>
         </div>
@@ -544,7 +612,12 @@ function CompassPage() {
             stats={statsByModule[def.id]}
             debil={profile.debil === def.id && profile.sesionesTotales > 0}
             onPractica={() => abrirBriefing(def.id, "practica")}
-            onExamen={() => abrirBriefing(def.id, "examen")}
+            onExamen={() =>
+              paid
+                ? abrirBriefing(def.id, "examen")
+                : setUpgrade(`El examen de ${def.nombre} es parte de Pro. ${lockedMsg}`)
+            }
+            examLocked={!paid}
           />
         ))}
       </div>
@@ -668,6 +741,7 @@ function CompassPage() {
           .fp-compass-top { grid-template-columns: 1fr !important; }
         }
       `}</style>
+      {upgradeModal}
     </div>
   );
 }
@@ -742,12 +816,14 @@ function ModuleCard({
   debil,
   onPractica,
   onExamen,
+  examLocked = false,
 }: {
   def: CompassModuleDef;
   stats: ReturnType<typeof compassModuleStats>;
   debil: boolean;
   onPractica: () => void;
   onExamen: () => void;
+  examLocked?: boolean;
 }) {
   return (
     <div className={`cx-mcard${debil ? " is-weak" : ""}`}>
@@ -780,11 +856,19 @@ function ModuleCard({
         <button type="button" className="cx-btn is-gold" onClick={onPractica}>
           Práctica
         </button>
-        <button type="button" className="cx-btn" onClick={onExamen}>
+        <button
+          type="button"
+          className={`cx-btn${examLocked ? " is-locked" : ""}`}
+          onClick={onExamen}
+          aria-label={examLocked ? `Examen de ${def.nombre} (Pro)` : undefined}
+        >
+          {examLocked && <LockGlyph />}
           Examen{" "}
-          {def.examenItems > 0
-            ? `${def.examenItems}/${Math.round(def.examenSec / 60)}′`
-            : `${Math.round(def.examenSec / 60)}′`}
+          {examLocked
+            ? "· Pro"
+            : def.examenItems > 0
+              ? `${def.examenItems}/${Math.round(def.examenSec / 60)}′`
+              : `${Math.round(def.examenSec / 60)}′`}
         </button>
       </div>
     </div>
@@ -933,6 +1017,10 @@ function BriefingView({
   setNivel,
   onBack,
   onStart,
+  maxNivel = Infinity,
+  locked = false,
+  onLocked,
+  userId,
 }: {
   def: CompassModuleDef;
   mode: CompassMode;
@@ -940,8 +1028,15 @@ function BriefingView({
   setNivel: (n: number) => void;
   onBack: () => void;
   onStart: () => void;
+  /** Nivel más alto que permite el plan (Básica: 1). */
+  maxNivel?: number;
+  /** El plan no incluye este modo (examen de módulo en Básica). */
+  locked?: boolean;
+  onLocked?: () => void;
+  userId?: string;
 }) {
   const esPractica = mode === "practica";
+  const nivelLocked = esPractica && nivel > maxNivel;
   return (
     <>
       <button
@@ -1101,24 +1196,43 @@ function BriefingView({
           <div style={{ marginBottom: 20 }}>
             <Eyebrow>Nivel de dificultad</Eyebrow>
             <div className="cx-levels">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={`cx-key${n === nivel ? " is-on" : ""}`}
-                  aria-pressed={n === nivel}
-                  onClick={() => setNivel(n)}
-                >
-                  {n}
-                </button>
-              ))}
+              {[1, 2, 3, 4, 5].map((n) => {
+                const nLocked = n > maxNivel;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`cx-key${n === nivel ? " is-on" : ""}${nLocked ? " is-locked" : ""}`}
+                    aria-pressed={n === nivel}
+                    aria-label={nLocked ? `Nivel ${n} (Pro)` : undefined}
+                    title={nLocked ? "Pro" : undefined}
+                    onClick={() => (nLocked ? onLocked?.() : setNivel(n))}
+                  >
+                    {nLocked && <LockGlyph />}
+                    {n}
+                  </button>
+                );
+              })}
             </div>
             <div style={{ fontSize: "0.74rem", color: "var(--fd-muted, #4A5872)", marginTop: 8 }}>
               {def.practicaItems > 0
                 ? `Bloque de ${def.practicaItems} reactivos con feedback inmediato.`
                 : `Bloque continuo de ${fmtDur(def.practicaSec)} con feedback al final.`}
             </div>
+            {Number.isFinite(maxNivel) && (
+              <div style={{ fontSize: "0.74rem", color: "var(--fd-muted, #4A5872)", marginTop: 6 }}>
+                Plan Básica: Práctica en Nivel {maxNivel}. Los niveles {maxNivel + 1}-5, el examen
+                de módulo y el simulacro son de Pro.
+              </div>
+            )}
           </div>
+        ) : locked ? (
+          <PlanLockNote
+            feature="compass_examen"
+            userId={userId}
+            title="El examen de módulo es parte de Pro"
+            text={`Con tu plan Básica practicas ${def.nombre} en Nivel ${Number.isFinite(maxNivel) ? maxNivel : 1}. El examen con formato fijo y el simulacro compacto se desbloquean con FlightPath Pro.`}
+          />
         ) : (
           <div
             style={{
@@ -1147,7 +1261,13 @@ function BriefingView({
           <CButton variant="ghost" onClick={onBack}>
             Cancelar
           </CButton>
-          <CButton onClick={onStart}>{esPractica ? "Empezar práctica" : "Empezar examen"}</CButton>
+          {locked ? null : nivelLocked ? (
+            <CButton onClick={() => onLocked?.()}>Desbloquear con Pro</CButton>
+          ) : (
+            <CButton onClick={onStart}>
+              {esPractica ? "Empezar práctica" : "Empezar examen"}
+            </CButton>
+          )}
         </div>
       </CCard>
     </>

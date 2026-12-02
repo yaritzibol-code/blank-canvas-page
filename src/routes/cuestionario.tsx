@@ -13,7 +13,9 @@ import {
   getPublishedQuestions,
   useQuestionBank,
   ensureQuestionsByIds,
-  getFreeQuestions,
+  basicaPool,
+  basicaPoolGroup,
+  BASICA_QUESTIONS_PER_MATERIA,
   saveQuizAttempt,
   logYarisUse,
   materiaBySlug,
@@ -34,16 +36,10 @@ import { QuizQuestionNavigator } from "@/components/banco/QuizQuestionNavigator"
 import { PlanLimitNotice } from "@/components/shared/PlanLimitNotice";
 import knowledgeQuestionImage from "@/assets/question-knowledge-default.jpg";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
-import {
-  FREE_CIAAC_MAX,
-  FREE_LIMITS,
-  consumeFree,
-  hasFreeLeft,
-  isFreeSource,
-  useFreeQuota,
-} from "@/lib/store/free-quota";
+import { FREE_CIAAC_MAX, hasFreeLeft } from "@/lib/store/free-quota";
 
 import {
+  LA_FUENTES,
   LA_OFICIAL_FUENTE,
   LINEA_AEREA_OFICIAL,
   LINEA_AEREA_QUIZZES,
@@ -161,6 +157,31 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+/**
+ * Manuales cuyo pool fijo abre una sesión de Línea Aérea del plan Básica:
+ * el manual del cuestionario, la guía oficial, o la guía más los manuales
+ * elegidos en el modo potenciado (todos si no se eligió ninguno).
+ */
+function laPoolFuentes(
+  fuente: string | undefined,
+  modo: string | undefined,
+  codes: string[],
+): string[] {
+  if (fuente) return [fuente];
+  if (modo === "oficial") return [LA_OFICIAL_FUENTE];
+  const known = codes.filter((c) => LA_FUENTES.includes(c));
+  return known.length > 0 ? [LA_OFICIAL_FUENTE, ...known] : [...LA_FUENTES];
+}
+
+function splitCodes(fuentes?: string): string[] {
+  return fuentes
+    ? fuentes
+        .split(",")
+        .map((c) => c.trim())
+        .filter(Boolean)
+    : [];
+}
+
 function parseSlugs(materias?: string): string[] {
   const all = MATERIAS_DEF.map((m) => m.slug);
   if (!materias) return all;
@@ -233,18 +254,30 @@ function CuestionarioPage() {
     const capsList = search.caps
       ? search.caps.split(",").map((c: string) => Number(c.trim())).filter((n: number) => Number.isFinite(n))
       : [];
+    const codes = splitCodes(search.fuentes);
+    if (!paidUser && (search.fuente || search.banco === "la")) {
+      // Plan Básica en Línea Aérea: el pool fijo de cada manual (las primeras
+      // 10 por id). Capítulos, secciones, materias y `qty` no cambian el pool:
+      // antes cada combinación de capítulos devolvía "las primeras 10" de otro
+      // subconjunto y así se podía recorrer el banco completo.
+      return {
+        scope: "la" as const,
+        fuentes: laPoolFuentes(search.fuente, search.modo, codes),
+        perFuente: true,
+        limit: BASICA_QUESTIONS_PER_MATERIA,
+        ordered: true,
+      };
+    }
     if (search.fuente) {
       return {
         scope: "la" as const,
         fuentes: [search.fuente],
         ...(capsList.length > 0 && { caps: capsList }),
-        // El plan gratuito abre ATP y Handbook con su cuota de 50 preguntas.
-        limit: paidUser ? 600 : isFreeSource(search.fuente) ? FREE_LIMITS.preguntas : 10,
-        ordered: !paidUser,
+        limit: 600,
+        ordered: false,
       };
     }
     if (search.banco === "la") {
-      const codes = search.fuentes ? search.fuentes.split(",").map((c: string) => c.trim()).filter(Boolean) : [];
       const materiasLa = search.materias
         ? search.materias.split(",").map((m: string) => m.trim()).filter(Boolean)
         : [];
@@ -254,15 +287,15 @@ function CuestionarioPage() {
           ? { fuentes: [LA_OFICIAL_FUENTE] }
           : codes.length > 0 && { fuentes: [LA_OFICIAL_FUENTE, ...codes] }),
         ...(materiasLa.length > 0 && { materias: materiasLa }),
-        limit: paidUser ? Math.min(Math.max((search.qty ?? 50) * 4, 200), 600) : 10,
-        ordered: !paidUser,
+        limit: Math.min(Math.max((search.qty ?? 50) * 4, 200), 600),
+        ordered: false,
       };
     }
     const slugs = parseSlugs(search.materias);
     return {
       scope: "ciaac" as const,
       ...(slugs.length > 0 && { materias: slugs }),
-      limit: paidUser ? 200 : 10,
+      limit: paidUser ? 200 : BASICA_QUESTIONS_PER_MATERIA,
       ordered: !paidUser,
     };
   })();
@@ -328,10 +361,6 @@ function CuestionarioPage() {
   const [markedQuestions, setMarkedQuestions] = useState<Set<string>>(() => new Set());
   /** Popup de suscripción cuando el plan Básica toca una función Pro. */
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<"yaris" | "preguntas">("yaris");
-  /** Cuota gratuita de preguntas (ATP / Handbook) del plan Básica. */
-  const preguntasGratis = useFreeQuota(user, "preguntas");
-  const fuenteGratis = isFreeSource(search.fuente);
 
   const [isMobile, setIsMobile] = useState(false);
   const [startTime, setStartTime] = useState(() => Date.now());
@@ -354,8 +383,9 @@ function CuestionarioPage() {
   /**
    * Arma la sesión desde el pool según el plan:
    *  - Pro: `qty` preguntas barajadas de todo el pool.
-   *  - Básica: 2 preguntas de cada materia elegida, tomadas al azar de su
-   *    pool fijo de 10 (la sesión mezcla materias en lugar de agotar una sola).
+   *  - Básica: siempre dentro de su pool fijo de 10 por materia (CIAAC) o por
+   *    manual (Línea Aérea). En CIAAC la sesión toma hasta `FREE_CIAAC_MAX`
+   *    repartidas por turnos entre las materias elegidas.
    */
   function pickSession(fromPool: BankQuestion[], paid: boolean): BankQuestion[] {
     // Con `fuente` la sesión es el manual completo (50 preguntas) salvo que se
@@ -397,7 +427,15 @@ function CuestionarioPage() {
     const slugs = parseSlugs(search.materias);
     const paid = isPaid(user);
     let fullPool: BankQuestion[] = [];
-    if (search.fuente) {
+    if (!paid && (search.fuente || search.banco === "la")) {
+      // Plan Básica en Línea Aérea: pool fijo de 10 por manual, sin filtros.
+      const codes = splitCodes(search.fuentes);
+      const allowed = new Set(laPoolFuentes(search.fuente, search.modo, codes));
+      fullPool = basicaPool(
+        getPublishedQuestions().filter((q) => !!q.fuente && allowed.has(q.fuente)),
+        basicaPoolGroup,
+      );
+    } else if (search.fuente) {
       // Cuestionario de un manual completo (curso de Línea Aérea): se toma el
       // lote publicado sin recortar por materia para no perder preguntas.
       const caps = search.caps
@@ -416,9 +454,7 @@ function CuestionarioPage() {
             : caps.length === 0 || caps.includes(Number(q.capitulo))) &&
           !(search.sinHeli && esPreguntaHelicoptero(q)),
       );
-      fullPool = paid
-        ? all
-        : all.slice(0, isFreeSource(search.fuente) ? Math.max(0, preguntasGratis.remaining) : 10);
+      fullPool = all;
     } else if (search.banco === "la") {
       // Banco de Línea Aérea (opcionalmente acotado a manuales y/o a materias:
       // las tarjetas del módulo abren el oficial por materia).
@@ -432,15 +468,27 @@ function CuestionarioPage() {
         if (search.modo === "oficial") return q.fuente === LA_OFICIAL_FUENTE;
         return q.fuente === LA_OFICIAL_FUENTE || codes.length === 0 || codes.includes(q.fuente);
       });
-      fullPool = paid ? all : all.slice(0, 10);
+      fullPool = all;
     } else {
       slugs.forEach((s) => {
-        fullPool = fullPool.concat(paid ? getPublishedQuestions(s) : getFreeQuestions(s));
+        const own = getPublishedQuestions(s).filter((q) => !q.fuente);
+        fullPool = fullPool.concat(
+          paid ? getPublishedQuestions(s) : basicaPool(own, basicaPoolGroup),
+        );
       });
     }
     // Sesión en curso: se retoma tal cual hasta que el usuario finalice. El
     // lote actual es aleatorio, así que se recuperan sus preguntas por id.
-    const snap = storeKey ? loadActiveSession<AprendiendoSnapshot>(storeKey) : null;
+    let snap = storeKey ? loadActiveSession<AprendiendoSnapshot>(storeKey) : null;
+    // Plan Básica: una sesión guardada sólo se retoma si todas sus preguntas
+    // están en su pool (un snapshot editado a mano no pide preguntas ajenas).
+    if (snap && !paid) {
+      const poolIds = new Set(fullPool.map((q) => q.id));
+      if (!snap.qIds.every((id) => poolIds.has(id))) {
+        clearActiveSession(storeKey);
+        snap = null;
+      }
+    }
     if (snap && snap.qIds.length > 0) {
       await ensureQuestionsByIds(snap.qIds);
       if (!alive) return;
@@ -619,15 +667,6 @@ function CuestionarioPage() {
 
   function handleOptionClick(optIdx: number) {
     if (answered || results[currentIdx] != null || currentIdx > highestVisitedIdx) return;
-    // Cada pregunta respondida descuenta de las 50 gratis de ATP / Handbook.
-    if (fuenteGratis && user && !isPaid(user)) {
-      if (!hasFreeLeft(user, "preguntas")) {
-        setUpgradeFeature("preguntas");
-        setUpgradeOpen(true);
-        return;
-      }
-      consumeFree(user, "preguntas");
-    }
     const isCorrect = questions[currentIdx].options[optIdx].correct;
     setSelectedIdx(optIdx);
     setAnswered(true);
@@ -650,14 +689,6 @@ function CuestionarioPage() {
     const q = questions[currentIdx];
     const escrito = normalizar(openInput);
     if (!escrito) return;
-    if (fuenteGratis && user && !isPaid(user)) {
-      if (!hasFreeLeft(user, "preguntas")) {
-        setUpgradeFeature("preguntas");
-        setUpgradeOpen(true);
-        return;
-      }
-      consumeFree(user, "preguntas");
-    }
     const validas = [...(q.aceptadas ?? []), ...q.options.map((o) => o.text)].map(normalizar);
     const isCorrect = validas.some((v) => v === escrito);
     setSelectedIdx(isCorrect ? q.correctIndex : -1);
@@ -760,7 +791,6 @@ function CuestionarioPage() {
     // Cuenta gratis: hay 10 respuestas de cortesía; al agotarse se abre el
     // popup de mejora en lugar de una respuesta a medias.
     if (!isPaid(user) && !hasFreeLeft(user, "yaris")) {
-      setUpgradeFeature("yaris");
       setUpgradeOpen(true);
       return;
     }
@@ -1859,12 +1889,8 @@ function CuestionarioPage() {
       <UpgradeModal
         open={upgradeOpen}
         onClose={() => setUpgradeOpen(false)}
-        feature={upgradeFeature === "preguntas" ? "Práctica ilimitada" : "Yaris con IA"}
-        benefit={
-          upgradeFeature === "preguntas"
-            ? `Ya completaste tus ${FREE_LIMITS.preguntas} preguntas gratis de ATP y Handbook. Con Pro practicas sin límite en todos los manuales.`
-            : "Con Pro te explica cada pregunta, te acompaña paso a paso y practicas sin límites."
-        }
+        feature="Yaris con IA"
+        benefit="Con Pro te explica cada pregunta, te acompaña paso a paso y practicas sin límites."
         {...(user ? { userId: user.id } : {})}
       />
 

@@ -1,0 +1,48 @@
+/* Aviso de candado del plan Básica (ver PlanLockNote.tsx). */
+.fp-plan-lock {
+  display: flex;
+  text-align: left;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid rgba(227, 201, 138, 0.45);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(227, 201, 138, 0.12), rgba(3, 10, 24, 0.55));
+  color: var(--cx-ink, #e9eef7);
+}
+.fp-plan-lock-ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(227, 201, 138, 0.16);
+  color: var(--cx-gold, #e3c98a);
+}
+.fp-plan-lock strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.9rem;
+}
+.fp-plan-lock p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--cx-ink-2, #c3cede);
+}
+.fp-plan-lock a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--cx-gold, #e3c98a), var(--cx-gold-2, #c7a052));
+  color: #081a35;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+}

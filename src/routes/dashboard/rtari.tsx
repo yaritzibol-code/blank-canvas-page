@@ -25,6 +25,7 @@ import { EmbeddedCheckoutProvider, EmbeddedCheckout } from "@stripe/react-stripe
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { PlanLockNote } from "@/components/shared/PlanLockNote";
 import { InterviewStage, type InterviewResult } from "@/components/rtari/InterviewStage";
 import { EnglishExercises } from "@/components/ingles/EnglishExercises";
 import { DebriefPanel } from "@/components/rtari/DebriefPanel";
@@ -766,7 +767,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         </div>
       )}
 
-      {fase === "entrevista" && (
+      {/* La entrevista es sólo Pro (el servidor también lo exige): sin Pro no se monta. */}
+      {fase === "entrevista" && pro && (
         <InterviewStage
           questions={guion}
           voice={voice}
@@ -832,6 +834,14 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
                 </span>
               </div>
             </div>
+            {!pro && (
+              <PlanLockNote
+                feature="rtari_entrevista"
+                userId={user?.id}
+                title="La entrevista por voz es parte de Pro"
+                text="Con FlightPath Pro practicas la entrevista en inglés con un sinodal por voz y recibes tu nivel OACI con correcciones concretas. Mientras tanto, en Exercises tienes la Práctica en Level 1 de los cinco ejercicios."
+              />
+            )}
             <LaunchButton
               onClick={comenzar}
               disabled={!puedeArrancar}

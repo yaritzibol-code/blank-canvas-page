@@ -18,6 +18,7 @@ import type { AonExerciseStats, AonSessionRecord } from "@/lib/store";
 import { AonCover } from "./AonCover";
 import { HeroLoop } from "./HeroLoop";
 import { SoundControl } from "./SoundControl";
+import { LockGlyph } from "@/components/shared/PlanLockNote";
 import "@/components/compass/compass-game.css";
 import "./aon.css";
 
@@ -30,11 +31,16 @@ export function AonHub({
   sessions,
   onOpen,
   onReport,
+  examLocked = false,
+  onLocked,
 }: {
   stats: Record<AonExerciseId, AonExerciseStats>;
   sessions: AonSessionRecord[];
   onOpen: (id: AonExerciseId, mode: AonMode) => void;
   onReport: (record: AonSessionRecord) => void;
+  /** Plan Básica: el Examen lleva candado y abre el popup de Pro. */
+  examLocked?: boolean;
+  onLocked?: (id: AonExerciseId) => void;
 }) {
   return (
     <div className="ax-hub">
@@ -57,7 +63,8 @@ export function AonHub({
             def={def}
             stats={stats[def.id]}
             onPractice={() => onOpen(def.id, "practice")}
-            onExam={() => onOpen(def.id, "exam")}
+            onExam={() => (examLocked ? onLocked?.(def.id) : onOpen(def.id, "exam"))}
+            examLocked={examLocked}
           />
         ))}
       </div>
@@ -85,11 +92,13 @@ function ExerciseCard({
   stats,
   onPractice,
   onExam,
+  examLocked,
 }: {
   def: AonExerciseDef;
   stats: AonExerciseStats;
   onPractice: () => void;
   onExam: () => void;
+  examLocked: boolean;
 }) {
   const sessions = stats.practiceSessions + stats.examSessions;
   return (
@@ -125,8 +134,14 @@ function ExerciseCard({
         <button type="button" className="cx-btn is-gold" onClick={onPractice}>
           Práctica <small>{aonDurationLabel(def, "practice")}</small>
         </button>
-        <button type="button" className="cx-btn" onClick={onExam}>
-          Examen <small>{aonDurationLabel(def, "exam")}</small>
+        <button
+          type="button"
+          className={`cx-btn${examLocked ? " is-locked" : ""}`}
+          onClick={onExam}
+          aria-label={examLocked ? `Examen de ${def.name} (Pro)` : undefined}
+        >
+          {examLocked && <LockGlyph />}
+          Examen <small>{examLocked ? "Pro" : aonDurationLabel(def, "exam")}</small>
         </button>
       </div>
     </article>

@@ -14,6 +14,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState } from "react";
 import {
+  BASICA_AON_MAX_LEVEL,
+  canStartAon,
+  isPaid,
   aonExerciseStats,
   aonPreviousAttempts,
   getAonSessions,
@@ -37,6 +40,8 @@ import { SANS } from "@/components/aon/kit";
 import { AonFxProvider } from "@/components/aon/fx";
 import { AonCountdown } from "@/components/aon/AonCountdown";
 import { gameAudio } from "@/lib/game-audio";
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { PlanLockNote } from "@/components/shared/PlanLockNote";
 
 export const Route = createFileRoute("/dashboard/aon")({
   component: AonPage,
@@ -62,6 +67,8 @@ function AonPage() {
   const [level, setLevel] = useState(1);
   const runKey = useRef(0);
   const finished = useRef(false);
+  /** Popup de Pro cuando el plan Básica pide algo bloqueado. */
+  const [upgrade, setUpgrade] = useState<string | null>(null);
 
   const sessions = useStore(() => (user ? getAonSessions(user.id) : []));
   const stats = useStore(() => {
@@ -85,13 +92,35 @@ function AonPage() {
 
   if (!user || !stats) return null;
 
+  /**
+   * Plan Básica: tutorial + Práctica en Nivel 1. El Examen y los niveles 2-5
+   * se bloquean aquí (no sólo en los botones): `start` es la única puerta de
+   * entrada a una sesión.
+   */
+  const paid = isPaid(user);
+  const maxLevel = paid ? Infinity : BASICA_AON_MAX_LEVEL;
+  const upgradeModal = (
+    <UpgradeModal
+      open={upgrade !== null}
+      onClose={() => setUpgrade(null)}
+      feature="AON completo"
+      benefit={upgrade ?? undefined}
+      userId={user.id}
+    />
+  );
+
   const open = (id: AonExerciseId, mode: AonMode) => {
-    setLevel(stats[id].suggestedLevel);
+    setLevel(Math.min(stats[id].suggestedLevel, maxLevel));
     preloadAonExercise(id);
     setFase({ t: "briefing", id, mode });
   };
 
   const start = (id: AonExerciseId, mode: AonMode, lvl: number) => {
+    const gate = canStartAon({ user, mode, level: mode === "practice" ? lvl : undefined });
+    if (!gate.allowed) {
+      setUpgrade(gate.reason ?? null);
+      return;
+    }
     finished.current = false;
     runKey.current += 1;
     setFase({ t: "countdown", id, mode, level: lvl, seed: newSeed(), key: runKey.current });
@@ -117,6 +146,30 @@ function AonPage() {
     if (mode === "exam") gameAudio.play("exam_end");
     setFase({ t: "report", record, fresh: true });
   };
+
+  // Defensa extra: un estado armado a mano no arranca un modo bloqueado.
+  if (
+    (fase.t === "countdown" || fase.t === "run") &&
+    !canStartAon({
+      user,
+      mode: fase.mode,
+      level: fase.mode === "practice" ? fase.level : undefined,
+    }).allowed
+  ) {
+    return (
+      <div className="ax-hub" style={{ fontFamily: SANS, maxWidth: 880 }}>
+        <PlanLockNote
+          feature={fase.mode === "exam" ? "aon_examen" : "aon_nivel"}
+          userId={user.id}
+          title="Esta sesión de AON es parte de Pro"
+          text={`Tu plan Básica incluye el tutorial y la Práctica en Nivel ${BASICA_AON_MAX_LEVEL} de cada ejercicio.`}
+        />
+        <button type="button" className="ax-back" onClick={() => setFase({ t: "hub" })}>
+          Volver al hub
+        </button>
+      </div>
+    );
+  }
 
   if (fase.t === "countdown") {
     const f = fase;
@@ -186,7 +239,16 @@ function AonPage() {
           onBack={() => setFase({ t: "hub" })}
           onTutorial={() => setFase({ t: "tutorial", id: fase.id, mode: fase.mode })}
           onStart={() => start(fase.id, fase.mode, fase.mode === "practice" ? level : 0)}
+          maxLevel={maxLevel}
+          examLocked={!paid}
+          onLocked={() =>
+            setUpgrade(
+              `Tu plan Básica incluye el tutorial y la Práctica en Nivel ${BASICA_AON_MAX_LEVEL}. Con Pro entrenas los niveles 1-5 y presentas el Examen de cada ejercicio.`,
+            )
+          }
+          userId={user.id}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -208,6 +270,7 @@ function AonPage() {
           onBack={() => setFase({ t: "briefing", id: fase.id, mode: fase.mode })}
           onStart={() => start(fase.id, fase.mode, fase.mode === "practice" ? level : 0)}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -228,6 +291,7 @@ function AonPage() {
           onRepeat={() => start(r.exerciseId, r.mode, r.mode === "practice" ? r.level : 0)}
           onPracticeWeak={r.mode === "exam" ? () => open(r.exerciseId, "practice") : undefined}
         />
+        {upgradeModal}
       </div>
     );
   }
@@ -239,7 +303,14 @@ function AonPage() {
         sessions={sessions}
         onOpen={open}
         onReport={(record) => setFase({ t: "report", record, fresh: false })}
+        examLocked={!paid}
+        onLocked={(id) =>
+          setUpgrade(
+            `El Examen de ${AON_EXERCISE_MAP[id].name} es parte de Pro. Con tu plan Básica tienes el tutorial y la Práctica en Nivel ${BASICA_AON_MAX_LEVEL}.`,
+          )
+        }
       />
+      {upgradeModal}
     </div>
   );
 }
