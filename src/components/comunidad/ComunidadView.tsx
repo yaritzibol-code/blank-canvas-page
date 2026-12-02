@@ -6,6 +6,7 @@
  * ruta; separar las dos cosas permite previsualizar el tablero con datos de
  * muestra y mantiene la vista libre de llamadas al servidor.
  */
+import type { ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { Eyebrow } from "@/components/landing/shared";
 import {
@@ -87,7 +88,12 @@ export interface ComunidadAcciones {
   onAbrirTutorial: () => void;
 }
 
-export function ComunidadView(props: ComunidadDatos & ComunidadAcciones) {
+export interface ComunidadExtras {
+  /** Secciones adicionales al final del tablero (p. ej. el ranking por ejercicio). */
+  children?: ReactNode;
+}
+
+export function ComunidadView(props: ComunidadDatos & ComunidadAcciones & ComunidadExtras) {
   const {
     nombre,
     miFoto,
@@ -108,6 +114,7 @@ export function ComunidadView(props: ComunidadDatos & ComunidadAcciones) {
     onPeriodo,
     onPrivacidad,
     onAbrirTutorial,
+    children,
   } = props;
 
   const ranking = rankingDe(metric);
@@ -535,6 +542,8 @@ export function ComunidadView(props: ComunidadDatos & ComunidadAcciones) {
           </Tarjeta>
         </aside>
       </div>
+
+      {children}
     </div>
   );
 }

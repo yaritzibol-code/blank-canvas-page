@@ -2114,6 +2114,108 @@ html[data-theme="oscuro"] .cm-pedestal-3 { background: linear-gradient(180deg, #
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   RANKING POR EJERCICIO — tabla de posiciones de AON / Inglés / COMPASS.
+   Reutiliza las piezas .cm-* de Comunidad. Variante «cockpit»: tokens
+   oscuros fijos para vivir sobre los reportes en cabina (cx-screen),
+   sin importar el tema claro u oscuro del panel.
+   ═══════════════════════════════════════════════════════════════════ */
+html .cm-root.cm-cockpit,
+html[data-theme="oscuro"] .cm-root.cm-cockpit {
+  --cm-ink: #f4f6fa;
+  --cm-ink-2: #c9d6ee;
+  --cm-muted: #b8c5da;
+  --cm-muted-2: #8fa3c2;
+  --cm-card: #0b1d3a;
+  --cm-card-2: rgba(255, 255, 255, 0.045);
+  --cm-card-3: rgba(255, 255, 255, 0.09);
+  --cm-border: rgba(227, 201, 138, 0.16);
+  --cm-border-strong: rgba(227, 201, 138, 0.34);
+  --cm-shadow-card: 0 30px 60px -36px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(22, 61, 112, 0.45), transparent 65%),
+    linear-gradient(180deg, rgba(8, 26, 53, 0.92), rgba(3, 10, 24, 0.94));
+  margin-bottom: 14px;
+}
+.cm-cockpit .cm-pedestal-1 { background: linear-gradient(180deg, #2c4272 0%, #1f2f52 100%); }
+.cm-cockpit .cm-pedestal-2 { background: linear-gradient(180deg, #3a5a91 0%, #2c4272 100%); }
+.cm-cockpit .cm-pedestal-3 { background: linear-gradient(180deg, #4b6faa 0%, #3a5a91 100%); }
+.xl-board { min-width: 0; }
+.xl-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--cm-acento) 32%, transparent);
+  background: color-mix(in srgb, var(--cm-acento) 10%, var(--cm-card));
+}
+.xl-banner.is-ranked { grid-template-columns: auto minmax(0, 1fr); }
+.xl-banner-pos {
+  min-width: 64px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 700;
+  color: #fff;
+  background: var(--cm-acento);
+  box-shadow: 0 14px 30px -16px var(--cm-acento);
+}
+.xl-banner-up { color: color-mix(in srgb, var(--cm-acento) 70%, var(--cm-ink)); margin-top: 2px; }
+.xl-chip-demo {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed var(--cm-border-strong);
+  color: var(--cm-muted);
+}
+.xl-toggle { display: grid; gap: 12px; margin-bottom: 14px; }
+.xl-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cx-line-strong, rgba(227, 201, 138, 0.42));
+  background: transparent;
+  color: var(--cx-gold, #e3c98a);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+.xl-link:hover { background: rgba(227, 201, 138, 0.08); transform: translateY(-1px); }
+.xl-picker { display: grid; gap: 12px; margin-bottom: 16px; }
+.xl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.xl-chip {
+  border: 1px solid var(--cm-border);
+  background: var(--cm-card-2);
+  color: var(--cm-ink-2);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.2s var(--cm-ease);
+}
+.xl-chip:hover { transform: translateY(-1px); border-color: var(--cm-border-strong); }
+.xl-chip[aria-pressed="true"] {
+  border-color: var(--cm-acento);
+  background: color-mix(in srgb, var(--cm-acento) 14%, var(--cm-card));
+  color: var(--cm-ink);
+}
+@media (max-width: 640px) {
+  .xl-banner-pos { min-width: 52px; font-size: 24px; padding: 6px 9px; }
+  .xl-chip { padding: 6px 11px; font-size: 12px; }
+}
+
 /* Esqueleto de carga de láminas de preguntas (QuestionImages). */
 @keyframes fp-figure-shimmer {
   0% { background-position: 140% 0; }

@@ -18,6 +18,10 @@ import type { AonBreakdownRow } from "@/modules/aon/types";
 import type { AonSessionRecord } from "@/lib/store";
 import { CButton, CCard, Eyebrow, GOLD, GREEN, RED } from "./kit";
 import { MetricChip, ScoreRing } from "@/components/compass/ui";
+import {
+  ExerciseLeaderboard,
+  ExerciseLeaderboardToggle,
+} from "@/components/comunidad/ExerciseLeaderboard";
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("es-MX", {
@@ -228,6 +232,13 @@ export function AonReport({
           </div>
         </HeroLoop>
       </CCard>
+
+      {/* Tabla de posiciones del ejercicio: sólo el examen recién terminado la abre sola. */}
+      {exam && fresh ? (
+        <ExerciseLeaderboard module="aon" exerciseId={record.exerciseId} fresh />
+      ) : (
+        <ExerciseLeaderboardToggle module="aon" exerciseId={record.exerciseId} />
+      )}
 
       <CCard style={{ padding: "22px 24px", marginBottom: 14 }}>
         <Eyebrow>Resumen</Eyebrow>

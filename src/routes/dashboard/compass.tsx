@@ -74,6 +74,10 @@ import {
 } from "@/components/compass/ui";
 
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import {
+  ExerciseLeaderboard,
+  ExerciseLeaderboardToggle,
+} from "@/components/comunidad/ExerciseLeaderboard";
 import { LockGlyph, PlanLockNote } from "@/components/shared/PlanLockNote";
 
 export const Route = createFileRoute("/dashboard/compass")({
@@ -1334,6 +1338,13 @@ function DebriefView({
           </div>
         </div>
       </CCard>
+
+      {/* El debrief siempre llega de una sesión recién terminada: en examen se abre la tabla. */}
+      {record.mode === "examen" ? (
+        <ExerciseLeaderboard module="compass" exerciseId={record.moduleId} fresh />
+      ) : (
+        <ExerciseLeaderboardToggle module="compass" exerciseId={record.moduleId} />
+      )}
 
       <CCard style={{ padding: "24px 26px", marginBottom: 14 }}>
         <Eyebrow>Qué se midió</Eyebrow>

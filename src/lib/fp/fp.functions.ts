@@ -9,22 +9,30 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { derivarEventos, rachasDe, type FpEstado, type FpRule, type RuleMap } from "./fp.server";
 import { generarCallsign } from "./callsign";
+import {
+  folioDe,
+  identidadPorDefecto,
+  identidadPublica,
+  rutasAvatarPublicas,
+  type IdentidadComunidad,
+} from "./community-display";
+import {
+  EXERCISE_COLLECTION,
+  buildLeaderboard,
+  indexRows,
+  overlayUser,
+  parseLeaderboardInput,
+  rankAttempts,
+  visibleUserIds,
+  type BestIndex,
+  type ExerciseLeaderboardData,
+  type ExerciseModule,
+  type RankAttempt,
+  type UserStateRow,
+} from "./exercise-ranking";
 import { FP_TOP_N, type FpNuevo, type FpRankingRow, type FpReglaPublica, type FpResumen, type FpTx } from "./shared";
 
 type Row = Record<string, unknown>;
-
-function folioDe(userId: string): string {
-  let h = 0;
-  for (const ch of userId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let s = "";
-  let n = h;
-  for (let i = 0; i < 5; i++) {
-    s += abc[n % abc.length];
-    n = Math.floor(n / abc.length) + 7;
-  }
-  return `FP-${s}`;
-}
 
 /**
  * Garantiza que el alumno tenga su indicativo (callsign) y lo devuelve.
@@ -397,8 +405,10 @@ type LbRow = {
  * privado por carpeta, así que un alumno no podría leer la foto de otro; el
  * servidor firma sólo las que la propia persona decidió publicar.
  */
-async function firmarAvatares(rows: LbRow[]): Promise<Map<string, string>> {
-  const rutas = [...new Set(rows.filter((r) => r.privacidad === "nombre" && r.avatar).map((r) => r.avatar!))];
+async function firmarAvatares(
+  rows: { privacidad: string; avatar: string | null }[],
+): Promise<Map<string, string>> {
+  const rutas = rutasAvatarPublicas(rows);
   const firmadas = new Map<string, string>();
   if (rutas.length === 0) return firmadas;
   try {
@@ -418,15 +428,8 @@ async function firmarAvatares(rows: LbRow[]): Promise<Map<string, string>> {
 }
 
 function filaPublica(r: LbRow, miId: string, fotos: Map<string, string>): FpRankingRow {
-  const anonimo = r.privacidad !== "nombre";
-  const callsign = r.callsign ?? r.folio;
   return {
-    userId: r.user_id,
-    display: anonimo ? callsign : r.nombre,
-    callsign,
-    anonimo,
-    avatarUrl: !anonimo && r.avatar ? (fotos.get(r.avatar) ?? null) : null,
-    esYo: r.user_id === miId,
+    ...identidadPublica(r, miId, fotos),
     valor: Number(r.valor ?? 0),
     posicion: Number(r.posicion ?? 0),
   };
@@ -741,5 +744,148 @@ export const adminCommunityDirectory = createServerFn({ method: "GET" })
         rachaMax: Number(p["racha_max"] ?? 0),
         logros: Number(p["logros"] ?? 0),
       };
+    });
+  });
+
+/* ───────────────────────── Ranking por ejercicio ───────────────────────── */
+
+/**
+ * Caché en memoria por colección (≈60 s): leer `user_state` completo de un
+ * módulo es la parte cara. Se guarda ya condensado (mejor intento por
+ * ejercicio y persona), nunca el `data` crudo. La fila propia de quien
+ * consulta se relee SIEMPRE en vivo, así que su intento recién terminado no
+ * queda oculto por la caché; con `fresh` además se publica en la caché.
+ */
+const RANKING_TTL_MS = 60_000;
+const RANKING_PAGE = 500;
+const RANKING_MAX_PAGES = 40;
+const cacheRanking = new Map<string, { at: number; index: BestIndex }>();
+let cacheAdmins: { at: number; ids: Set<string> } | null = null;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mismo cliente sin tipos que el resto del archivo
+type AdminDb = { from: (t: string) => any };
+
+async function adminRanking(): Promise<AdminDb> {
+  const mod = await import("@/integrations/supabase/client.server");
+  if (!mod.supabaseAdmin) throw new Error("Ranking no disponible");
+  return mod.supabaseAdmin as unknown as AdminDb;
+}
+
+async function indiceColeccion(
+  admin: AdminDb,
+  module: ExerciseModule,
+  ahora: number,
+): Promise<BestIndex> {
+  const col = EXERCISE_COLLECTION[module];
+  const hit = cacheRanking.get(col);
+  if (hit && ahora - hit.at < RANKING_TTL_MS) return hit.index;
+  const index: BestIndex = new Map();
+  for (let page = 0; page < RANKING_MAX_PAGES; page++) {
+    const from = page * RANKING_PAGE;
+    const { data, error } = await admin
+      .from("user_state")
+      .select("user_id,data")
+      .eq("collection", col)
+      .order("user_id")
+      .range(from, from + RANKING_PAGE - 1);
+    if (error) throw new Error("No se pudo leer el ranking");
+    const rows = (data ?? []) as UserStateRow[];
+    // Se condensa página por página: el `data` crudo no se retiene.
+    indexRows(index, module, rows, ahora);
+    if (rows.length < RANKING_PAGE) break;
+  }
+  cacheRanking.set(col, { at: ahora, index });
+  return index;
+}
+
+async function idsAdmin(admin: AdminDb, ahora: number): Promise<Set<string>> {
+  if (cacheAdmins && ahora - cacheAdmins.at < RANKING_TTL_MS) return cacheAdmins.ids;
+  const { data, error } = await admin.from("profiles").select("id").eq("role", "admin");
+  if (error) throw new Error("No se pudo leer el ranking");
+  const ids = new Set(((data ?? []) as Row[]).map((r) => String(r["id"])));
+  cacheAdmins = { at: ahora, ids };
+  return ids;
+}
+
+/** Nombre, foto y privacidad SÓLO de las personas visibles en la tabla. */
+async function identidadesDe(
+  admin: AdminDb,
+  ids: string[],
+): Promise<Map<string, IdentidadComunidad>> {
+  const mapa = new Map<string, IdentidadComunidad>();
+  if (ids.length === 0) return mapa;
+  const [cuentas, comunidad] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("id,email,nombre:data->>nombre,avatar:data->>avatarPath")
+      .in("id", ids),
+    admin
+      .from("fp_community_profiles")
+      .select("user_id,folio,callsign,privacidad")
+      .in("user_id", ids),
+  ]);
+  const perfilDe = new Map<string, Row>();
+  ((comunidad.data ?? []) as Row[]).forEach((p) => perfilDe.set(String(p["user_id"]), p));
+  const cuentaDe = new Map<string, Row>();
+  ((cuentas.data ?? []) as Row[]).forEach((c) => cuentaDe.set(String(c["id"]), c));
+  for (const id of ids) {
+    const c = cuentaDe.get(id);
+    const p = perfilDe.get(id);
+    const nombre = String(c?.["nombre"] ?? "") || String(c?.["email"] ?? "").split("@")[0] || "";
+    const base = identidadPorDefecto(id, nombre);
+    mapa.set(id, {
+      ...base,
+      folio: String(p?.["folio"] ?? "") || base.folio,
+      callsign: (p?.["callsign"] as string | null) || base.callsign,
+      privacidad: p?.["privacidad"] === "nombre" ? "nombre" : "folio",
+      avatar: (c?.["avatar"] as string | null) || null,
+    });
+  }
+  return mapa;
+}
+
+export const getExerciseLeaderboard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => parseLeaderboardInput(d))
+  .handler(async ({ data, context }): Promise<ExerciseLeaderboardData> => {
+    const ahora = Date.now();
+    const admin = await adminRanking();
+    const col = EXERCISE_COLLECTION[data.module];
+    const [base, admins, esAdmin, propia] = await Promise.all([
+      indiceColeccion(admin, data.module, ahora),
+      idsAdmin(admin, ahora),
+      esCuentaAdmin(context),
+      admin
+        .from("user_state")
+        .select("user_id,data")
+        .eq("collection", col)
+        .eq("user_id", context.userId)
+        .maybeSingle()
+        .then((r: { data: UserStateRow | null }) => r.data),
+    ]);
+    // Mi fila en vivo encima de la caché (nunca se oculta mi intento nuevo).
+    const index = overlayUser(base, data.module, context.userId, propia, ahora);
+    if (data.fresh) {
+      const hit = cacheRanking.get(col);
+      if (hit) cacheRanking.set(col, { at: hit.at, index });
+    }
+    const mejores = index.get(data.exerciseId) ?? new Map<string, RankAttempt>();
+    const ranked = rankAttempts(mejores.values(), admins);
+    const identidades = await identidadesDe(
+      admin,
+      visibleUserIds(ranked, context.userId, data.limit),
+    );
+    const fotos = await firmarAvatares([...identidades.values()]);
+    return buildLeaderboard({
+      module: data.module,
+      exerciseId: data.exerciseId,
+      ranked,
+      viewerId: context.userId,
+      limit: data.limit,
+      identidades,
+      fotos,
+      esAdmin,
+      miMejorPropio: mejores.get(context.userId) ?? null,
+      nowMs: ahora,
     });
   });
