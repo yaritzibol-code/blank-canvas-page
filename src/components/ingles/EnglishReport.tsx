@@ -14,6 +14,10 @@ import type { EnglishExerciseId } from "@/modules/english/types";
 import type { EnglishSessionRecord } from "@/lib/store";
 import { MetricChip, ScoreRing } from "@/components/compass/ui";
 import { CButton, CCard, Eyebrow, GOLD, GREEN, RED } from "@/components/aon/kit";
+import {
+  ExerciseLeaderboard,
+  ExerciseLeaderboardToggle,
+} from "@/components/comunidad/ExerciseLeaderboard";
 
 function fmtTime(sec: number) {
   const m = Math.floor(sec / 60);
@@ -169,6 +173,13 @@ export function EnglishReport({
           </div>
         </div>
       </CCard>
+
+      {/* Exercise leaderboard: opens by itself only right after an exam. */}
+      {exam && fresh ? (
+        <ExerciseLeaderboard module="english" exerciseId={record.exerciseId} fresh />
+      ) : (
+        <ExerciseLeaderboardToggle module="english" exerciseId={record.exerciseId} />
+      )}
 
       <CCard style={{ padding: "22px 24px", marginBottom: 14 }}>
         <Eyebrow>Summary</Eyebrow>

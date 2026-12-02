@@ -232,10 +232,13 @@ export function Podium({
   filas,
   unidad,
   acento,
+  etiquetaYo = "Tú",
 }: {
   filas: FpRankingRow[];
   unidad: string;
   acento: string;
+  /** Marca de la fila propia («Tú»; «You» en los módulos en inglés). */
+  etiquetaYo?: string;
 }) {
   const top3 = filas.slice(0, 3);
   if (top3.length === 0) return null;
@@ -271,7 +274,7 @@ export function Podium({
               >
                 <Callsign texto={r.display} />
               </span>
-              {r.esYo && <span className="cm-you-tag">Tú</span>}
+              {r.esYo && <span className="cm-you-tag">{etiquetaYo}</span>}
               <span
                 className="cm-display text-[18px] sm:text-[20px]"
                 style={{ color: acento, fontWeight: 700 }}
@@ -300,11 +303,16 @@ export function Fila({
   unidad,
   acento,
   i = 0,
+  detalle,
+  etiquetaYo = "Tú",
 }: {
   r: FpRankingRow;
   unidad: string;
   acento: string;
   i?: number;
+  /** Línea secundaria opcional bajo el nombre (p. ej. la fecha del intento). */
+  detalle?: ReactNode;
+  etiquetaYo?: string;
 }) {
   return (
     <div
@@ -319,11 +327,14 @@ export function Fila({
         avatarUrl={r.avatarUrl}
         size={40}
       />
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="cm-ink truncate text-[14px] font-bold" title={r.display}>
-          <Callsign texto={r.display} />
+      <span className="grid min-w-0">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="cm-ink truncate text-[14px] font-bold" title={r.display}>
+            <Callsign texto={r.display} />
+          </span>
+          {r.esYo && <span className="cm-you-tag">{etiquetaYo}</span>}
         </span>
-        {r.esYo && <span className="cm-you-tag">Tú</span>}
+        {detalle && <span className="cm-muted-2 truncate text-[11.5px]">{detalle}</span>}
       </span>
       <span
         className="cm-display whitespace-nowrap text-[16px]"
