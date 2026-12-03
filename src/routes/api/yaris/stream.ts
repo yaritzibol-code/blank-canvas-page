@@ -12,6 +12,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { hasPaidAccess } from "@/lib/access";
 
 const schema = z.object({
   history: z
@@ -102,15 +103,13 @@ export const Route = createFileRoute("/api/yaris/stream")({
         const profile = (profileRow?.data ?? {}) as {
           plan?: string;
           accessStatus?: string;
+          accessEnd?: string | null;
           yarisTono?: "formal" | "normal" | "amiga";
           yarisLargo?: "corta" | "normal" | "detallada";
         };
 
-        const isPro =
-          Boolean(isAdmin) ||
-          Boolean(hasSub) ||
-          (profile.plan === "paga" &&
-            ["activo", "extendido", "prueba"].includes(profile.accessStatus ?? "activo"));
+        // Misma regla que el resto del servidor: la prueba de 14 días vence en accessEnd.
+        const isPro = Boolean(isAdmin) || Boolean(hasSub) || hasPaidAccess(profile);
         // Plan gratuito: 10 respuestas de cortesía. Al agotarse, 402 y el
         // cliente muestra el popup de mejora.
         if (!isPro) {

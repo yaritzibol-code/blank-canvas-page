@@ -12,7 +12,14 @@ import {
   Sparkle,
   X,
 } from "@phosphor-icons/react";
-import { cloudEnabled, getReminders, studentStats, useSessionUser, useStore } from "@/lib/store";
+import {
+  cloudEnabled,
+  getReminders,
+  planLabel,
+  studentStats,
+  useSessionUser,
+  useStore,
+} from "@/lib/store";
 import { getFlightPoints } from "@/lib/fp/fp.functions";
 import { ACCOUNT_SECTIONS, ASSETS, destinationForPath, SETTINGS_SECTIONS } from "./destinations";
 import "./flightdeck.css";
@@ -230,7 +237,7 @@ export function FlightDeck({
             <div className="fd-pilot-name">
               <strong>{user?.nombre}</strong>
               <small>
-                {user?.planNombre} · {stats?.streak ?? 0} días de racha
+                {planLabel(user)} · {stats?.streak ?? 0} días de racha
               </small>
             </div>
           )}

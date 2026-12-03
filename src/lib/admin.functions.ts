@@ -266,6 +266,51 @@ export const adminGrantPro = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Suscripciones de Stripe (tabla `subscriptions`) de todas las cuentas, para
+ * que el panel distinga "Pro por Stripe" de un Pro otorgado por la admin o de
+ * una prueba. Solo admin: se valida `is_admin()` en el servidor antes de usar
+ * el cliente de servicio; nunca se confía en el rol del navegador.
+ *
+ * Devuelve todas las filas (no solo la última) porque `has_active_subscription`
+ * mira cualquier fila vigente; el panel las agrupa por cuenta.
+ */
+export interface AdminSubscriptionRow {
+  user_id: string;
+  status: string;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean | null;
+  price_id: string | null;
+  created_at: string | null;
+}
+
+export const adminStudentSubscriptions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { environment: StripeEnv }) => ({
+    environment: (data?.environment === "sandbox" ? "sandbox" : "live") as StripeEnv,
+  }))
+  .handler(async ({ data, context }): Promise<Res<AdminSubscriptionRow[]>> => {
+    const guard = await assertAdmin(context.supabase, context.userId);
+    if (guard) return { error: guard };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const out: AdminSubscriptionRow[] = [];
+    const PAGE = 1000;
+    // PostgREST corta cada respuesta en ~1000 filas: se pagina.
+    for (let from = 0; from < 50_000; from += PAGE) {
+      const { data: rows, error } = await supabaseAdmin
+        .from("subscriptions")
+        .select("user_id,status,current_period_end,cancel_at_period_end,price_id,created_at")
+        .eq("environment", data.environment)
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) return { error: error.message };
+      const batch = (rows ?? []) as AdminSubscriptionRow[];
+      out.push(...batch);
+      if (batch.length < PAGE) break;
+    }
+    return out;
+  });
+
 /** Personalidades configurables de Yaris. */
 export type YarisTonoKey = "formal" | "normal" | "amiga";
 

@@ -65,6 +65,20 @@ export function isPaid(user: User | null): boolean {
   return hasPaidAccess(user);
 }
 
+/** Nombre del plan de la cuenta gratuita, tal como se muestra en la app. */
+export const BASICA_PLAN_LABEL = "Básica (gratis)";
+
+/**
+ * Nombre del plan para mostrar (insignias, perfil). Si el acceso de pago ya no
+ * está vigente —p. ej. la prueba de 14 días de 14FLYFREE venció— se muestra
+ * Básica aunque el perfil siga diciendo "Acceso de prueba".
+ */
+export function planLabel(user: User | null): string {
+  if (!user) return "";
+  if (user.role === "admin") return user.planNombre || "Administradora";
+  return isPaid(user) ? user.planNombre : BASICA_PLAN_LABEL;
+}
+
 /** Yaris con IA sólo para plan Pro (o admin). */
 export function canUseAI(user: User | null): boolean {
   return isPaid(user);

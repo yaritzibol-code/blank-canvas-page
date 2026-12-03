@@ -1,419 +1,984 @@
-/** Panel Admin — Lista de estudiantes (PRD 9.3). */
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+/** Panel Admin — Lista de estudiantes (PRD 9.3): búsqueda, filtros por plan y vista rápida. */
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
   AdminShell,
   Badge,
-  ACCESS_COLOR,
-  ACCESS_LABEL,
   cardStyle,
+  Flash,
   fmtDate,
   generalStateColor,
   inputStyle,
   timeAgo,
+  useFlash,
 } from "@/components/admin/AdminShell";
+import {
+  ConfirmDialog,
+  Drawer,
+  EmptyState,
+  Field,
+  fieldGridStyle,
+  Notice,
+  Pager,
+  smallBtnStyle,
+  StatCard,
+  statGridStyle,
+  tableStyle,
+  tableWrapStyle,
+  tdStyle,
+  thStyle,
+} from "@/components/admin/ui";
+import {
+  applyPlanChange,
+  daysLeftColor,
+  daysLeftText,
+  PlanAccessFields,
+  SegmentBadge,
+  StripeFields,
+  useCommunityDirectory,
+  WarningsNotice,
+} from "@/components/admin/StudentPanels";
+import {
+  subsNotice,
+  useAdminSubscriptions,
+  type AdminSubscriptions,
+} from "@/components/admin/use-admin-subscriptions";
+import {
+  classifyStudent,
+  compareStudents,
+  matchesSearch,
+  SEGMENT_FILTERS,
+  SEGMENT_LABEL,
+  SORT_LABEL,
+  type StudentClassification,
+  type StudentSegment,
+  type StudentSortKey,
+} from "@/lib/admin/student-status";
 import {
   courseProgress,
   estimatedReadiness,
+  getQuizAttempts,
+  getSimAttempts,
   getStreak,
   getUsers,
   isStudentActive,
   materiaPerformance,
   MATERIAS_DEF,
+  planLabel,
   studentGeneralState,
-  logAccessChange,
-  updateUser,
-  useStore,
+  useStoreVersion,
   type User,
 } from "@/lib/store";
-import { PLANES, planById, planIdDe, type PlanId } from "@/lib/pricing";
-import { adminCommunityDirectory, type AdminComunidadFila } from "@/lib/fp/fp.functions";
+import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
+import type { AdminComunidadFila } from "@/lib/fp/fp.functions";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
 
-export const Route = createFileRoute("/admin/estudiantes")({
-  component: AdminEstudiantesPage,
-});
+type SegFilter = StudentSegment | "todos" | "pro";
 
-const thStyle: CSSProperties = {
-  padding: "10px 9px",
-  fontSize: ".66rem",
-  fontWeight: 700,
-  color: "#93A4BF",
-  textTransform: "uppercase",
-  letterSpacing: ".6px",
-  textAlign: "left",
-  whiteSpace: "nowrap",
-  borderBottom: "1px solid rgba(199,160,82,.14)",
-};
-
-const tdStyle: CSSProperties = {
-  padding: "12px 9px",
-  fontSize: ".8rem",
-  color: "#FFFFFF",
-  verticalAlign: "middle",
-  borderBottom: "1px solid rgba(61,93,145,.05)",
-  whiteSpace: "nowrap",
-};
-
-const PAGE_SIZE = 10;
-
-/**
- * Permite arrastrar la tabla con el mouse para desplazarla en horizontal,
- * además de la barra de scroll nativa.
- */
-function useDragScroll<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let down = false, startX = 0, startLeft = 0;
-    const onDown = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest("button, select, input, a")) return;
-      down = true; startX = e.pageX; startLeft = el.scrollLeft;
-      el.style.cursor = "grabbing"; el.style.userSelect = "none";
-    };
-    const onMove = (e: MouseEvent) => {
-      if (!down) return;
-      e.preventDefault();
-      el.scrollLeft = startLeft - (e.pageX - startX);
-    };
-    const onUp = () => {
-      down = false; el.style.cursor = "grab"; el.style.userSelect = "";
-    };
-    el.style.cursor = "grab";
-    el.addEventListener("mousedown", onDown);
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    return () => {
-      el.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-  }, []);
-  return ref;
+interface ListSearch {
+  q?: string;
+  seg?: SegFilter;
+  orden?: StudentSortKey;
+  dir?: "asc" | "desc";
 }
 
+const SEG_VALUES = new Set(SEGMENT_FILTERS.map((f) => f.value));
+const SORT_VALUES = new Set(Object.keys(SORT_LABEL));
+
+export const Route = createFileRoute("/admin/estudiantes")({
+  component: AdminEstudiantesPage,
+  validateSearch: (s: Record<string, unknown>): ListSearch => ({
+    q: typeof s.q === "string" && s.q ? s.q : undefined,
+    seg:
+      typeof s.seg === "string" && SEG_VALUES.has(s.seg as SegFilter)
+        ? (s.seg as SegFilter)
+        : undefined,
+    orden:
+      typeof s.orden === "string" && SORT_VALUES.has(s.orden)
+        ? (s.orden as StudentSortKey)
+        : undefined,
+    dir: s.dir === "asc" || s.dir === "desc" ? s.dir : undefined,
+  }),
+});
+
+const PAGE_SIZE = 25;
+
+interface Row {
+  u: User;
+  k: StudentClassification;
+  com: AdminComunidadFila | null;
+}
+
+/** Dirección natural de cada orden: fechas recientes primero, vencimientos próximos primero. */
+const DEFAULT_DIR: Record<StudentSortKey, "asc" | "desc"> = {
+  actividad: "desc",
+  registro: "desc",
+  vencimiento: "asc",
+  nombre: "asc",
+};
+
 function AdminEstudiantesPage() {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const [fEstado, setFEstado] = useState("todos");
-  const [fPlan, setFPlan] = useState("todos");
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/admin/estudiantes" });
+  const version = useStoreVersion();
+  const subs = useAdminSubscriptions();
+  const community = useCommunityDirectory();
+  const { flash, showFlash } = useFlash();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  // La búsqueda responde al instante; la URL (para volver con los mismos
+  // filtros desde el perfil) se actualiza sin crear historial.
+  const [query, setQuery] = useState(search.q ?? "");
+  const seg: SegFilter = search.seg ?? "todos";
+  const orden: StudentSortKey = search.orden ?? "actividad";
+  const dir = search.dir ?? DEFAULT_DIR[orden];
+  const setSearch = useCallback(
+    (patch: Partial<ListSearch>) =>
+      void navigate({ search: (prev: ListSearch) => ({ ...prev, ...patch }), replace: true }),
+    [navigate],
+  );
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch({ q: query.trim() || undefined }), 250);
+    return () => window.clearTimeout(t);
+  }, [query, setSearch]);
+
+  const [showMore, setShowMore] = useState(false);
   const [fMateriaDebil, setFMateriaDebil] = useState("todas");
-  const [orden, setOrden] = useState("acceso");
+  const [fVisibilidad, setFVisibilidad] = useState("todas");
   const [soloInactivos, setSoloInactivos] = useState(false);
   const [proxCiaac, setProxCiaac] = useState(false);
-  const [fVisibilidad, setFVisibilidad] = useState("todas");
   const [page, setPage] = useState(0);
-  const scrollRef = useDragScroll<HTMLDivElement>();
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  /**
-   * Directorio de Comunidad: liga el indicativo (callsign) público de cada
-   * alumno con su cuenta real. Es lo que permite identificar a quien aparece
-   * anónimo en los rankings.
-   */
-  const [comunidad, setComunidad] = useState<Map<string, AdminComunidadFila>>(new Map());
+  // "/" enfoca la búsqueda desde cualquier parte de la página.
   useEffect(() => {
-    let vivo = true;
-    void adminCommunityDirectory()
-      .then((lista) => {
-        if (vivo) setComunidad(new Map(lista.map((f) => [f.userId, f])));
-      })
-      .catch(() => undefined);
-    return () => {
-      vivo = false;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey) return;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      )
+        return;
+      e.preventDefault();
+      searchRef.current?.focus();
     };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const rows = useStore(() =>
-    getUsers()
-      .filter((u) => u.role === "student")
-      .map((u) => {
-        const perf = materiaPerformance(u.id).filter((m) => m.avg !== null);
-        const weak = perf.length > 0 ? perf.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b)) : null;
-        return {
-          u,
-          streak: getStreak(u.id),
-          progress: courseProgress(u.id),
-          readiness: estimatedReadiness(u.id),
-          state: studentGeneralState(u),
-          active: isStudentActive(u),
-          weakSlug: weak?.slug ?? null,
-        };
-      }),
-  );
+  const rows: Row[] = useMemo(() => {
+    const now = Date.now();
+    const seen = new Set<string>();
+    return getUsers()
+      .filter((u) => u.role === "student" && !seen.has(u.id) && seen.add(u.id))
+      .map((u) => ({
+        u,
+        k: classifyStudent(u, subs.subs ? (subs.subs.get(u.id) ?? null) : undefined, now),
+        com: community.rows.get(u.id) ?? null,
+      }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, subs.subs, community.rows]);
 
-  useEffect(() => { setPage(0); }, [query, fEstado, fPlan, fMateriaDebil, orden, soloInactivos, proxCiaac, fVisibilidad]);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { todos: rows.length, pro: 0 };
+    for (const r of rows) {
+      c[r.k.segment] = (c[r.k.segment] ?? 0) + 1;
+      if (r.k.isPro) c.pro++;
+    }
+    return c;
+  }, [rows]);
 
-  const q = query.trim().toLowerCase();
-  const filtered = rows
-    .filter((r) => {
-      const com = comunidad.get(r.u.id);
-      if (q && !(
-        r.u.nombre.toLowerCase().includes(q) ||
-        r.u.email.toLowerCase().includes(q) ||
-        r.u.escuela.toLowerCase().includes(q) ||
-        (com?.callsign ?? "").toLowerCase().includes(q) ||
-        (com?.folio ?? "").toLowerCase().includes(q)
-      )) return false;
-      if (fVisibilidad === "anonimos" && com?.privacidad === "nombre") return false;
-      if (fVisibilidad === "nombre" && com?.privacidad !== "nombre") return false;
-      if (fEstado !== "todos" && r.u.accessStatus !== fEstado) return false;
-      if (fPlan !== "todos" && r.u.plan !== fPlan) return false;
-      if (fMateriaDebil !== "todas" && r.weakSlug !== fMateriaDebil) return false;
-      if (soloInactivos && r.active) return false;
-      if (proxCiaac) {
-        if (!r.u.fechaCiaac) return false;
-        const days = (new Date(`${r.u.fechaCiaac}T12:00:00`).getTime() - Date.now()) / 86400000;
-        if (days < 0 || days > 30) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (orden === "nombre") return a.u.nombre.localeCompare(b.u.nombre);
-      if (orden === "avance") return a.progress - b.progress;
-      if (orden === "preparacion") return (a.readiness ?? 101) - (b.readiness ?? 101);
-      return b.u.lastAccess.localeCompare(a.u.lastAccess); // último acceso
-    });
+  useEffect(() => {
+    setPage(0);
+  }, [search.q, seg, orden, dir, fMateriaDebil, fVisibilidad, soloInactivos, proxCiaac]);
+
+  const filtered = useMemo(() => {
+    const q = search.q ?? "";
+    const weakOf = (id: string) => {
+      const perf = materiaPerformance(id).filter((m) => m.avg !== null);
+      if (perf.length === 0) return null;
+      return perf.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b)).slug;
+    };
+    return rows
+      .filter((r) => {
+        if (seg === "pro" ? !r.k.isPro : seg !== "todos" && r.k.segment !== seg) return false;
+        if (
+          q &&
+          !matchesSearch(q, [
+            r.u.nombre,
+            r.u.email,
+            r.u.escuela,
+            r.u.whatsapp,
+            r.com?.callsign,
+            r.com?.folio,
+          ])
+        )
+          return false;
+        if (fVisibilidad === "anonimos" && (!r.com || r.com.privacidad === "nombre")) return false;
+        if (fVisibilidad === "nombre" && r.com?.privacidad !== "nombre") return false;
+        if (fVisibilidad === "sin" && r.com) return false;
+        if (soloInactivos && isStudentActive(r.u)) return false;
+        if (proxCiaac) {
+          if (!r.u.fechaCiaac) return false;
+          const days = (new Date(`${r.u.fechaCiaac}T12:00:00`).getTime() - Date.now()) / 86400000;
+          if (days < 0 || days > 30) return false;
+        }
+        if (fMateriaDebil !== "todas" && weakOf(r.u.id) !== fMateriaDebil) return false;
+        return true;
+      })
+      .sort((a, b) =>
+        compareStudents(
+          {
+            name: a.u.nombre || a.u.email,
+            createdAt: a.u.createdAt,
+            lastAccess: a.u.lastAccess,
+            endsAt: a.k.endsAt,
+          },
+          {
+            name: b.u.nombre || b.u.email,
+            createdAt: b.u.createdAt,
+            lastAccess: b.u.lastAccess,
+            endsAt: b.k.endsAt,
+          },
+          orden,
+          dir,
+        ),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    rows,
+    search.q,
+    seg,
+    orden,
+    dir,
+    fMateriaDebil,
+    fVisibilidad,
+    soloInactivos,
+    proxCiaac,
+    version,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageSafe = Math.min(page, totalPages - 1);
-  const visibles = useMemo(
-    () => filtered.slice(pageSafe * PAGE_SIZE, pageSafe * PAGE_SIZE + PAGE_SIZE),
+  const visibles = filtered.slice(pageSafe * PAGE_SIZE, pageSafe * PAGE_SIZE + PAGE_SIZE);
+
+  // Métricas académicas solo de la página visible (son costosas por alumno).
+  const metrics = useMemo(() => {
+    const m = new Map<string, { streak: number; progress: number; state: string }>();
+    for (const r of visibles)
+      m.set(r.u.id, {
+        streak: getStreak(r.u.id),
+        progress: courseProgress(r.u.id),
+        state: studentGeneralState(r.u),
+      });
+    return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filtered.map((r) => r.u.id).join(","), pageSafe],
-  );
+  }, [visibles.map((r) => r.u.id).join(","), version]);
+
+  const open = openId ? (rows.find((r) => r.u.id === openId) ?? null) : null;
+  const notice = subsNotice(subs);
+  const filtersActive =
+    Boolean(search.q) ||
+    seg !== "todos" ||
+    fMateriaDebil !== "todas" ||
+    fVisibilidad !== "todas" ||
+    soloInactivos ||
+    proxCiaac;
+  const clearAll = () => {
+    setQuery("");
+    setSearch({ q: undefined, seg: undefined });
+    setFMateriaDebil("todas");
+    setFVisibilidad("todas");
+    setSoloInactivos(false);
+    setProxCiaac(false);
+  };
 
   return (
-    <AdminShell title="Estudiantes" active="estudiantes">
-      {/* Filtros */}
-      <div style={{ ...cardStyle, marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-        <div style={{ position: "relative", flex: "1 1 220px", minWidth: 180 }}>
-          <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "#93A4BF" }}>
-            <Icon n="search" size={15} />
-          </span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por nombre, correo, escuela o indicativo..."
-            style={{ ...inputStyle, paddingLeft: 34 }}
+    <AdminShell title="Estudiantes" active="estudiantes" maxWidth={1240}>
+      <Flash flash={flash} />
+
+      {/* Segmentos (también son filtros) */}
+      <div style={statGridStyle}>
+        <StatCard
+          icon="users"
+          value={counts.todos}
+          label="Todos los estudiantes"
+          color="#B8C5DA"
+          active={seg === "todos"}
+          onClick={() => setSearch({ seg: undefined })}
+          hint="Sin admins"
+        />
+        <StatCard
+          icon="star"
+          value={counts.pro}
+          label="Con acceso Pro hoy"
+          color="#2ecc71"
+          active={seg === "pro"}
+          onClick={() => setSearch({ seg: "pro" })}
+          hint="Misma regla que la app"
+        />
+        <StatCard
+          icon="check"
+          value={counts.pro_stripe ?? 0}
+          label={SEGMENT_LABEL.pro_stripe}
+          color="#2ecc71"
+          active={seg === "pro_stripe"}
+          onClick={() => setSearch({ seg: "pro_stripe" })}
+          hint={subs.state === "ok" ? "Suscripción vigente" : "Sin datos de Stripe"}
+        />
+        <StatCard
+          icon="shield"
+          value={counts.pro_admin ?? 0}
+          label={SEGMENT_LABEL.pro_admin}
+          color="#E2C990"
+          active={seg === "pro_admin"}
+          onClick={() => setSearch({ seg: "pro_admin" })}
+        />
+        <StatCard
+          icon="spark"
+          value={counts.prueba_activa ?? 0}
+          label="Prueba 14FLYFREE activa"
+          color="#a98be0"
+          active={seg === "prueba_activa"}
+          onClick={() => setSearch({ seg: "prueba_activa" })}
+        />
+        <StatCard
+          icon="clock"
+          value={counts.prueba_vencida ?? 0}
+          label={SEGMENT_LABEL.prueba_vencida}
+          color="#e67e22"
+          active={seg === "prueba_vencida"}
+          onClick={() => setSearch({ seg: "prueba_vencida" })}
+        />
+        <StatCard
+          icon="close"
+          value={counts.cancelado_vencido ?? 0}
+          label={SEGMENT_LABEL.cancelado_vencido}
+          color="#e74c3c"
+          active={seg === "cancelado_vencido"}
+          onClick={() => setSearch({ seg: "cancelado_vencido" })}
+        />
+        <StatCard
+          icon="user"
+          value={counts.basica ?? 0}
+          label={SEGMENT_LABEL.basica}
+          color="#93A4BF"
+          active={seg === "basica"}
+          onClick={() => setSearch({ seg: "basica" })}
+        />
+        {(counts.pro_sin_verificar ?? 0) > 0 && (
+          <StatCard
+            icon="alert"
+            value={counts.pro_sin_verificar}
+            label="Pro sin suscripción verificada"
+            color="#f39c12"
+            active={seg === "pro_sin_verificar"}
+            onClick={() => setSearch({ seg: "pro_sin_verificar" })}
+            hint="El perfil dice Pro; Stripe no lo confirma"
           />
+        )}
+      </div>
+
+      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
+
+      {/* Barra de búsqueda */}
+      <div style={{ ...cardStyle, padding: 14, marginBottom: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+          <div style={{ position: "relative", flex: "1 1 260px", minWidth: 0 }}>
+            <span
+              style={{
+                position: "absolute",
+                left: 11,
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "#93A4BF",
+                display: "flex",
+              }}
+            >
+              <Icon n="search" size={15} />
+            </span>
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && filtered.length === 1) setOpenId(filtered[0].u.id);
+              }}
+              placeholder="Buscar por nombre, correo, WhatsApp o indicativo  ( / )"
+              aria-label="Buscar estudiante"
+              style={{ ...inputStyle, paddingLeft: 34 }}
+            />
+          </div>
+          <select
+            value={seg}
+            onChange={(e) =>
+              setSearch({
+                seg: e.target.value === "todos" ? undefined : (e.target.value as SegFilter),
+              })
+            }
+            aria-label="Filtrar por plan y estado"
+            style={{ ...inputStyle, width: "auto", flex: "1 1 200px", maxWidth: 280 }}
+          >
+            {SEGMENT_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <div style={{ display: "flex", gap: 6, flex: "1 1 220px", maxWidth: 300 }}>
+            <select
+              value={orden}
+              onChange={(e) =>
+                setSearch({ orden: e.target.value as StudentSortKey, dir: undefined })
+              }
+              aria-label="Ordenar por"
+              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+            >
+              {(Object.keys(SORT_LABEL) as StudentSortKey[]).map((k) => (
+                <option key={k} value={k}>
+                  Orden: {SORT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setSearch({ dir: dir === "asc" ? "desc" : "asc" })}
+              aria-label={
+                dir === "asc"
+                  ? "Orden ascendente; cambiar a descendente"
+                  : "Orden descendente; cambiar a ascendente"
+              }
+              title={dir === "asc" ? "Ascendente" : "Descendente"}
+              style={{ ...smallBtnStyle, padding: "0 10px" }}
+            >
+              <Icon n={dir === "asc" ? "arrowUp" : "arrowDown"} size={15} />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowMore((v) => !v)}
+            aria-expanded={showMore}
+            style={{ ...smallBtnStyle, padding: "9px 12px" }}
+          >
+            <Icon n="filter" size={14} /> Más filtros
+          </button>
         </div>
-        <select value={fEstado} onChange={(e) => setFEstado(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 150 }}>
-          <option value="todos">Membresía: todas</option>
-          {Object.entries(ACCESS_LABEL).map(([v, l]) => (
-            <option key={v} value={v}>{l}</option>
-          ))}
-        </select>
-        <select value={fPlan} onChange={(e) => setFPlan(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 130 }}>
-          <option value="todos">Plan: todos</option>
-          <option value="paga">Pro (de paga)</option>
-          <option value="basica">Básica (gratis)</option>
-        </select>
-        <select value={fMateriaDebil} onChange={(e) => setFMateriaDebil(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 150 }}>
-          <option value="todas">Materia débil: todas</option>
-          {MATERIAS_DEF.map((m) => (
-            <option key={m.slug} value={m.slug}>{m.name}</option>
-          ))}
-        </select>
-        <select value={fVisibilidad} onChange={(e) => setFVisibilidad(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 150 }}>
-          <option value="todas">Comunidad: todos</option>
-          <option value="anonimos">Anónimos (indicativo)</option>
-          <option value="nombre">Muestran su nombre</option>
-        </select>
-        <select value={orden} onChange={(e) => setOrden(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 150 }}>
-          <option value="acceso">Orden: último acceso</option>
-          <option value="nombre">Orden: nombre A–Z</option>
-          <option value="avance">Orden: menor avance</option>
-          <option value="preparacion">Orden: menor preparación</option>
-        </select>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: ".8rem", color: "#FFFFFF", fontWeight: 600, cursor: "pointer" }}>
-          <input type="checkbox" checked={soloInactivos} onChange={(e) => setSoloInactivos(e.target.checked)} style={{ accentColor: "#C7A052", width: 15, height: 15 }} />
-          Solo inactivos
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: ".8rem", color: "#FFFFFF", fontWeight: 600, cursor: "pointer" }}>
-          <input type="checkbox" checked={proxCiaac} onChange={(e) => setProxCiaac(e.target.checked)} style={{ accentColor: "#C7A052", width: 15, height: 15 }} />
-          Próximos al CIAAC (30 días)
-        </label>
+        {showMore && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 10,
+              alignItems: "center",
+              marginTop: 10,
+            }}
+          >
+            <select
+              value={fMateriaDebil}
+              onChange={(e) => setFMateriaDebil(e.target.value)}
+              aria-label="Materia débil"
+              style={{ ...inputStyle, width: "auto", flex: "1 1 180px", maxWidth: 260 }}
+            >
+              <option value="todas">Materia débil: todas</option>
+              {MATERIAS_DEF.map((m) => (
+                <option key={m.slug} value={m.slug}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={fVisibilidad}
+              onChange={(e) => setFVisibilidad(e.target.value)}
+              aria-label="Comunidad"
+              style={{ ...inputStyle, width: "auto", flex: "1 1 180px", maxWidth: 260 }}
+            >
+              <option value="todas">Comunidad: todos</option>
+              <option value="anonimos">Anónimos (indicativo)</option>
+              <option value="nombre">Muestran su nombre</option>
+              <option value="sin">Sin perfil de Comunidad</option>
+            </select>
+            <label style={checkLabel}>
+              <input
+                type="checkbox"
+                checked={soloInactivos}
+                onChange={(e) => setSoloInactivos(e.target.checked)}
+                style={checkBox}
+              />
+              Solo inactivos (7+ días)
+            </label>
+            <label style={checkLabel}>
+              <input
+                type="checkbox"
+                checked={proxCiaac}
+                onChange={(e) => setProxCiaac(e.target.checked)}
+                style={checkBox}
+              />
+              CIAAC en 30 días
+            </label>
+          </div>
+        )}
       </div>
 
-      <div style={{ fontSize: ".76rem", color: "#93A4BF", marginBottom: 10 }}>
-        Mostrando {visibles.length} de {filtered.length} estudiantes filtrados ({rows.length} en total)
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
+          fontSize: ".76rem",
+          color: "#93A4BF",
+          marginBottom: 10,
+        }}
+      >
+        <span aria-live="polite">
+          {filtered.length} de {rows.length} estudiantes
+          {filtered.length > PAGE_SIZE ? ` · mostrando ${visibles.length}` : ""}
+        </span>
+        {filtersActive && (
+          <button type="button" onClick={clearAll} style={{ ...smallBtnStyle, padding: "3px 9px" }}>
+            Limpiar filtros
+          </button>
+        )}
       </div>
 
-      {/* Tabla */}
-      <div ref={scrollRef} style={{ ...cardStyle, padding: 0, overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1260, tableLayout: "auto" }}>
+      {/* Tabla (escritorio) */}
+      <div className="adm-desktop-only" style={tableWrapStyle}>
+        <table style={{ ...tableStyle, minWidth: 980 }}>
           <thead>
             <tr>
               <th style={thStyle}>Estudiante</th>
-              <th style={thStyle}>Indicativo (Comunidad)</th>
-              <th style={thStyle}>WhatsApp</th>
-              <th style={thStyle}>Escuela</th>
-              <th style={thStyle}>Fecha CIAAC</th>
-              <th style={thStyle}>Plan</th>
-              <th style={thStyle}>Membresía</th>
-              <th style={thStyle}>Último acceso</th>
+              <th style={thStyle}>Plan y acceso</th>
+              <th style={thStyle}>Vencimiento</th>
+              <th style={thStyle}>Registro</th>
+              <th style={thStyle}>Última actividad</th>
               <th style={thStyle}>Racha</th>
               <th style={thStyle}>Avance</th>
-              <th style={thStyle}>Preparación</th>
               <th style={thStyle}>Estado</th>
-              <th style={thStyle} />
+              <th style={thStyle}>
+                <span className="sr-only">Acciones</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={13} style={{ ...tdStyle, textAlign: "center", color: "#93A4BF", padding: "26px 12px" }}>
-                  No hay estudiantes que coincidan con los filtros.
+                <td colSpan={9} style={tdStyle}>
+                  <EmptyState
+                    title={rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados"}
+                    text={
+                      rows.length === 0
+                        ? "Cuando alguien se registre aparecerá aquí."
+                        : "Prueba con otra búsqueda o limpia los filtros."
+                    }
+                  />
                 </td>
               </tr>
             )}
-            {visibles.map((r) => (
-              <tr key={r.u.id}>
-                <td style={tdStyle}>
-                  <div style={{ fontWeight: 700 }}>{r.u.nombre}</div>
-                  <div style={{ fontSize: ".72rem", color: "#93A4BF" }}>{r.u.email}</div>
-                </td>
-                <td style={tdStyle}>
-                  <IndicativoCelda fila={comunidad.get(r.u.id) ?? null} />
-                </td>
-                <td style={tdStyle}>{r.u.whatsapp || "—"}</td>
-                <td style={{ ...tdStyle, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis" }}>{r.u.escuela || "—"}</td>
-                <td style={tdStyle}>{r.u.fechaCiaac ? fmtDate(r.u.fechaCiaac) : "—"}</td>
-                <td style={tdStyle}><PlanSelect user={r.u} /></td>
-                <td style={tdStyle}>
-                  <Badge text={ACCESS_LABEL[r.u.accessStatus] ?? r.u.accessStatus} color={ACCESS_COLOR[r.u.accessStatus] ?? "#C7A052"} />
-                </td>
-                <td style={tdStyle}>{timeAgo(r.u.lastAccess)}</td>
-                <td style={tdStyle}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700 }}>
-                    <Icon n="flame" size={14} color={r.streak > 0 ? "#f39c12" : "#93A4BF"} /> {r.streak}
-                  </span>
-                </td>
-                <td style={tdStyle}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                    <div style={{ width: 56, height: 6, background: "rgba(255,255,255,.08)", borderRadius: 10, overflow: "hidden" }}>
-                      <div style={{ height: "100%", borderRadius: 10, background: "#C7A052", width: `${r.progress}%` }} />
-                    </div>
-                    <span style={{ fontSize: ".74rem", fontWeight: 700 }}>{r.progress}%</span>
-                  </div>
-                </td>
-                <td style={{ ...tdStyle, fontWeight: 700 }}>{r.readiness !== null ? `${r.readiness}%` : "—"}</td>
-                <td style={tdStyle}>
-                  <Badge text={r.state} color={generalStateColor(r.state)} />
-                </td>
-                <td style={tdStyle}>
-                  <button
-                    onClick={() => navigate({ to: "/admin/perfil", search: { id: r.u.id } })}
-                    style={{ padding: "6px 12px", background: "#0A1B33", color: "#B8C5DA", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".74rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", whiteSpace: "nowrap" }}
+            {visibles.map((r) => {
+              const m = metrics.get(r.u.id);
+              return (
+                <tr
+                  key={r.u.id}
+                  className="adm-row"
+                  tabIndex={0}
+                  onClick={() => setOpenId(r.u.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setOpenId(r.u.id);
+                    }
+                  }}
+                  aria-label={`Vista rápida de ${r.u.nombre || r.u.email}`}
+                >
+                  <td
+                    style={{
+                      ...tdStyle,
+                      maxWidth: 260,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
                   >
-                    Abrir perfil
-                  </button>
-                </td>
-              </tr>
-            ))}
+                    <div style={{ fontWeight: 700 }}>{r.u.nombre || "Sin nombre"}</div>
+                    <div
+                      style={{
+                        fontSize: ".72rem",
+                        color: "#93A4BF",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {r.u.email}
+                      {r.com ? ` · ${r.com.callsign}` : ""}
+                    </div>
+                  </td>
+                  <td style={tdStyle}>
+                    <SegmentBadge k={r.k} />
+                    <div style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 3 }}>
+                      {planLabel(r.u)}
+                    </div>
+                  </td>
+                  <td style={{ ...tdStyle, color: daysLeftColor(r.k) }}>
+                    {r.k.endsAt ? fmtDate(r.k.endsAt) : "—"}
+                    <div style={{ fontSize: ".7rem" }}>{daysLeftText(r.k)}</div>
+                  </td>
+                  <td style={tdStyle}>{fmtDate(r.u.createdAt)}</td>
+                  <td style={tdStyle}>{timeAgo(r.u.lastAccess)}</td>
+                  <td style={tdStyle}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontWeight: 700,
+                      }}
+                    >
+                      <Icon
+                        n="flame"
+                        size={14}
+                        color={(m?.streak ?? 0) > 0 ? "#f39c12" : "#93A4BF"}
+                      />{" "}
+                      {m?.streak ?? 0}
+                    </span>
+                  </td>
+                  <td style={tdStyle}>
+                    <ProgressBar pct={m?.progress ?? 0} />
+                  </td>
+                  <td style={tdStyle}>
+                    {m && <Badge text={m.state} color={generalStateColor(m.state)} />}
+                  </td>
+                  <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
+                    <Link
+                      to="/admin/perfil"
+                      search={{ id: r.u.id }}
+                      style={{ ...smallBtnStyle, textDecoration: "none" }}
+                    >
+                      Perfil →
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 14 }}>
-          <button
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={pageSafe === 0}
-            style={pagerBtn(pageSafe === 0)}
-          >
-            ← Anterior
-          </button>
-          <span style={{ fontSize: ".78rem", color: "#93A4BF", fontWeight: 700 }}>
-            Página {pageSafe + 1} de {totalPages}
-          </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={pageSafe >= totalPages - 1}
-            style={pagerBtn(pageSafe >= totalPages - 1)}
-          >
-            Siguiente →
-          </button>
-        </div>
-      )}
+      {/* Tarjetas (móvil) */}
+      <div className="adm-mobile-only">
+        {visibles.length === 0 ? (
+          <div style={cardStyle}>
+            <EmptyState
+              title={rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados"}
+              text="Prueba con otra búsqueda o limpia los filtros."
+            />
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {visibles.map((r) => (
+              <button
+                key={r.u.id}
+                type="button"
+                className="adm-row"
+                onClick={() => setOpenId(r.u.id)}
+                style={{
+                  ...cardStyle,
+                  padding: "12px 14px",
+                  textAlign: "left",
+                  fontFamily: "'Manrope', sans-serif",
+                  color: "#FFFFFF",
+                  width: "100%",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    alignItems: "flex-start",
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: ".86rem" }}>
+                      {r.u.nombre || "Sin nombre"}
+                    </div>
+                    <div style={{ fontSize: ".72rem", color: "#93A4BF", overflowWrap: "anywhere" }}>
+                      {r.u.email}
+                    </div>
+                  </div>
+                  <SegmentBadge k={r.k} />
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    fontSize: ".72rem",
+                    color: "#B8C5DA",
+                    marginTop: 8,
+                  }}
+                >
+                  <span style={{ color: daysLeftColor(r.k) }}>{daysLeftText(r.k)}</span>
+                  <span>Actividad: {timeAgo(r.u.lastAccess)}</span>
+                  <span>Registro: {fmtDate(r.u.createdAt)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Pager page={pageSafe} totalPages={totalPages} onPage={setPage} />
+
+      <QuickView
+        row={open}
+        subs={subs}
+        onClose={() => setOpenId(null)}
+        onPlanChanged={(name) => showFlash(`Plan actualizado a ${name}`)}
+      />
     </AdminShell>
   );
 }
 
-/**
- * Indicativo público del alumno + cómo aparece en los rankings. Aquí el equipo
- * ve la relación indicativo ↔ alumno real, que para el resto es anónima.
- */
-function IndicativoCelda({ fila }: { fila: AdminComunidadFila | null }) {
-  if (!fila) return <span style={{ color: "#93A4BF" }}>Sin perfil de Comunidad</span>;
-  const anonimo = fila.privacidad !== "nombre";
+const checkLabel = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  fontSize: ".8rem",
+  color: "#FFFFFF",
+  fontWeight: 600,
+  cursor: "pointer",
+} as const;
+const checkBox = { accentColor: "#C7A052", width: 15, height: 15 } as const;
+
+function ProgressBar({ pct }: { pct: number }) {
   return (
-    <div className="cm-root" style={{ display: "flex", alignItems: "center", gap: 9 }}>
-      <Insignia callsign={fila.callsign} size={28} />
-      <div style={{ display: "grid", lineHeight: 1.25 }}>
-        <span style={{ fontWeight: 700, color: "#FFFFFF", fontSize: ".8rem" }}>
-          <Callsign texto={fila.callsign} />
-        </span>
-        <span style={{ fontSize: ".68rem", color: "#93A4BF" }}>
-          {anonimo ? "Aparece anónimo" : "Muestra su nombre"} · {fpFormat(fila.total)} FP
-          {!fila.privacidadElegida ? " · sin elegir aún" : ""}
-        </span>
+    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+      <div
+        style={{
+          width: 56,
+          height: 6,
+          background: "rgba(255,255,255,.08)",
+          borderRadius: 10,
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{ height: "100%", borderRadius: 10, background: "#C7A052", width: `${pct}%` }}
+        />
       </div>
+      <span style={{ fontSize: ".74rem", fontWeight: 700 }}>{pct}%</span>
     </div>
   );
 }
 
-function pagerBtn(disabled: boolean): CSSProperties {
-  return {
-    padding: "7px 14px",
-    background: "#0A1B33",
-    color: disabled ? "#B7C4D6" : "#C7A052",
-    border: "2px solid rgba(199,160,82,.28)",
-    borderRadius: 8,
-    fontSize: ".76rem",
-    fontWeight: 700,
-    cursor: disabled ? "default" : "pointer",
-    fontFamily: "'Manrope', sans-serif",
-  };
+/* ───────────────────────── Vista rápida ───────────────────────── */
+
+function QuickView({
+  row,
+  subs,
+  onClose,
+  onPlanChanged,
+}: {
+  row: Row | null;
+  subs: AdminSubscriptions;
+  onClose: () => void;
+  onPlanChanged: (name: string) => void;
+}) {
+  const [plan, setPlan] = useState<PlanId>("basica");
+  const [confirm, setConfirm] = useState(false);
+  const id = row?.u.id;
+  useEffect(() => {
+    if (row) setPlan(planIdDe(row.u));
+    setConfirm(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  if (!row) return null;
+  const { u, k, com } = row;
+  const quizzes = getQuizAttempts(u.id).length;
+  const sims = getSimAttempts(u.id);
+  const bestSim = sims.length > 0 ? Math.max(...sims.map((s) => s.scorePct)) : null;
+  const readiness = estimatedReadiness(u.id);
+  const sub = subs.subs ? (subs.subs.get(u.id) ?? null) : undefined;
+  const actual = planIdDe(u);
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontFamily: "'Instrument Serif', serif",
+              fontSize: "1.3rem",
+              color: "#FFFFFF",
+              lineHeight: 1.15,
+            }}
+          >
+            {u.nombre || "Sin nombre"}
+          </div>
+          <div style={{ fontSize: ".74rem", color: "#93A4BF", overflowWrap: "anywhere" }}>
+            {u.email}
+          </div>
+        </div>
+      }
+      footer={
+        <Link
+          to="/admin/perfil"
+          search={{ id: u.id }}
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: 6,
+            padding: 10,
+            background: "#C7A052",
+            color: "#0B1220",
+            borderRadius: 8,
+            fontWeight: 700,
+            fontSize: ".84rem",
+            textDecoration: "none",
+          }}
+        >
+          Abrir perfil completo →
+        </Link>
+      }
+    >
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+        <SegmentBadge k={k} />
+        {u.deactivatedAt && <Badge text="Baja solicitada" color="#93A4BF" />}
+      </div>
+      <WarningsNotice k={k} />
+
+      <Section title="Identidad">
+        <div style={fieldGridStyle}>
+          <Field label="Registro">{fmtDate(u.createdAt)}</Field>
+          <Field label="Último acceso">{timeAgo(u.lastAccess)}</Field>
+          <Field label="WhatsApp">{u.whatsapp || "—"}</Field>
+          <Field label="Escuela">{u.escuela || "—"}</Field>
+        </div>
+      </Section>
+
+      <Section title="Plan y acceso">
+        <PlanAccessFields u={u} k={k} />
+      </Section>
+
+      <Section title="Stripe">
+        <StripeFields sub={sub} subs={subs} />
+      </Section>
+
+      <Section title="Actividad">
+        <div style={fieldGridStyle}>
+          <Field label="Cuestionarios">{quizzes}</Field>
+          <Field label="Simuladores">
+            {sims.length}
+            {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
+          </Field>
+          <Field label="Preparación">{readiness !== null ? `${readiness}%` : "—"}</Field>
+          <Field label="Racha">{getStreak(u.id)} días</Field>
+          <Field label="Comunidad">
+            {com ? (
+              <span
+                className="cm-root"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Insignia callsign={com.callsign} size={18} />
+                <Callsign texto={com.callsign} />
+                <span style={{ color: "#93A4BF", fontSize: ".72rem" }}>
+                  {com.privacidad === "nombre" ? "público" : "anónimo"} · {fpFormat(com.total)} FP
+                </span>
+              </span>
+            ) : (
+              "Sin perfil de Comunidad"
+            )}
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Cambiar plan">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <select
+            value={plan}
+            onChange={(e) => setPlan(e.target.value as PlanId)}
+            aria-label="Nuevo plan"
+            style={{ ...inputStyle, flex: "1 1 160px", width: "auto" }}
+          >
+            {PLANES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+                {p.id === actual ? " (actual)" : ""}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={plan === actual}
+            onClick={() => setConfirm(true)}
+            style={{ ...smallBtnStyle, opacity: plan === actual ? 0.5 : 1 }}
+          >
+            Aplicar
+          </button>
+        </div>
+        <p style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 6 }}>
+          No toca Stripe: cambia el acceso guardado en el perfil y queda en el historial.
+        </p>
+      </Section>
+
+      <ConfirmDialog
+        open={confirm}
+        title="Cambiar plan"
+        body={
+          <>
+            ¿Cambiar el plan de <strong>{u.nombre || u.email}</strong> de{" "}
+            <strong>{u.planNombre}</strong> a{" "}
+            <strong>{PLANES.find((p) => p.id === plan)?.nombre}</strong>?
+            {k.source === "stripe"
+              ? " Tiene una suscripción de Stripe vigente: este cambio no la cancela."
+              : ""}
+          </>
+        }
+        confirmLabel="Sí, cambiar plan"
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => {
+          const name = applyPlanChange(u, plan, "desde la lista de estudiantes");
+          setConfirm(false);
+          onPlanChanged(name);
+        }}
+      />
+    </Drawer>
+  );
 }
 
-/**
- * Cambia el plan del estudiante desde la propia lista.
- *
- * El cambio aplica el mismo parche que el modal del perfil (nivel de acceso,
- * nombre del plan y vencimiento) y queda registrado en el historial de accesos.
- */
-function PlanSelect({ user }: { user: User }) {
-  const actual = planIdDe(user);
-  const cambiar = (id: PlanId) => {
-    if (id === actual) return;
-    const def = planById(id);
-    updateUser(user.id, {
-      plan: def.tier,
-      planNombre: def.nombre,
-      accessStatus: def.id === "prueba" ? "prueba" : "activo",
-      accessEnd: def.dias === null ? null : new Date(Date.now() + def.dias * 86400000).toISOString(),
-    });
-    logAccessChange(user.id, "Cambio de plan", `${def.nombre} — desde la lista de estudiantes`);
-  };
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <select
-      value={actual}
-      onChange={(e) => cambiar(e.target.value as PlanId)}
-      title={`Plan actual: ${user.planNombre}`}
+    <section
       style={{
-        border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, padding: "5px 8px",
-        fontSize: ".76rem", fontWeight: 700, fontFamily: "'Manrope', sans-serif",
-        color: user.plan === "paga" ? "#C7A052" : "#93A4BF", background: "#0A1B33",
-        outline: "none", cursor: "pointer", maxWidth: 150,
+        marginBottom: 16,
+        paddingBottom: 14,
+        borderBottom: "1px solid rgba(147,164,191,.1)",
       }}
     >
-      {PLANES.map((p) => (
-        <option key={p.id} value={p.id}>{p.nombre}</option>
-      ))}
-    </select>
+      <h3
+        style={{
+          fontSize: ".7rem",
+          fontWeight: 800,
+          color: "#C7A052",
+          textTransform: "uppercase",
+          letterSpacing: ".6px",
+          marginBottom: 10,
+        }}
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }

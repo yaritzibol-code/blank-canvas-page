@@ -50,6 +50,7 @@ import {
   type Notificacion,
   type NotiKind,
   type User,
+  isPaid,
 } from "@/lib/store";
 
 export const Route = createFileRoute("/admin/notificaciones")({
@@ -409,7 +410,8 @@ function AdminNotificacionesPage() {
                             {u.email}
                           </span>
                         </span>
-                        {u.plan === "paga" && <Badge text="Pro" color="#C7A052" />}
+                        {/* Misma regla que la app: una prueba vencida ya no es Pro. */}
+                        {isPaid(u) && <Badge text="Pro" color="#C7A052" />}
                       </label>
                     );
                   })}

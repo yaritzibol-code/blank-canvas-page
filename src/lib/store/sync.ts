@@ -203,6 +203,13 @@ function profileToUser(row: {
 }): User {
   const d = (row.data ?? {}) as Partial<User>;
   const now = new Date().toISOString();
+  /**
+   * Fechas que faltan en el perfil: para la propia cuenta se completan con
+   * "ahora" (y se suben, como antes). Para las cuentas ajenas que ve la admin
+   * se dejan vacías: rellenarlas con "ahora" hacía que cada perfil sin
+   * `lastAccess`/`createdAt` contara como activo y como alta de hoy.
+   */
+  const unknownDate = row.id === sessionUserId ? now : "";
   return {
     /**
      * Se parte de lo guardado y luego se normalizan los campos obligatorios.
@@ -229,8 +236,8 @@ function profileToUser(row: {
     accessStatus: d.accessStatus ?? "activo",
     accessStart: d.accessStart ?? now,
     accessEnd: d.accessEnd ?? null,
-    createdAt: d.createdAt ?? now,
-    lastAccess: d.lastAccess ?? now,
+    createdAt: d.createdAt ?? unknownDate,
+    lastAccess: d.lastAccess ?? unknownDate,
     marketingOptIn: d.marketingOptIn ?? false,
     onboardingDone: d.onboardingDone ?? false,
     deactivatedAt: d.deactivatedAt ?? null,
@@ -351,8 +358,15 @@ async function hydrateLive(): Promise<void> {
   const outdated = (key: string) => (lastPushOk.get(key) ?? 0) >= startedAt;
 
   // 2) Perfiles (el estudiante recibe solo el suyo; la admin, todos)
-  const { data: profRows } = await s.from("profiles").select("id,email,role,data");
-  if (profRows && profRows.length > 0) {
+  // Paginado: PostgREST corta cada respuesta en ~1000 filas y con "replace"
+  // las cuentas que no llegaban desaparecían de la lista de la admin.
+  const { data: profRows, error: profErr } = await fetchAll<{
+    id: string;
+    email: string;
+    role: string;
+    data: Record<string, unknown>;
+  }>((from, to) => s.from("profiles").select("id,email,role,data").order("id").range(from, to));
+  if (!profErr && profRows.length > 0) {
     const users = profRows.map(profileToUser);
     if (!outdated("users")) applyRemoteRows("users", users as unknown as Row[], "replace");
     // Completa el perfil recién creado por el trigger (solo trae nombre).
@@ -593,6 +607,11 @@ const CAMPOS_DE_FACTURACION = [
   "accessStart",
   "flashOffer",
   "ofertaPro",
+  // También del servidor: el canje de cupones de acceso (14FLYFREE) y el
+  // webhook (inscripción pagada). Una copia local vieja sin ellos los borraba
+  // y la cuenta podía volver a canjear la prueba.
+  "cupones",
+  "inscripcionPagada",
 ] as const;
 
 /**

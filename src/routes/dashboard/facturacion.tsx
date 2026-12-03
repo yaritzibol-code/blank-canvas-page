@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import { useSessionUser, isPaid } from "@/lib/store";
+import { isExpiredTrial } from "@/lib/access";
 import {
   cancelMySubscription,
   createPortalSession,
@@ -295,7 +296,9 @@ function FacturacionPage() {
                   : `Se renueva el ${fmtFecha(billing.currentPeriodEnd)}.`
                 : pro
                   ? `Acceso Pro vigente${user.accessEnd ? ` hasta el ${fmtFecha(user.accessEnd)}` : ""}.`
-                  : "No tienes una suscripción activa. Con la Básica puedes practicar con una parte del banco."}
+                  : isExpiredTrial(user) && user.accessEnd
+                    ? `Tu prueba gratis de Pro terminó el ${fmtFecha(user.accessEnd)}. Con la Básica puedes practicar con una parte del banco.`
+                    : "No tienes una suscripción activa. Con la Básica puedes practicar con una parte del banco."}
         </div>
         {!esAdmin && billing?.status && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 16, paddingTop: 16, borderTop: "1px solid #EEF3F9" }}>

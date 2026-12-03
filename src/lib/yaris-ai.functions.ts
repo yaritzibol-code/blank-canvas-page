@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 
 const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -68,12 +69,11 @@ export const yarisAiChat = createServerFn({ method: "POST" })
       supabase.rpc("has_active_subscription", { user_uuid: userId, check_env: "live" }),
     ]);
 
-    const plan = (profileRow?.data as { plan?: string } | null)?.plan ?? "basica";
-    const accessStatus = (profileRow?.data as { accessStatus?: string } | null)?.accessStatus ?? "activo";
+    // Misma regla que el resto del servidor: la prueba de 14 días vence en accessEnd.
     const isPro =
       Boolean(isAdmin) ||
       Boolean(hasSub) ||
-      (plan === "paga" && ["activo", "extendido", "prueba"].includes(accessStatus));
+      hasPaidAccess(profileRow?.data as Record<string, unknown> | null);
 
     const ctx = data.context ?? {};
 

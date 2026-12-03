@@ -4,7 +4,7 @@
  * páginas del panel. Incluye el guard de rol admin.
  */
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { logout, useRequireAuth } from "@/lib/store";
 import { useLiveData } from "@/hooks/use-live-data";
@@ -186,6 +186,7 @@ export function AdminShell({
 
   return (
     <div
+      className="adm-root"
       style={{
         fontFamily: "'Manrope', sans-serif",
         display: "flex",
@@ -196,6 +197,7 @@ export function AdminShell({
         color: "#DCE4F0",
       }}
     >
+      <style>{ADMIN_GLOBAL_CSS}</style>
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -479,7 +481,10 @@ export function AdminShell({
               {title}
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <div
+            className="adm-topbar-actions"
+            style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
+          >
             <LiveIndicator state={live} />
             {actions}
           </div>
@@ -493,6 +498,23 @@ export function AdminShell({
 }
 
 /* ───────────────────────── Estilos compartidos del panel ───────────────────────── */
+
+/**
+ * CSS global del panel: foco visible para teclado, filas clicables y las
+ * clases para alternar tabla (escritorio) ↔ tarjetas (móvil) sin scroll
+ * horizontal de página.
+ */
+const ADMIN_GLOBAL_CSS = `
+.adm-root :focus-visible { outline: 2px solid #E2C990; outline-offset: 2px; }
+.adm-row { cursor: pointer; transition: background .15s; }
+.adm-row:hover, .adm-row:focus-visible { background: rgba(199,160,82,.07); }
+.adm-mobile-only { display: none; }
+@media (max-width: 760px) {
+  .adm-desktop-only { display: none !important; }
+  .adm-mobile-only { display: block; }
+  .adm-topbar-actions .adm-hide-sm { display: none; }
+}
+`;
 
 export const inputStyle: CSSProperties = {
   width: "100%",
@@ -622,13 +644,24 @@ function luminancia(hex: string): number | null {
   return 0.2126 * canal(0) + 0.7152 * canal(2) + 0.0722 * canal(4);
 }
 
-export function Badge({ text, color, bg }: { text: string; color: string; bg?: string }) {
+export function Badge({
+  text,
+  color,
+  bg,
+  title,
+}: {
+  text: string;
+  color: string;
+  bg?: string;
+  title?: string;
+}) {
   // Los tonos muy oscuros (vino, azul marino) no se leen sobre el panel
   // oscuro: el texto se aclara hacia blanco conservando el matiz.
   const lum = luminancia(color);
   const texto = lum !== null && lum < 0.12 ? `color-mix(in srgb, ${color} 35%, #ffffff)` : color;
   return (
     <span
+      title={title}
       style={{
         padding: "3px 10px",
         borderRadius: 20,
@@ -656,9 +689,19 @@ export function Modal({
   maxWidth?: number;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -807,7 +850,10 @@ export function generalStateColor(state: string): string {
     case "En riesgo de abandono":
       return "#e74c3c";
     case "Acceso vencido":
+    case "Acceso cancelado":
       return "#e74c3c";
+    case "Prueba vencida":
+      return "#e67e22";
     case "Inactivo":
       return "#f39c12";
     case "Necesita apoyo":
