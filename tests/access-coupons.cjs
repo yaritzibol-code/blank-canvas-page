@@ -68,6 +68,29 @@ const esbuild = process.env.FP_TEST_ESBUILD
     true,
   );
 
+  // Prueba vencida: lo que deben preguntar las pantallas que muestran el plan.
+  assert.equal(
+    m.isExpiredTrial({ plan: "paga", accessStatus: "prueba", accessEnd: past }, NOW),
+    true,
+  );
+  assert.equal(
+    m.isExpiredTrial({ plan: "paga", accessStatus: "prueba", accessEnd: end }, NOW),
+    false,
+    "prueba vigente",
+  );
+  assert.equal(
+    m.isExpiredTrial({ plan: "paga", accessStatus: "prueba", accessEnd: null }, NOW),
+    false,
+    "prueba sin fecha de fin sigue vigente",
+  );
+  assert.equal(
+    m.isExpiredTrial({ plan: "paga", accessStatus: "activo", accessEnd: past }, NOW),
+    false,
+    "Stripe no es prueba",
+  );
+  assert.equal(m.isExpiredTrial({ plan: "basica" }, NOW), false);
+  assert.equal(m.isExpiredTrial(null, NOW), false);
+
   /* ───────── Cupones ───────── */
   assert.equal(m.accessCouponFor(" 14flyfree ").code, "14FLYFREE");
   assert.equal(m.accessCouponFor("14FLYFREE").days, 14);
@@ -115,11 +138,49 @@ const esbuild = process.env.FP_TEST_ESBUILD
     "ya_usado",
   );
 
+  // Si la marca `cupones` desaparece del perfil (el dueño puede reescribir
+  // `profiles.data`), la prueba vencida —campos que sólo cambia el servidor—
+  // sigue cerrando el paso.
+  const { cupones: _borrados, ...sinMarca } = canjeado;
+  assert.equal(
+    m.couponRejection("14FLYFREE", sinMarca, { ...opts, now: NOW + 30 * DAY }),
+    "ya_probo",
+  );
+  assert.equal(
+    m.couponRejection("14FLYFREE", sinMarca, opts),
+    "ya_es_pro",
+    "durante la prueba sigue siendo Pro",
+  );
+  assert.match(m.COUPON_REJECTION_MESSAGE.ya_probo, /prueba/);
+  // Una cuenta que volvió a Básica por Stripe (accessStatus "expirado") sí puede.
+  assert.equal(
+    m.couponRejection("14FLYFREE", { plan: "basica", accessStatus: "expirado" }, opts),
+    null,
+  );
+
   // Quien canjeó el código anterior (YARIS) no repite la promoción.
   assert.equal(
     m.couponRejection("14FLYFREE", { ...nuevo, cupones: { YARIS: { dias: 14 } } }, opts),
     "ya_usado",
   );
+
+  /* ───────── Nadie reimplementa la regla sin el vencimiento ───────── */
+  // Las funciones con IA (Yaris, Ponme a Prueba) copiaban la lista de estados
+  // y daban Pro a pruebas vencidas. Toda decisión de plan pasa por hasPaidAccess.
+  const fs = require("node:fs");
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) return walk(full);
+      return /\.(ts|tsx)$/.test(e.name) ? [full] : [];
+    });
+  const copiaDeLaRegla =
+    /\[\s*["']activo["']\s*,\s*["']extendido["']\s*,\s*["']prueba["']\s*\]\s*\.includes/;
+  const infractores = walk(path.join(root, "src"))
+    .filter((f) => !f.endsWith(path.join("lib", "access.ts")))
+    .filter((f) => copiaDeLaRegla.test(fs.readFileSync(f, "utf8")))
+    .map((f) => path.relative(root, f));
+  assert.deepEqual(infractores, [], "usa hasPaidAccess en vez de copiar la lista de estados");
 
   console.log("access-coupons: regla de acceso y cupón 14FLYFREE verificados");
 })().catch((error) => {

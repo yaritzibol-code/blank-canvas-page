@@ -32,3 +32,17 @@ export function hasPaidAccess(
   }
   return true;
 }
+
+/**
+ * ¿Es un acceso de prueba que ya venció? El perfil conserva `plan: "paga"`,
+ * `accessStatus: "prueba"` y el nombre "Acceso de prueba" después de
+ * `accessEnd`, así que las pantallas que muestran el plan deben preguntar esto
+ * (o `hasPaidAccess`) en vez de leer esos campos tal cual.
+ */
+export function isExpiredTrial(
+  u: AccessFields | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!u || u.plan !== "paga" || u.accessStatus !== "prueba") return false;
+  return !hasPaidAccess(u, now);
+}

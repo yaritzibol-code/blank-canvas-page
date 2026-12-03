@@ -18,8 +18,14 @@ import {
   getSimAttempts,
   MATERIAS_DEF,
   flushCloudWrites,
+  isPaid,
+  planLabel,
 } from "@/lib/store";
+import { isExpiredTrial } from "@/lib/access";
 import type { User, RutaPerf } from "@/lib/store";
+
+const fmtFechaLarga = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
 
 export const Route = createFileRoute("/dashboard/perfil")({
   component: PerfilPage,
@@ -401,7 +407,7 @@ function PerfilPage() {
                 gap: 5,
               }}
             >
-              <Icon n="plane" size={13} /> {user.planNombre}
+              <Icon n="plane" size={13} /> {planLabel(user)}
             </span>
             <span
               style={{
@@ -847,12 +853,16 @@ function PerfilPage() {
               gap: 7,
             }}
           >
-            <Icon n="plane" size={18} /> {user.planNombre} — FlightPath
+            <Icon n="plane" size={18} /> {planLabel(user)} — FlightPath
           </h3>
           <p style={{ fontSize: ".8rem", color: "rgba(255,255,255,.75)" }}>
-            {user.accessEnd
-              ? `Acceso completo hasta el ${new Date(user.accessEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}`
-              : "Acceso básico — actualiza tu plan"}
+            {/* accessEnd también queda en cuentas Básica (prueba vencida, Stripe
+                cancelado): sólo se anuncia "acceso completo" si sigue vigente. */}
+            {isPaid(user) && user.accessEnd
+              ? `Acceso completo hasta el ${fmtFechaLarga(user.accessEnd)}`
+              : isExpiredTrial(user) && user.accessEnd
+                ? `Tu prueba de Pro terminó el ${fmtFechaLarga(user.accessEnd)} — actualiza tu plan`
+                : "Acceso básico — actualiza tu plan"}
           </p>
         </div>
         <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>

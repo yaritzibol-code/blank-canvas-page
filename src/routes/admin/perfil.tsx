@@ -1,11 +1,10 @@
-/** Panel Admin — Perfil de estudiante (PRD 9.4/9.5): datos y acciones reales. */
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+/** Panel Admin — Perfil de estudiante (PRD 9.4/9.5): todo lo importante a la vista y acciones agrupadas. */
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import {
   AdminShell,
-  ACCESS_COLOR,
-  ACCESS_LABEL,
+  Badge,
   cancelBtnStyle,
   cardHeadStyle,
   cardStyle,
@@ -24,10 +23,45 @@ import {
   activityVisual,
 } from "@/components/admin/AdminShell";
 import {
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  fieldGridStyle,
+  LoadingLine,
+  Notice,
+  smallBtnStyle,
+  dangerBtnStyle,
+} from "@/components/admin/ui";
+import {
+  applyPlanChange,
+  daysLeftColor,
+  daysLeftText,
+  PlanAccessFields,
+  SegmentBadge,
+  StripeFields,
+  useCommunityDirectory,
+  WarningsNotice,
+} from "@/components/admin/StudentPanels";
+import { subsNotice, useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
+import {
+  adminAccessStatusFor,
+  ACCESS_STATUS_LABEL,
+  classifyStudent,
+  matchesSearch,
+  summarizeToolSessions,
+} from "@/lib/admin/student-status";
+import { adminListBillingAudit, type BillingAuditRow } from "@/lib/admin.functions";
+import {
+  cloudEnabled,
   getAccessChanges,
+  getAonSessions,
+  getCompassSessions,
+  getEnglishSessions,
+  getSimAttempts,
   getStreak,
   getUserById,
   getUsers,
+  isAuthSettled,
   logAccessChange,
   progresoPorRuta,
   type RutaPerf,
@@ -40,9 +74,7 @@ import {
 } from "@/lib/store";
 import { StudentAudit } from "@/components/admin/StudentAudit";
 import { CompassLogCard } from "@/components/compass/CompassLogCard";
-
-import { PLANES, planById, planIdDe, type PlanId } from "@/lib/pricing";
-import { adminCommunityDirectory, type AdminComunidadFila } from "@/lib/fp/fp.functions";
+import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
 
@@ -53,63 +85,195 @@ export const Route = createFileRoute("/admin/perfil")({
   }),
 });
 
-type ModalType = "wa" | "extend" | "garantia" | "change" | "cancel" | "reset" | "fechas" | null;
+type ModalType =
+  | "wa"
+  | "extend"
+  | "garantia"
+  | "change"
+  | "cancel"
+  | "reset"
+  | "fechas"
+  | "pause"
+  | null;
+
+const BILLING_EVENT_LABEL: Record<string, string> = {
+  checkout_created: "Checkout creado",
+  checkout_completed: "Checkout completado",
+  plan_changed: "Cambio de plan",
+  plan_synced: "Plan sincronizado con Stripe",
+  portal_opened: "Portal de Stripe abierto",
+  webhook: "Webhook de Stripe",
+};
 
 function AdminPerfilPage() {
   const { id } = Route.useSearch();
+  const settled = useStore(isAuthSettled);
+  // Antes, un id inexistente mostraba en silencio a OTRO estudiante (el primero
+  // de la lista). Ahora sin id se elige a quién ver, y un id que no existe lo dice.
+  const student: User | null = useStore(() => (id ? getUserById(id) : null));
 
-  const student: User | null = useStore(() => {
-    const byId = id ? getUserById(id) : null;
-    if (byId) return byId;
-    return getUsers().find((u) => u.role === "student") ?? null;
-  });
+  if (!id) return <StudentPicker />;
+  if (!student || student.role !== "student") {
+    return (
+      <AdminShell
+        title="Perfil de estudiante"
+        active="estudiantes"
+        backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
+        maxWidth={900}
+      >
+        <div style={cardStyle}>
+          {!settled ? (
+            <LoadingLine text="Cargando perfil…" />
+          ) : (
+            <EmptyState
+              icon="user"
+              title={
+                student ? "Esa cuenta es de administración" : "No encontramos a ese estudiante"
+              }
+              text={
+                <Link to="/admin/estudiantes" style={{ color: "#E2C990" }}>
+                  Volver a la lista de estudiantes
+                </Link>
+              }
+            />
+          )}
+        </div>
+      </AdminShell>
+    );
+  }
+  return <StudentProfile student={student} />;
+}
 
-  const stats = useStore(() => (student ? studentStats(student.id) : null));
-  const streak = useStore(() => (student ? getStreak(student.id) : 0));
-  const rutas = useStore(() =>
-    student
-      ? progresoPorRuta(student.id)
-      : { ciaac: [] as RutaPerf[], lineaAerea: [] as RutaPerf[], aeronave: [] as RutaPerf[] },
+/* ───────────────────────── Selector (sin id) ───────────────────────── */
+
+function StudentPicker() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const students = useStore(() => getUsers().filter((u) => u.role === "student"));
+  const found = q.trim()
+    ? students.filter((u) => matchesSearch(q, [u.nombre, u.email, u.whatsapp])).slice(0, 12)
+    : [];
+  return (
+    <AdminShell
+      title="Perfil de estudiante"
+      active="estudiantes"
+      backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
+      maxWidth={720}
+    >
+      <div style={cardStyle}>
+        <label style={labelStyle} htmlFor="perfil-buscar">
+          ¿A quién quieres ver?
+        </label>
+        <input
+          id="perfil-buscar"
+          type="search"
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && found[0])
+              void navigate({ to: "/admin/perfil", search: { id: found[0].id } });
+          }}
+          placeholder="Nombre, correo o WhatsApp"
+          style={inputStyle}
+        />
+        <div style={{ marginTop: 10, display: "grid", gap: 4 }}>
+          {q.trim() && found.length === 0 && <EmptyState title="Sin resultados" />}
+          {found.map((u) => (
+            <Link
+              key={u.id}
+              to="/admin/perfil"
+              search={{ id: u.id }}
+              className="adm-row"
+              style={{
+                display: "block",
+                padding: "8px 10px",
+                borderRadius: 6,
+                color: "#FFFFFF",
+                textDecoration: "none",
+              }}
+            >
+              <strong style={{ fontSize: ".84rem" }}>{u.nombre || "Sin nombre"}</strong>
+              <span style={{ fontSize: ".74rem", color: "#93A4BF" }}> · {u.email}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </AdminShell>
   );
-  const activity = useStore(() => (student ? recentActivity(student.id, 5) : []));
-  const changes = useStore(() => (student ? getAccessChanges(student.id) : []));
+}
+
+/* ───────────────────────── Perfil ───────────────────────── */
+
+function StudentProfile({ student }: { student: User }) {
+  const subs = useAdminSubscriptions();
+  const community = useCommunityDirectory();
+  const comunidad = community.rows.get(student.id) ?? null;
+  const sub = subs.subs ? (subs.subs.get(student.id) ?? null) : undefined;
+  const k = classifyStudent(student, sub);
+
+  const stats = useStore(() => studentStats(student.id));
+  const streak = useStore(() => getStreak(student.id));
+  const rutas = useStore(() => progresoPorRuta(student.id));
+  const activity = useStore(() => recentActivity(student.id, 6));
+  const changes = useStore(() => getAccessChanges(student.id));
+  const sims = useStore(() => getSimAttempts(student.id));
+  const aonS = useStore(() => getAonSessions(student.id));
+  const engS = useStore(() => getEnglishSessions(student.id));
+  const compS = useStore(() => getCompassSessions(student.id));
+  const tools = useMemo(
+    () => ({
+      aon: summarizeToolSessions(aonS),
+      ingles: summarizeToolSessions(engS),
+      compass: summarizeToolSessions(compS),
+    }),
+    [aonS, engS, compS],
+  );
+  const bestSim = sims.length > 0 ? Math.round(Math.max(...sims.map((s) => s.scorePct))) : null;
 
   const [modal, setModal] = useState<ModalType>(null);
   const { flash, showFlash } = useFlash();
   const [notes, setNotes] = useState("");
   const [waMsg, setWaMsg] = useState("");
   const [extendDays, setExtendDays] = useState("30");
-  const [extendReason, setExtendReason] = useState("Activación de garantía");
+  const [extendReason, setExtendReason] = useState("Cortesía");
   const [garantiaDays, setGarantiaDays] = useState("30");
   const [newPlan, setNewPlan] = useState<PlanId>("pro_anual");
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
 
-  const firstName = student?.nombre.split(" ")[0] ?? "";
+  const firstName = student.nombre.split(" ")[0] || "el estudiante";
 
-  /**
-   * Ficha de Comunidad del alumno: su indicativo (callsign) público, cómo
-   * aparece en los rankings y sus FlightPoints. Es la única vista donde el
-   * indicativo anónimo queda ligado a la persona real.
-   */
-  const [comunidad, setComunidad] = useState<AdminComunidadFila | null>(null);
+  // Bitácora de facturación (checkout, webhooks, cambios de plan): solo admin, en el servidor.
+  const [audit, setAudit] = useState<{
+    state: "demo" | "loading" | "ok" | "error";
+    rows: BillingAuditRow[];
+    error?: string;
+  }>({ state: "loading", rows: [] });
   useEffect(() => {
-    if (!student) return;
-    let vivo = true;
-    void adminCommunityDirectory()
-      .then((lista) => {
-        if (vivo) setComunidad(lista.find((f) => f.userId === student.id) ?? null);
+    if (!cloudEnabled()) {
+      setAudit({ state: "demo", rows: [] });
+      return;
+    }
+    let alive = true;
+    setAudit({ state: "loading", rows: [] });
+    adminListBillingAudit({ data: { userId: student.id, limit: 8 } })
+      .then((r) => {
+        if (!alive) return;
+        if ("error" in r) setAudit({ state: "error", rows: [], error: r.error });
+        else setAudit({ state: "ok", rows: r });
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        if (alive)
+          setAudit({ state: "error", rows: [], error: e instanceof Error ? e.message : "Error" });
+      });
     return () => {
-      vivo = false;
+      alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [student?.id]);
+  }, [student.id]);
 
   // Precarga los datos editables cuando cambia el estudiante.
   useEffect(() => {
-    if (!student) return;
     setNotes(student.notasInternas ?? "");
     setEditStart(student.accessStart ? student.accessStart.slice(0, 10) : "");
     setEditEnd(student.accessEnd ? student.accessEnd.slice(0, 10) : "");
@@ -118,82 +282,75 @@ function AdminPerfilPage() {
     );
     setNewPlan(planIdDe(student));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [student?.id]);
+  }, [student.id]);
 
   /* ───────── Acciones reales ───────── */
 
-  const doExtend = () => {
-    if (!student) return;
-    const days = Math.max(1, parseInt(extendDays, 10) || 0);
-    const base = student.accessEnd ? new Date(student.accessEnd) : new Date();
+  const extendBy = (days: number, accion: string, detalle: string) => {
+    const base =
+      student.accessEnd && Date.parse(student.accessEnd) > Date.now()
+        ? new Date(student.accessEnd)
+        : new Date();
+    // Antes solo cambiaba el estado: a una cuenta Básica la "extensión" no le
+    // daba nada (hasPaidAccess exige plan "paga") y una fecha ya vencida podía
+    // seguir vencida tras extender. Ahora cuenta desde hoy si ya venció.
     updateUser(student.id, {
+      plan: "paga",
+      ...(student.plan !== "paga" ? { planNombre: "FlightPath Pro (extendido)" } : {}),
       accessEnd: new Date(base.getTime() + days * 86400000).toISOString(),
       accessStatus: "extendido",
     });
-    logAccessChange(student.id, "Extender acceso", `${days} días — ${extendReason}`);
+    logAccessChange(student.id, accion, detalle);
+  };
+
+  const doExtend = () => {
+    const days = Math.max(1, parseInt(extendDays, 10) || 0);
+    extendBy(days, "Extender acceso", `${days} días — ${extendReason}`);
     setModal(null);
     showFlash(`Acceso extendido ${days} días`);
   };
 
   const doGarantia = () => {
-    if (!student) return;
     const days = Math.max(1, parseInt(garantiaDays, 10) || 30);
-    const base = student.accessEnd ? new Date(student.accessEnd) : new Date();
-    updateUser(student.id, {
-      accessEnd: new Date(base.getTime() + days * 86400000).toISOString(),
-      accessStatus: "extendido",
-    });
-    logAccessChange(
-      student.id,
-      "Garantía activada",
-      `${days} días adicionales de acceso sin costo`,
-    );
+    extendBy(days, "Garantía activada", `${days} días adicionales de acceso sin costo`);
     setModal(null);
     showFlash("Garantía activada correctamente");
   };
 
   const doChangePlan = () => {
-    if (!student) return;
-    const def = planById(newPlan);
-    const patch: Partial<User> = {
-      plan: def.tier,
-      planNombre: def.nombre,
-      accessStatus: def.id === "prueba" ? "prueba" : "activo",
-      accessEnd:
-        def.dias === null ? null : new Date(Date.now() + def.dias * 86400000).toISOString(),
-    };
-    updateUser(student.id, patch);
-    logAccessChange(student.id, "Cambio de plan", def.nombre);
+    const name = applyPlanChange(student, newPlan, "desde el perfil");
     setModal(null);
-    showFlash(`Plan actualizado a ${def.nombre}`);
+    showFlash(`Plan actualizado a ${name}`);
   };
 
+  const isPaused = student.accessStatus === "pausado";
+  const isOff = student.accessStatus === "cancelado" || student.accessStatus === "vencido";
+
   const doPauseToggle = () => {
-    if (!student) return;
-    const paused = student.accessStatus === "pausado";
-    updateUser(student.id, { accessStatus: paused ? "activo" : "pausado" });
+    updateUser(student.id, {
+      accessStatus: isPaused ? adminAccessStatusFor(student.plan) : "pausado",
+    });
     logAccessChange(
       student.id,
-      paused ? "Reactivar acceso" : "Pausar acceso",
-      paused ? "Acceso reactivado por la administradora" : "Acceso pausado por la administradora",
+      isPaused ? "Reactivar acceso" : "Pausar acceso",
+      isPaused ? "Acceso reactivado por la administradora" : "Acceso pausado por la administradora",
     );
-    showFlash(paused ? "Acceso reactivado" : "Acceso pausado");
+    setModal(null);
+    showFlash(isPaused ? "Acceso reactivado" : "Acceso pausado");
   };
 
   const doActivate = () => {
-    if (!student) return;
-    updateUser(student.id, { accessStatus: "activo" });
+    updateUser(student.id, { accessStatus: adminAccessStatusFor(student.plan) });
     logAccessChange(student.id, "Activar acceso", "Acceso reactivado por la administradora");
     showFlash("Acceso activado");
   };
 
   const doEditDates = () => {
-    if (!student) return;
     updateUser(student.id, {
       accessStart: editStart
-        ? new Date(`${editStart}T10:00:00`).toISOString()
+        ? new Date(`${editStart}T12:00:00`).toISOString()
         : student.accessStart,
-      accessEnd: editEnd ? new Date(`${editEnd}T10:00:00`).toISOString() : null,
+      accessEnd: editEnd ? new Date(`${editEnd}T12:00:00`).toISOString() : null,
     });
     logAccessChange(
       student.id,
@@ -205,7 +362,6 @@ function AdminPerfilPage() {
   };
 
   const doCancel = () => {
-    if (!student) return;
     updateUser(student.id, { accessStatus: "cancelado" });
     logAccessChange(student.id, "Cancelar acceso", "Acceso cancelado por la administradora");
     setModal(null);
@@ -213,7 +369,6 @@ function AdminPerfilPage() {
   };
 
   const doReset = async () => {
-    if (!student) return;
     const res = await resetPassword(student.email, "flightpath123");
     if (res.ok)
       logAccessChange(
@@ -231,82 +386,25 @@ function AdminPerfilPage() {
   };
 
   const doWa = () => {
-    if (!student) return;
     logAccessChange(student.id, "Mensaje WhatsApp", waMsg.slice(0, 80));
     setModal(null);
     showFlash("Mensaje registrado (el envío se activará con el proveedor de WhatsApp)");
   };
 
   const doSaveNotes = () => {
-    if (!student) return;
     updateUser(student.id, { notasInternas: notes });
     showFlash("Nota guardada correctamente");
   };
 
   /* ───────── Render ───────── */
 
-  if (!student) {
-    return (
-      <AdminShell
-        title="Perfil de estudiante"
-        active="estudiantes"
-        backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
-        maxWidth={900}
-      >
-        <div style={cardStyle}>
-          <p style={{ fontSize: ".86rem", color: "#93A4BF" }}>
-            No hay estudiantes registrados todavía.
-          </p>
-        </div>
-      </AdminShell>
-    );
-  }
-
-  const initials = student.nombre
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w.charAt(0).toUpperCase())
-    .join("");
-
-  const accessLabel = ACCESS_LABEL[student.accessStatus] ?? student.accessStatus;
-  const accessColor = ACCESS_COLOR[student.accessStatus] ?? "#C7A052";
-  const isPaused = student.accessStatus === "pausado";
-
-  const heroStats = [
-    { num: `${stats?.courseProgress ?? 0}%`, lab: "Progreso" },
-    {
-      num: stats?.avgScore !== null && stats?.avgScore !== undefined ? `${stats.avgScore}%` : "—",
-      lab: "Promedio",
-    },
-    { num: String(stats?.simCount ?? 0), lab: "Simuladores" },
-  ];
-
-  const infoFields = [
-    { label: "Nombre", value: student.nombre },
-    { label: "Correo", value: student.email },
-    { label: "WhatsApp", value: student.whatsapp || "—" },
-    { label: "Escuela", value: student.escuela || "—" },
-    { label: "Perfil CIAAC", value: student.perfilCiaac || "—" },
-    { label: "Fecha examen", value: student.fechaCiaac ? fmtDate(student.fechaCiaac) : "—" },
-    { label: "Miembro desde", value: fmtDate(student.createdAt) },
-    { label: "Último acceso", value: timeAgo(student.lastAccess) },
-    { label: "Indicativo en Comunidad", value: comunidad?.callsign ?? "Sin perfil de Comunidad" },
-    {
-      label: "Visibilidad en rankings",
-      value: comunidad
-        ? comunidad.privacidad === "nombre"
-          ? "Muestra su nombre y foto"
-          : `Anónimo (aparece como ${comunidad.callsign})${comunidad.privacidadElegida ? "" : " · aún no ha elegido"}`
-        : "—",
-    },
-    {
-      label: "FlightPoints",
-      value: comunidad
-        ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} días · ${comunidad.logros} logros`
-        : "—",
-    },
-  ];
+  const initials =
+    student.nombre
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase())
+      .join("") || "?";
 
   const barColor = (avg: number | null) => {
     if (avg === null) return "#93A4BF";
@@ -315,203 +413,141 @@ function AdminPerfilPage() {
     if (avg >= 40) return "#C7A052";
     return "#e74c3c";
   };
+  const close = () => setModal(null);
+  const notice = subsNotice(subs);
+  const toolText = (t: ReturnType<typeof summarizeToolSessions>) =>
+    t.sessions === 0
+      ? "Sin sesiones"
+      : `${t.sessions} ${t.sessions === 1 ? "sesión" : "sesiones"} · mejor ${t.best ?? "—"}${t.bestExam !== null ? ` · examen ${t.bestExam}` : ""}`;
 
   return (
     <AdminShell
-      title={student.nombre}
+      title={student.nombre || student.email}
       active="estudiantes"
       backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
-      maxWidth={900}
-      actions={
-        <>
-          <button
-            onClick={() => setModal("wa")}
-            style={{
-              padding: "7px 14px",
-              background: "#25D366",
-              color: "white",
-              border: "none",
-              borderRadius: 8,
-              fontSize: ".8rem",
-              fontWeight: 700,
-              cursor: "pointer",
-              fontFamily: "'Manrope', sans-serif",
-              display: "flex",
-              alignItems: "center",
-              gap: 5,
-            }}
-          >
-            <Icon n="chat" size={16} /> Enviar WhatsApp
-          </button>
-          <button
-            onClick={() => setModal("cancel")}
-            style={{
-              padding: "7px 14px",
-              background: "#0A1B33",
-              color: "#e74c3c",
-              border: "2px solid #e74c3c",
-              borderRadius: 8,
-              fontSize: ".8rem",
-              fontWeight: 700,
-              cursor: "pointer",
-              fontFamily: "'Manrope', sans-serif",
-            }}
-          >
-            Cancelar acceso
-          </button>
-        </>
-      }
+      maxWidth={1040}
     >
       <Flash flash={flash} />
 
       {/* ───────── Modales ───────── */}
-      <Modal open={modal === "wa"} onClose={() => setModal(null)}>
+      <Modal open={modal === "wa"} onClose={close}>
         <h2 style={modalTitleStyle}>
-          <Icon n="chat" size={20} color="#6C0820" /> Enviar WhatsApp
+          <Icon n="chat" size={20} color="#25D366" /> Enviar WhatsApp
         </h2>
         <p style={modalSubStyle}>
           El mensaje llegará al {student.whatsapp || "número registrado"} de {firstName}.
         </p>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Mensaje</label>
-          <textarea
-            value={waMsg}
-            onChange={(e) => setWaMsg(e.target.value)}
-            rows={4}
-            style={{ ...inputStyle, resize: "vertical" }}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doWa}
-            style={{
-              ...confirmBtnStyle,
-              background: "#25D366",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="chat" size={16} /> Enviar
-          </button>
-        </div>
+        <label style={labelStyle} htmlFor="wa-msg">
+          Mensaje
+        </label>
+        <textarea
+          id="wa-msg"
+          value={waMsg}
+          onChange={(e) => setWaMsg(e.target.value)}
+          rows={4}
+          style={{ ...inputStyle, resize: "vertical", marginBottom: 14 }}
+        />
+        <ModalButtons onCancel={close} onConfirm={doWa} label="Enviar" icon="chat" />
       </Modal>
 
-      <Modal open={modal === "extend"} onClose={() => setModal(null)}>
+      <Modal open={modal === "extend"} onClose={close}>
         <h2 style={modalTitleStyle}>
-          <Icon n="calendar" size={20} color="#6C0820" /> Extender acceso
+          <Icon n="calendar" size={20} color="#C7A052" /> Extender acceso Pro
         </h2>
         <p style={modalSubStyle}>
-          {student.accessEnd ? (
+          {student.accessEnd && Date.parse(student.accessEnd) > Date.now() ? (
             <>
-              El plan actual vence el <strong>{fmtDate(student.accessEnd)}</strong>.
+              Vence el <strong>{fmtDate(student.accessEnd)}</strong>; los días se suman a esa fecha.
             </>
           ) : (
             <>
-              El plan actual no tiene fecha de vencimiento; la extensión contará{" "}
-              <strong>desde hoy</strong>.
+              Sin vencimiento vigente: la extensión cuenta <strong>desde hoy</strong>.
             </>
           )}{" "}
-          ¿Cuántos días adicionales quieres darle?
+          Queda como Pro otorgado por la administración (no toca Stripe).
         </p>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Días adicionales</label>
-          <input
-            type="number"
-            value={extendDays}
-            onChange={(e) => setExtendDays(e.target.value)}
-            min="1"
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Motivo</label>
-          <select
-            value={extendReason}
-            onChange={(e) => setExtendReason(e.target.value)}
-            style={inputStyle}
-          >
-            <option>Activación de garantía</option>
-            <option>Cortesía</option>
-            <option>Error técnico</option>
-            <option>Otro</option>
-          </select>
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doExtend}
-            style={{
-              ...confirmBtnStyle,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="calendar" size={16} /> Extender acceso
-          </button>
-        </div>
+        <label style={labelStyle} htmlFor="ext-days">
+          Días adicionales
+        </label>
+        <input
+          id="ext-days"
+          type="number"
+          value={extendDays}
+          onChange={(e) => setExtendDays(e.target.value)}
+          min="1"
+          style={{ ...inputStyle, marginBottom: 14 }}
+        />
+        <label style={labelStyle} htmlFor="ext-reason">
+          Motivo
+        </label>
+        <select
+          id="ext-reason"
+          value={extendReason}
+          onChange={(e) => setExtendReason(e.target.value)}
+          style={{ ...inputStyle, marginBottom: 14 }}
+        >
+          <option>Cortesía</option>
+          <option>Activación de garantía</option>
+          <option>Error técnico</option>
+          <option>Otro</option>
+        </select>
+        <ModalButtons
+          onCancel={close}
+          onConfirm={doExtend}
+          label="Extender acceso"
+          icon="calendar"
+        />
       </Modal>
 
-      <Modal open={modal === "garantia"} onClose={() => setModal(null)}>
+      <Modal open={modal === "garantia"} onClose={close}>
         <h2 style={modalTitleStyle}>
-          <Icon n="alert" size={20} color="#6C0820" /> Activar garantía de mejora
+          <Icon n="shield" size={20} color="#f39c12" /> Activar garantía de mejora
         </h2>
         <p style={modalSubStyle}>
-          Al activar la garantía, {firstName} recibirá{" "}
-          <strong>{garantiaDays || "30"} días adicionales de acceso sin costo</strong>. El cambio
-          quedará registrado en el historial.
+          Si {firstName} completó su ruta pero no llegó al 80% en el simulador, recibe{" "}
+          <strong>{garantiaDays || "30"} días adicionales sin costo</strong>. Mejor simulador:{" "}
+          {bestSim !== null ? `${bestSim}%` : "sin simuladores"}.
         </p>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Días de extensión</label>
-          <input
-            type="number"
-            value={garantiaDays}
-            onChange={(e) => setGarantiaDays(e.target.value)}
-            min="1"
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doGarantia}
-            style={{
-              ...confirmBtnStyle,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="check" size={16} /> Activar garantía
-          </button>
-        </div>
+        <label style={labelStyle} htmlFor="gar-days">
+          Días de extensión
+        </label>
+        <input
+          id="gar-days"
+          type="number"
+          value={garantiaDays}
+          onChange={(e) => setGarantiaDays(e.target.value)}
+          min="1"
+          style={{ ...inputStyle, marginBottom: 14 }}
+        />
+        <ModalButtons
+          onCancel={close}
+          onConfirm={doGarantia}
+          label="Activar garantía"
+          icon="check"
+        />
       </Modal>
 
-      <Modal open={modal === "change"} onClose={() => setModal(null)}>
+      <Modal open={modal === "change"} onClose={close}>
         <h2 style={modalTitleStyle}>
-          <Icon n="refresh" size={20} color="#6C0820" /> Cambiar plan
+          <Icon n="refresh" size={20} color="#C7A052" /> Cambiar plan
         </h2>
         <p style={modalSubStyle}>
-          Selecciona el nuevo plan para {student.nombre}. Plan actual:{" "}
-          <strong>{student.planNombre}</strong>.
+          Plan actual: <strong>{student.planNombre}</strong>. El cambio no toca Stripe
+          {k.source === "stripe" ? " (tiene una suscripción vigente que seguirá cobrándose)" : ""}.
         </p>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}
+          role="radiogroup"
+          aria-label="Nuevo plan"
+        >
           {PLANES.map((p) => {
             const sel = newPlan === p.id;
             return (
               <button
                 key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={sel}
                 onClick={() => setNewPlan(p.id)}
                 style={{
                   textAlign: "left",
@@ -521,7 +557,6 @@ function AdminPerfilPage() {
                   border: `2px solid ${sel ? "#C7A052" : "rgba(255,255,255,.08)"}`,
                   background: sel ? "rgba(199,160,82,.12)" : "transparent",
                   fontFamily: "'Manrope', sans-serif",
-                  transition: "all .15s",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
@@ -551,715 +586,394 @@ function AdminPerfilPage() {
             );
           })}
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doChangePlan}
-            style={{
-              ...confirmBtnStyle,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="refresh" size={16} /> Cambiar plan
-          </button>
-        </div>
+        <ModalButtons
+          onCancel={close}
+          onConfirm={doChangePlan}
+          label="Cambiar plan"
+          icon="refresh"
+        />
       </Modal>
 
-      <Modal open={modal === "cancel"} onClose={() => setModal(null)}>
+      <Modal open={modal === "fechas"} onClose={close}>
         <h2 style={modalTitleStyle}>
-          <Icon n="alert" size={20} color="#6C0820" /> Cancelar acceso
+          <Icon n="calendar" size={20} color="#C7A052" /> Editar fechas de acceso
+        </h2>
+        <p style={modalSubStyle}>Deja el vencimiento vacío para acceso sin fecha límite.</p>
+        <label style={labelStyle} htmlFor="f-ini">
+          Fecha de inicio
+        </label>
+        <input
+          id="f-ini"
+          type="date"
+          value={editStart}
+          onChange={(e) => setEditStart(e.target.value)}
+          style={{ ...inputStyle, marginBottom: 14 }}
+        />
+        <label style={labelStyle} htmlFor="f-fin">
+          Fecha de vencimiento
+        </label>
+        <input
+          id="f-fin"
+          type="date"
+          value={editEnd}
+          onChange={(e) => setEditEnd(e.target.value)}
+          style={{ ...inputStyle, marginBottom: 14 }}
+        />
+        <ModalButtons
+          onCancel={close}
+          onConfirm={doEditDates}
+          label="Guardar fechas"
+          icon="check"
+        />
+      </Modal>
+
+      <Modal open={modal === "reset"} onClose={close}>
+        <h2 style={modalTitleStyle}>
+          <Icon n="lock" size={20} color="#C7A052" /> Resetear contraseña
         </h2>
         <p style={modalSubStyle}>
-          ¿Estás segura de que quieres cancelar el acceso de <strong>{student.nombre}</strong>? Esta
-          acción desactivará su cuenta inmediatamente.
+          Se enviará un restablecimiento (o se asignará la contraseña temporal{" "}
+          <strong>flightpath123</strong>) a <strong>{student.email}</strong>.
         </p>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            No, volver
-          </button>
-          <button onClick={doCancel} style={{ ...confirmBtnStyle, background: "#e74c3c" }}>
-            Sí, cancelar acceso
-          </button>
-        </div>
+        <ModalButtons
+          onCancel={close}
+          onConfirm={() => void doReset()}
+          label="Resetear contraseña"
+          icon="lock"
+        />
       </Modal>
 
-      <Modal open={modal === "fechas"} onClose={() => setModal(null)}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="calendar" size={20} color="#6C0820" /> Editar fechas de acceso
-        </h2>
-        <p style={modalSubStyle}>
-          Ajusta manualmente el periodo de acceso de {firstName}. Deja el vencimiento vacío para
-          acceso sin fecha límite.
-        </p>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Fecha de inicio</label>
-          <input
-            type="date"
-            value={editStart}
-            onChange={(e) => setEditStart(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Fecha de vencimiento</label>
-          <input
-            type="date"
-            value={editEnd}
-            onChange={(e) => setEditEnd(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doEditDates}
-            style={{
-              ...confirmBtnStyle,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="check" size={16} /> Guardar fechas
-          </button>
-        </div>
-      </Modal>
+      <ConfirmDialog
+        open={modal === "cancel"}
+        danger
+        title="Cancelar acceso"
+        body={
+          <>
+            ¿Cancelar el acceso de <strong>{student.nombre || student.email}</strong>? Pierde Pro de
+            inmediato.
+            {k.source === "stripe"
+              ? " Ojo: esto no cancela su suscripción en Stripe (usa Operaciones → Stripe)."
+              : ""}
+          </>
+        }
+        confirmLabel="Sí, cancelar acceso"
+        onCancel={close}
+        onConfirm={doCancel}
+      />
+      <ConfirmDialog
+        open={modal === "pause"}
+        danger={!isPaused}
+        title={isPaused ? "Reactivar acceso" : "Pausar acceso"}
+        body={
+          isPaused ? (
+            <>
+              ¿Reactivar el acceso de <strong>{student.nombre}</strong>?
+            </>
+          ) : (
+            <>
+              ¿Pausar el acceso de <strong>{student.nombre}</strong>? Pierde Pro mientras esté
+              pausado.
+            </>
+          )
+        }
+        confirmLabel={isPaused ? "Sí, reactivar" : "Sí, pausar"}
+        onCancel={close}
+        onConfirm={doPauseToggle}
+      />
 
-      <Modal open={modal === "reset"} onClose={() => setModal(null)}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="lock" size={20} color="#6C0820" /> Resetear contraseña
-        </h2>
-        <p style={modalSubStyle}>
-          Se asignará la contraseña temporal <strong>flightpath123</strong> a la cuenta{" "}
-          <strong>{student.email}</strong>. Pídele que la cambie al entrar.
-        </p>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button onClick={() => setModal(null)} style={cancelBtnStyle}>
-            Cancelar
-          </button>
-          <button
-            onClick={doReset}
-            style={{
-              ...confirmBtnStyle,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <Icon n="lock" size={16} /> Resetear contraseña
-          </button>
-        </div>
-      </Modal>
-
-      {/* ───────── Hero ───────── */}
+      {/* ───────── Encabezado ───────── */}
       <div
         style={{
-          background: "linear-gradient(135deg,#0A1B33,#14233F)",
-          borderRadius: 18,
-          padding: "24px 28px",
+          ...cardStyle,
           display: "flex",
+          gap: 16,
           alignItems: "center",
-          gap: 20,
-          marginBottom: 22,
-          position: "relative",
-          overflow: "hidden",
           flexWrap: "wrap",
+          marginBottom: 14,
+          background: "linear-gradient(135deg,#0A1B33,#14233F)",
         }}
       >
         <div
+          aria-hidden="true"
           style={{
-            position: "absolute",
-            top: -50,
-            right: -50,
-            width: 180,
-            height: 180,
-            background: "radial-gradient(circle,rgba(90,134,203,.2) 0%,transparent 70%)",
-            borderRadius: "50%",
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          style={{
-            width: 72,
-            height: 72,
+            width: 60,
+            height: 60,
             borderRadius: "50%",
             background: "linear-gradient(135deg,#C7A052,#5A86CB)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            fontFamily: "'Bricolage Grotesque', sans-serif",
-            fontSize: "1.6rem",
+            fontSize: "1.3rem",
             fontWeight: 900,
-            color: "white",
-            border: "3px solid rgba(255,255,255,.2)",
+            color: "#fff",
             flexShrink: 0,
-            zIndex: 1,
           }}
         >
           {initials}
         </div>
-        <div style={{ flex: 1, zIndex: 1, minWidth: 180 }}>
-          <div
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <h1
             style={{
-              fontFamily: "'Bricolage Grotesque', sans-serif",
-              fontSize: "1.4rem",
-              color: "white",
-              fontWeight: 900,
-              marginBottom: 3,
+              fontFamily: "'Instrument Serif', serif",
+              fontSize: "1.6rem",
+              color: "#FFFFFF",
+              fontWeight: 400,
+              lineHeight: 1.1,
+              margin: 0,
+              overflowWrap: "anywhere",
             }}
           >
-            {student.nombre}
-          </div>
-          <div style={{ fontSize: ".8rem", color: "rgba(255,255,255,.5)", marginBottom: 8 }}>
+            {student.nombre || "Sin nombre"}
+          </h1>
+          <div
+            style={{
+              fontSize: ".8rem",
+              color: "#B8C5DA",
+              margin: "3px 0 8px",
+              overflowWrap: "anywhere",
+            }}
+          >
             {student.email}
             {student.whatsapp ? ` · ${student.whatsapp}` : ""}
           </div>
-          <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-            <span
-              style={{
-                padding: "3px 10px",
-                borderRadius: 20,
-                fontSize: ".7rem",
-                fontWeight: 700,
-                background: "rgba(231,76,60,.35)",
-                color: "#6C0820",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <Icon n="plane" size={13} /> {student.planNombre}
-            </span>
-            <span
-              style={{
-                padding: "3px 10px",
-                borderRadius: 20,
-                fontSize: ".7rem",
-                fontWeight: 700,
-                background: "rgba(255,255,255,.1)",
-                color: "rgba(255,255,255,.8)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <Icon n="flame" size={13} /> {streak} {streak === 1 ? "día" : "días"} de racha
-            </span>
-            <span
-              style={{
-                padding: "3px 10px",
-                borderRadius: 20,
-                fontSize: ".7rem",
-                fontWeight: 700,
-                background: `${accessColor}33`,
-                color: "white",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 99,
-                  background: accessColor,
-                  display: "inline-block",
-                }}
-              />
-              {accessLabel}
-            </span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <SegmentBadge k={k} />
+            <Badge
+              text={`Estado: ${ACCESS_STATUS_LABEL[student.accessStatus] ?? student.accessStatus}`}
+              color="#93A4BF"
+            />
+            {student.deactivatedAt && <Badge text="Baja solicitada" color="#e74c3c" />}
             {comunidad && (
               <span
                 className="cm-root"
                 title="Indicativo con el que aparece en Comunidad"
                 style={{
-                  padding: "3px 10px 3px 4px",
-                  borderRadius: 20,
-                  fontSize: ".7rem",
-                  fontWeight: 700,
-                  background: "rgba(255,255,255,.1)",
-                  color: "rgba(255,255,255,.9)",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: 6,
+                  gap: 5,
+                  padding: "2px 9px 2px 3px",
+                  borderRadius: 20,
+                  background: "rgba(255,255,255,.08)",
+                  fontSize: ".7rem",
+                  fontWeight: 700,
+                  color: "#DCE4F0",
                 }}
               >
                 <Insignia callsign={comunidad.callsign} size={18} />
                 <Callsign texto={comunidad.callsign} />
-                <span style={{ opacity: 0.6 }}>
+                <span style={{ opacity: 0.7 }}>
                   · {comunidad.privacidad === "nombre" ? "público" : "anónimo"}
                 </span>
               </span>
             )}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 20, zIndex: 1, flexShrink: 0 }}>
-          {heroStats.map((s) => (
-            <div key={s.lab} style={{ textAlign: "center" }}>
-              <div
-                style={{
-                  fontFamily: "'Bricolage Grotesque', sans-serif",
-                  fontSize: "1.4rem",
-                  fontWeight: 900,
-                  color: "white",
-                  lineHeight: 1,
-                }}
-              >
-                {s.num}
-              </div>
-              <div style={{ fontSize: ".65rem", color: "rgba(255,255,255,.4)", marginTop: 2 }}>
-                {s.lab}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ───────── Plan card ───────── */}
-      <div
-        style={{
-          background: "linear-gradient(135deg,#C7A052,#5A86CB)",
-          borderRadius: 14,
-          padding: "18px 20px",
-          marginBottom: 20,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 10,
-            marginBottom: 4,
-          }}
-        >
-          <div>
-            <h3
-              style={{
-                fontSize: "1rem",
-                fontWeight: 700,
-                color: "white",
-                marginBottom: 2,
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-              }}
-            >
-              <Icon n="plane" size={17} /> {student.planNombre} — {accessLabel}
-            </h3>
-            <p style={{ fontSize: ".78rem", color: "rgba(255,255,255,.7)" }}>
-              Desde el {fmtDate(student.accessStart)} ·{" "}
-              {student.accessEnd
-                ? `Vence el ${fmtDate(student.accessEnd)}`
-                : "Sin fecha de vencimiento"}
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              onClick={() => setModal("extend")}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 8,
-                fontSize: ".78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                fontFamily: "'Manrope', sans-serif",
-                background: "#0A1B33",
-                color: "#B8C5DA",
-                border: "none",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Icon n="calendar" size={15} /> Extender acceso
-            </button>
-            <button
-              onClick={() => setModal("change")}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 8,
-                fontSize: ".78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                fontFamily: "'Manrope', sans-serif",
-                background: "rgba(255,255,255,.15)",
-                color: "white",
-                border: "1px solid rgba(255,255,255,.3)",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Icon n="refresh" size={15} /> Cambiar plan
-            </button>
-            <button
-              onClick={() => setModal("fechas")}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 8,
-                fontSize: ".78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                fontFamily: "'Manrope', sans-serif",
-                background: "rgba(255,255,255,.15)",
-                color: "white",
-                border: "1px solid rgba(255,255,255,.3)",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Icon n="pencil" size={15} /> Editar fechas
-            </button>
-            {student.accessStatus === "cancelado" || student.accessStatus === "vencido" ? (
-              <button
-                onClick={doActivate}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 8,
-                  fontSize: ".78rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontFamily: "'Manrope', sans-serif",
-                  background: "rgba(46,204,113,.25)",
-                  color: "#d5ffe6",
-                  border: "1px solid rgba(46,204,113,.4)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Icon n="play" size={15} /> Activar acceso
-              </button>
-            ) : (
-              <button
-                onClick={doPauseToggle}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 8,
-                  fontSize: ".78rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontFamily: "'Manrope', sans-serif",
-                  background: "rgba(255,255,255,.15)",
-                  color: "white",
-                  border: "1px solid rgba(255,255,255,.3)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Icon n={isPaused ? "play" : "pause"} size={15} />{" "}
-                {isPaused ? "Reactivar" : "Pausar"}
-              </button>
-            )}
-            <button
-              onClick={() => setModal("cancel")}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 8,
-                fontSize: ".78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                fontFamily: "'Manrope', sans-serif",
-                background: "rgba(231,76,60,.2)",
-                color: "#ffaaaa",
-                border: "1px solid rgba(231,76,60,.3)",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Icon n="close" size={15} /> Cancelar
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ───────── Garantía card ───────── */}
-      <div
-        style={{
-          background: "rgba(243,156,18,.06)",
-          border: "2px solid rgba(243,156,18,.2)",
-          borderRadius: 12,
-          padding: "14px 16px",
-          marginBottom: 20,
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 12,
-        }}
-      >
-        <div style={{ flexShrink: 0, display: "flex", alignItems: "center" }}>
-          <Icon n="alert" size={24} color="#f39c12" />
-        </div>
-        <div style={{ flex: 1 }}>
-          <h4 style={{ fontSize: ".88rem", fontWeight: 700, color: "#8a6000", marginBottom: 3 }}>
-            Garantía de mejora disponible
-          </h4>
-          <p style={{ fontSize: ".78rem", color: "#a07800", lineHeight: 1.5 }}>
-            Si {firstName} completó su ruta de estudio pero no ha alcanzado el 80% en el simulador,
-            la garantía de FlightPath te permite extenderle el acceso 30 días sin costo adicional.
-          </p>
-        </div>
-        <button
-          onClick={() => setModal("garantia")}
-          style={{
-            padding: "8px 16px",
-            background: "#f39c12",
-            color: "white",
-            border: "none",
-            borderRadius: 8,
-            fontSize: ".8rem",
-            fontWeight: 700,
-            cursor: "pointer",
-            fontFamily: "'Manrope', sans-serif",
-            flexShrink: 0,
-            whiteSpace: "nowrap",
-          }}
-        >
-          Activar garantía
-        </button>
-      </div>
-
-      {/* ───────── Quick actions ───────── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-          gap: 10,
-          marginBottom: 20,
-        }}
-      >
-        {[
-          {
-            icon: "chat" as FPIconName,
-            label: "WhatsApp",
-            sub: "Enviar mensaje",
-            action: () => setModal("wa" as ModalType),
-            hoverColor: "#25D366",
-          },
-          {
-            icon: "calendar" as FPIconName,
-            label: "Extender",
-            sub: "Más días de acceso",
-            action: () => setModal("extend" as ModalType),
-            hoverColor: "#C7A052",
-          },
-          {
-            icon: "lock" as FPIconName,
-            label: "Contraseña",
-            sub: "Resetear acceso",
-            action: () => setModal("reset" as ModalType),
-            hoverColor: "#C7A052",
-          },
-        ].map((qa) => (
-          <button
-            key={qa.label}
-            onClick={qa.action}
-            style={{
-              padding: "14px 10px",
-              borderRadius: 12,
-              border: "2px solid rgba(199,160,82,.28)",
-              background: "#0A1B33",
-              cursor: "pointer",
-              fontFamily: "'Manrope', sans-serif",
-              textAlign: "center",
-              transition: "all .2s",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = qa.hoverColor;
-              e.currentTarget.style.transform = "translateY(-2px)";
-              e.currentTarget.style.boxShadow = "0 6px 16px rgba(199,160,82,.14)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "rgba(255,255,255,.10)";
-              e.currentTarget.style.transform = "none";
-              e.currentTarget.style.boxShadow = "none";
-            }}
-          >
-            <div style={{ marginBottom: 5, display: "flex", justifyContent: "center" }}>
-              <Icon n={qa.icon} size={22} color="#FFFFFF" />
-            </div>
-            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#FFFFFF" }}>{qa.label}</div>
-            <div style={{ fontSize: ".66rem", color: "#93A4BF", marginTop: 2 }}>{qa.sub}</div>
-          </button>
-        ))}
-      </div>
-
-      {/* ───────── Estadísticas académicas (PRD 9.4) ───────── */}
-      <div style={{ ...cardStyle, marginBottom: 20 }}>
-        <div style={cardHeadStyle}>
-          <Icon n="stats" size={15} /> Estadísticas académicas
-        </div>
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))",
-            gap: 12,
+            gridTemplateColumns: "repeat(2, minmax(110px, 1fr))",
+            gap: "8px 18px",
+            flex: "1 1 260px",
           }}
         >
-          {[
-            { lab: "Avance del curso", val: `${stats?.courseProgress ?? 0}%` },
-            {
-              lab: "Preparación estimada",
-              val:
-                stats?.readiness !== null && stats?.readiness !== undefined
-                  ? `${stats.readiness}%`
-                  : "—",
-            },
-            { lab: "Racha", val: `${streak} ${streak === 1 ? "día" : "días"}` },
-            { lab: "Tiempo de estudio", val: `${stats?.studyHours ?? 0} h` },
-            { lab: "Preguntas respondidas", val: String(stats?.answered ?? 0) },
-            {
-              lab: "Promedio de aciertos",
-              val:
-                stats?.avgScore !== null && stats?.avgScore !== undefined
-                  ? `${stats.avgScore}%`
-                  : "—",
-            },
-            { lab: "Cuestionarios", val: String(stats?.quizCount ?? 0) },
-            { lab: "Simuladores", val: String(stats?.simCount ?? 0) },
-            { lab: "Learning Paths completados", val: String(stats?.temasDone ?? 0) },
-            { lab: "Clases vistas", val: String(stats?.clasesVistas ?? 0) },
-            { lab: "Flashcards dominadas", val: String(stats?.flashDominadas ?? 0) },
-          ].map((s) => (
-            <div
-              key={s.lab}
-              style={{ background: "rgba(61,93,145,.04)", borderRadius: 10, padding: "10px 12px" }}
-            >
+          <Field label="Registro">{fmtDate(student.createdAt)}</Field>
+          <Field label="Último acceso">{timeAgo(student.lastAccess)}</Field>
+          <Field label="Vencimiento">
+            <span style={{ color: daysLeftColor(k) }}>{daysLeftText(k)}</span>
+          </Field>
+          <Field label="Racha">
+            {streak} {streak === 1 ? "día" : "días"}
+          </Field>
+        </div>
+      </div>
+
+      <WarningsNotice k={k} />
+      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
+
+      {/* ───────── Plan / Facturación ───────── */}
+      <div style={twoCol}>
+        <Card icon="shield" title="Plan y acceso">
+          <PlanAccessFields u={student} k={k} />
+        </Card>
+        <Card icon="doc" title="Facturación">
+          <StripeFields sub={sub} subs={subs} />
+          <div style={{ ...cardHeadStyle, marginTop: 16, marginBottom: 8 }}>
+            Eventos recientes de facturación
+          </div>
+          {audit.state === "demo" && <p style={muted}>Sin datos en modo demo.</p>}
+          {audit.state === "loading" && <LoadingLine text="Consultando bitácora…" />}
+          {audit.state === "error" && (
+            <p style={{ ...muted, color: "#ff8a7d" }}>Sin datos: {audit.error}</p>
+          )}
+          {audit.state === "ok" && audit.rows.length === 0 && (
+            <p style={muted}>Sin eventos de facturación registrados.</p>
+          )}
+          {audit.state === "ok" &&
+            audit.rows.map((r) => (
               <div
+                key={r.id}
                 style={{
-                  fontFamily: "'Bricolage Grotesque', sans-serif",
-                  fontSize: "1.1rem",
-                  fontWeight: 900,
-                  color: "#FFFFFF",
+                  display: "flex",
+                  gap: 8,
+                  padding: "6px 0",
+                  borderBottom: "1px solid rgba(147,164,191,.08)",
+                  fontSize: ".76rem",
+                  flexWrap: "wrap",
                 }}
               >
-                {s.val}
+                <span style={{ color: r.ok ? "#2ecc71" : "#ff8a7d", fontWeight: 700 }}>
+                  {r.ok ? "✓" : "✕"}
+                </span>
+                <span style={{ color: "#FFFFFF", fontWeight: 600 }}>
+                  {BILLING_EVENT_LABEL[r.event] ?? r.event}
+                </span>
+                <span style={{ color: "#93A4BF" }}>
+                  {r.source} · {r.environment}
+                </span>
+                <span style={{ color: "#93A4BF", marginLeft: "auto" }}>
+                  {fmtDateTime(r.created_at)}
+                </span>
+                {r.message && (
+                  <span style={{ color: "#93A4BF", flexBasis: "100%" }}>{r.message}</span>
+                )}
               </div>
-              <div style={{ fontSize: ".66rem", color: "#93A4BF", marginTop: 2 }}>{s.lab}</div>
-            </div>
-          ))}
+            ))}
+        </Card>
+      </div>
+
+      {/* ───────── Acciones agrupadas ───────── */}
+      <Card icon="settings" title="Acciones de administración">
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+            gap: 14,
+          }}
+        >
+          <ActionGroup title="Acceso Pro">
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("extend")}>
+              <Icon n="calendar" size={14} /> Extender
+            </button>
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("garantia")}>
+              <Icon n="shield" size={14} /> Garantía
+            </button>
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("change")}>
+              <Icon n="refresh" size={14} /> Cambiar plan
+            </button>
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("fechas")}>
+              <Icon n="pencil" size={14} /> Editar fechas
+            </button>
+          </ActionGroup>
+          <ActionGroup title="Contacto y cuenta">
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("wa")}>
+              <Icon n="chat" size={14} /> WhatsApp
+            </button>
+            <button type="button" style={smallBtnStyle} onClick={() => setModal("reset")}>
+              <Icon n="lock" size={14} /> Resetear contraseña
+            </button>
+          </ActionGroup>
+          <ActionGroup title="Zona de riesgo">
+            {isOff ? (
+              <button
+                type="button"
+                style={{ ...smallBtnStyle, color: "#7be3a6", borderColor: "rgba(46,204,113,.4)" }}
+                onClick={doActivate}
+              >
+                <Icon n="play" size={14} /> Activar acceso
+              </button>
+            ) : (
+              <button
+                type="button"
+                style={isPaused ? smallBtnStyle : dangerBtnStyle}
+                onClick={() => setModal("pause")}
+              >
+                <Icon n={isPaused ? "play" : "pause"} size={14} />{" "}
+                {isPaused ? "Reactivar" : "Pausar"}
+              </button>
+            )}
+            {student.accessStatus !== "cancelado" && (
+              <button type="button" style={dangerBtnStyle} onClick={() => setModal("cancel")}>
+                <Icon n="close" size={14} /> Cancelar acceso
+              </button>
+            )}
+          </ActionGroup>
+        </div>
+      </Card>
+
+      {/* ───────── Actividad ───────── */}
+      <Card icon="stats" title="Actividad y desempeño">
+        <div style={fieldGridStyle}>
+          <Field label="Cuestionarios">{stats.quizCount}</Field>
+          <Field label="Simuladores">
+            {stats.simCount}
+            {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
+          </Field>
+          <Field label="Promedio de aciertos">
+            {stats.avgScore !== null ? `${stats.avgScore}%` : "—"}
+          </Field>
+          <Field label="Preguntas respondidas">{stats.answered}</Field>
+          <Field label="Preparación estimada">
+            {stats.readiness !== null ? `${stats.readiness}%` : "—"}
+          </Field>
+          <Field label="Avance del curso">{stats.courseProgress}%</Field>
+          <Field label="AON">{toolText(tools.aon)}</Field>
+          <Field label="Inglés">{toolText(tools.ingles)}</Field>
+          <Field label="COMPASS">{toolText(tools.compass)}</Field>
+          <Field label="Tiempo de estudio">{stats.studyHours} h</Field>
+          <Field label="Learning Paths">{stats.temasDone} completados</Field>
+          <Field label="Clases / flashcards">
+            {stats.clasesVistas} clases · {stats.flashDominadas} dominadas
+          </Field>
+          <Field label="FlightPoints">
+            {community.state === "demo"
+              ? "Sin datos (demo)"
+              : comunidad
+                ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} · ${comunidad.logros} logros`
+                : community.state === "loading"
+                  ? "Cargando…"
+                  : "—"}
+          </Field>
+          <Field label="Comunidad">
+            {community.state === "demo"
+              ? "Sin datos (demo)"
+              : comunidad
+                ? `${comunidad.callsign} · ${comunidad.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}${comunidad.privacidadElegida ? "" : " (aún no elige)"}`
+                : community.state === "loading"
+                  ? "Cargando…"
+                  : "Sin perfil de Comunidad"}
+          </Field>
         </div>
         {(() => {
-          const conDatos = [...rutas.ciaac, ...rutas.lineaAerea].filter(
-            (m) => m.avg !== null,
-          );
+          const conDatos = [...rutas.ciaac, ...rutas.lineaAerea].filter((m) => m.avg !== null);
           if (conDatos.length === 0) return null;
           const fuerte = conDatos.reduce((a, b) => ((a.avg ?? 0) >= (b.avg ?? 0) ? a : b));
           const debil = conDatos.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b));
           return (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-              <span
-                style={{
-                  padding: "5px 12px",
-                  borderRadius: 20,
-                  fontSize: ".74rem",
-                  fontWeight: 700,
-                  background: "rgba(46,204,113,.12)",
-                  color: "#1a7a4a",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                }}
-              >
-                <Icon n="arrowUp" size={13} /> Materia más fuerte: {fuerte.name} ({fuerte.avg}%)
-              </span>
+              <Badge text={`Más fuerte: ${fuerte.name} (${fuerte.avg}%)`} color="#2ecc71" />
               {debil.key !== fuerte.key && (
-                <span
-                  style={{
-                    padding: "5px 12px",
-                    borderRadius: 20,
-                    fontSize: ".74rem",
-                    fontWeight: 700,
-                    background: "rgba(231,76,60,.1)",
-                    color: "#c0392b",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                  }}
-                >
-                  <Icon n="arrowDown" size={13} /> Materia más débil: {debil.name} ({debil.avg}%)
-                </span>
+                <Badge text={`Más débil: ${debil.name} (${debil.avg}%)`} color="#e74c3c" />
               )}
             </div>
           );
         })()}
-      </div>
+      </Card>
 
-      {/* ───────── Two col: Info + Activity ───────── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))",
-          gap: 18,
-          marginBottom: 20,
-        }}
-      >
-        {/* Info personal */}
-        <div style={cardStyle}>
-          <div style={cardHeadStyle}>
-            <Icon n="user" size={15} /> Información personal
+      {/* ───────── Info + actividad reciente ───────── */}
+      <div style={twoCol}>
+        <Card icon="user" title="Información personal">
+          <div style={fieldGridStyle}>
+            <Field label="WhatsApp">{student.whatsapp || "—"}</Field>
+            <Field label="Escuela">{student.escuela || "—"}</Field>
+            <Field label="Perfil CIAAC">{student.perfilCiaac || "—"}</Field>
+            <Field label="Fecha de examen">
+              {student.fechaCiaac ? fmtDate(student.fechaCiaac) : "—"}
+            </Field>
           </div>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-              gap: 12,
-            }}
-          >
-            {infoFields.map((f) => (
-              <div key={f.label}>
-                <span
-                  style={{
-                    fontSize: ".72rem",
-                    fontWeight: 700,
-                    color: "#93A4BF",
-                    display: "block",
-                    marginBottom: 4,
-                    textTransform: "uppercase",
-                    letterSpacing: ".4px",
-                  }}
-                >
-                  {f.label}
-                </span>
-                <div
-                  style={{
-                    fontSize: ".86rem",
-                    color: "#FFFFFF",
-                    fontWeight: 500,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {f.value}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Actividad reciente */}
-        <div style={cardStyle}>
-          <div style={{ ...cardHeadStyle, marginBottom: 4 }}>
-            <Icon n="clock" size={15} /> Actividad reciente
-          </div>
+        </Card>
+        <Card icon="clock" title="Actividad reciente">
           {activity.length === 0 ? (
-            <p style={{ fontSize: ".82rem", color: "#93A4BF", marginTop: 10 }}>
-              Sin actividad registrada todavía.
-            </p>
+            <p style={muted}>Sin actividad registrada todavía.</p>
           ) : (
             activity.map((a, i) => {
               const vis = activityVisual(a.kind);
@@ -1270,15 +984,15 @@ function AdminPerfilPage() {
                     display: "flex",
                     alignItems: "center",
                     gap: 10,
-                    padding: "9px 0",
+                    padding: "8px 0",
                     borderBottom:
-                      i < activity.length - 1 ? "1px solid rgba(61,93,145,.05)" : undefined,
+                      i < activity.length - 1 ? "1px solid rgba(147,164,191,.08)" : undefined,
                   }}
                 >
                   <div
                     style={{
-                      width: 30,
-                      height: 30,
+                      width: 28,
+                      height: 28,
                       borderRadius: 8,
                       display: "flex",
                       alignItems: "center",
@@ -1287,15 +1001,14 @@ function AdminPerfilPage() {
                       background: vis.bg,
                     }}
                   >
-                    <Icon n={vis.icon} size={16} color="#FFFFFF" />
+                    <Icon n={vis.icon} size={15} color="#FFFFFF" />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
-                        fontSize: ".82rem",
+                        fontSize: ".8rem",
                         fontWeight: 600,
                         color: "#FFFFFF",
-                        marginBottom: 1,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1303,35 +1016,23 @@ function AdminPerfilPage() {
                     >
                       {a.label}
                     </div>
-                    <div style={{ fontSize: ".72rem", color: "#93A4BF" }}>
-                      {a.durationMin > 0 ? `${a.durationMin} min` : "—"}
+                    <div style={{ fontSize: ".7rem", color: "#93A4BF" }}>
+                      {a.durationMin > 0 ? `${a.durationMin} min · ` : ""}
+                      {timeAgo(a.date)}
                     </div>
                   </div>
-                  <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    <div
-                      style={{
-                        fontFamily: "'Bricolage Grotesque', sans-serif",
-                        fontSize: ".95rem",
-                        fontWeight: 900,
-                        color: scoreColor(a.score),
-                      }}
-                    >
-                      {a.score !== null ? `${a.score}%` : "—"}
-                    </div>
-                    <div style={{ fontSize: ".68rem", color: "#93A4BF" }}>{timeAgo(a.date)}</div>
+                  <div style={{ fontSize: ".86rem", fontWeight: 800, color: scoreColor(a.score) }}>
+                    {a.score !== null ? `${a.score}%` : "—"}
                   </div>
                 </div>
               );
             })
           )}
-        </div>
+        </Card>
       </div>
 
-      {/* ───────── Materias progress ───────── */}
-      <div style={{ ...cardStyle, marginBottom: 20 }}>
-        <div style={cardHeadStyle}>
-          <Icon n="book" size={15} /> Progreso por materia
-        </div>
+      {/* ───────── Progreso por materia ───────── */}
+      <Card icon="book" title="Progreso por materia">
         {(
           [
             { titulo: "CIAAC · materias", items: rutas.ciaac },
@@ -1351,9 +1052,9 @@ function AdminPerfilPage() {
             >
               {grupo.titulo}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {grupo.items.length === 0 ? (
-                <p style={{ fontSize: ".78rem", color: "#93A4BF" }}>Sin datos.</p>
+                <p style={muted}>Sin datos.</p>
               ) : (
                 grupo.items.map((m) => (
                   <div key={m.key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1361,7 +1062,7 @@ function AdminPerfilPage() {
                       style={{
                         fontSize: ".75rem",
                         color: "#FFFFFF",
-                        width: 170,
+                        width: "min(170px, 42%)",
                         flexShrink: 0,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -1388,7 +1089,6 @@ function AdminPerfilPage() {
                           borderRadius: 10,
                           background: barColor(m.avg),
                           width: `${m.avg ?? 0}%`,
-                          transition: "width .6s ease",
                         }}
                       />
                     </div>
@@ -1410,42 +1110,19 @@ function AdminPerfilPage() {
             </div>
           </div>
         ))}
-      </div>
+      </Card>
 
-      {/* ───────── Pilot Aptitude Trainer (Compass) ───────── */}
-      <CompassLogCard userId={student.id} style={{ ...cardStyle, marginBottom: 20 }} />
-
-      {/* ───────── Auditoría (cuestionarios + Yaris) ───────── */}
+      <CompassLogCard userId={student.id} style={{ ...cardStyle, marginBottom: 16 }} />
       <StudentAudit userId={student.id} />
 
       {/* ───────── Notas internas ───────── */}
-      <div style={{ ...cardStyle, marginBottom: 20 }}>
-        <div style={{ ...cardHeadStyle, marginBottom: 12 }}>
-          <Icon n="pencil" size={15} /> Notas internas
-        </div>
+      <Card icon="pencil" title="Notas internas">
         <textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
+          aria-label="Notas internas"
           placeholder="Agrega notas sobre este estudiante..."
-          style={{
-            width: "100%",
-            minHeight: 100,
-            border: "2px solid rgba(199,160,82,.28)",
-            borderRadius: 10,
-            padding: "12px 14px",
-            fontSize: ".85rem",
-            fontFamily: "'Manrope', sans-serif",
-            color: "#FFFFFF",
-            outline: "none",
-            resize: "vertical",
-            lineHeight: 1.6,
-          }}
-          onFocus={(e) => {
-            e.currentTarget.style.borderColor = "#C7A052";
-          }}
-          onBlur={(e) => {
-            e.currentTarget.style.borderColor = "rgba(255,255,255,.10)";
-          }}
+          style={{ ...inputStyle, minHeight: 100, resize: "vertical", lineHeight: 1.6 }}
         />
         <div
           style={{
@@ -1453,69 +1130,134 @@ function AdminPerfilPage() {
             alignItems: "center",
             justifyContent: "space-between",
             marginTop: 8,
+            gap: 8,
+            flexWrap: "wrap",
           }}
         >
           <span style={{ fontSize: ".72rem", color: "#93A4BF" }}>
-            Solo tú puedes ver estas notas
+            Solo el equipo de administración ve estas notas
           </span>
           <button
+            type="button"
             onClick={doSaveNotes}
+            disabled={notes === (student.notasInternas ?? "")}
             style={{
+              ...confirmBtnStyle,
+              flex: "none",
               padding: "7px 16px",
-              background: "#C7A052",
-              color: "white",
-              border: "none",
-              borderRadius: 7,
-              fontSize: ".78rem",
-              fontWeight: 700,
-              cursor: "pointer",
-              fontFamily: "'Manrope', sans-serif",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
+              opacity: notes === (student.notasInternas ?? "") ? 0.5 : 1,
             }}
           >
-            <Icon n="check" size={15} /> Guardar nota
+            Guardar nota
           </button>
         </div>
-      </div>
+      </Card>
 
-      {/* ───────── Historial de cambios ───────── */}
-      <div style={{ ...cardStyle, marginBottom: 20 }}>
-        <div style={cardHeadStyle}>
-          <Icon n="list" size={15} /> Historial de cambios
-        </div>
+      {/* ───────── Historial ───────── */}
+      <Card icon="list" title="Historial de cambios de acceso">
         {changes.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>Sin cambios registrados.</p>
+          <p style={muted}>Sin cambios registrados.</p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {changes.map((c, i) => (
-              <div
-                key={c.id}
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  padding: "8px 0",
-                  borderBottom:
-                    i < changes.length - 1 ? "1px solid rgba(61,93,145,.05)" : undefined,
-                  flexWrap: "wrap",
-                  alignItems: "baseline",
-                }}
-              >
-                <span style={{ fontSize: ".72rem", color: "#93A4BF", width: 160, flexShrink: 0 }}>
-                  {fmtDateTime(c.fecha)}
-                </span>
-                <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#FFFFFF" }}>
-                  {c.accion}
-                </span>
-                <span style={{ fontSize: ".78rem", color: "#93A4BF", flex: 1, minWidth: 160 }}>
-                  {c.detalle}
-                </span>
-              </div>
-            ))}
-          </div>
+          changes.map((c, i) => (
+            <div
+              key={c.id}
+              style={{
+                display: "flex",
+                gap: 10,
+                padding: "7px 0",
+                borderBottom:
+                  i < changes.length - 1 ? "1px solid rgba(147,164,191,.08)" : undefined,
+                flexWrap: "wrap",
+                alignItems: "baseline",
+              }}
+            >
+              <span style={{ fontSize: ".72rem", color: "#93A4BF", width: 160, flexShrink: 0 }}>
+                {fmtDateTime(c.fecha)}
+              </span>
+              <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#FFFFFF" }}>
+                {c.accion}
+              </span>
+              <span style={{ fontSize: ".78rem", color: "#93A4BF", flex: 1, minWidth: 160 }}>
+                {c.detalle}
+              </span>
+            </div>
+          ))
         )}
-      </div>
+      </Card>
     </AdminShell>
+  );
+}
+
+/* ───────────────────────── Piezas locales ───────────────────────── */
+
+const twoCol: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
+  gap: 14,
+  marginBottom: 0,
+};
+const muted: CSSProperties = { fontSize: ".8rem", color: "#93A4BF" };
+
+function Card({ icon, title, children }: { icon: FPIconName; title: string; children: ReactNode }) {
+  return (
+    <section style={{ ...cardStyle, marginBottom: 14, minWidth: 0 }}>
+      <h2 style={cardHeadStyle}>
+        <Icon n={icon} size={15} /> {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function ActionGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <div
+        style={{
+          fontSize: ".68rem",
+          fontWeight: 800,
+          color: "#C7A052",
+          textTransform: "uppercase",
+          letterSpacing: ".5px",
+          marginBottom: 8,
+        }}
+      >
+        {title}
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{children}</div>
+    </div>
+  );
+}
+
+function ModalButtons({
+  onCancel,
+  onConfirm,
+  label,
+  icon,
+}: {
+  onCancel: () => void;
+  onConfirm: () => void;
+  label: string;
+  icon: FPIconName;
+}) {
+  return (
+    <div style={{ display: "flex", gap: 10 }}>
+      <button type="button" onClick={onCancel} style={cancelBtnStyle}>
+        Cancelar
+      </button>
+      <button
+        type="button"
+        onClick={onConfirm}
+        style={{
+          ...confirmBtnStyle,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+        }}
+      >
+        <Icon n={icon} size={16} /> {label}
+      </button>
+    </div>
   );
 }

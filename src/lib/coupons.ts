@@ -38,13 +38,14 @@ export function accessCouponFor(code: string): AccessCoupon | null {
   return ACCESS_COUPONS.find((x) => x.code === c) ?? null;
 }
 
-export type CouponRejection = "desconocido" | "ya_usado" | "ya_es_pro" | "ya_pago";
+export type CouponRejection = "desconocido" | "ya_usado" | "ya_es_pro" | "ya_pago" | "ya_probo";
 
 export const COUPON_REJECTION_MESSAGE: Record<CouponRejection, string> = {
   desconocido: "Ese cupón no existe.",
   ya_usado: "Ya usaste este cupón en tu cuenta.",
   ya_es_pro: "Ya tienes FlightPath Pro activo, no necesitas el cupón.",
   ya_pago: "Este cupón es para quienes todavía no han probado FlightPath Pro.",
+  ya_probo: "Ya usaste tu prueba gratis de FlightPath Pro en esta cuenta.",
 };
 
 interface CouponProfile {
@@ -58,6 +59,12 @@ interface CouponProfile {
 /**
  * ¿Puede esta cuenta canjear el cupón? Una vez por cuenta y sólo para quien
  * no tiene Pro ni lo ha pagado antes (una suscripción o inscripción previa).
+ *
+ * Además de la marca `cupones`, una prueba ya vencida (`accessStatus:
+ * "prueba"`) también cierra el paso: la marca vive en `profiles.data` y el
+ * propio perfil la puede reescribir, mientras que `plan`/`accessStatus`/
+ * `accessEnd` sólo los cambia el servidor (trigger de `profiles`). Así, borrar
+ * `cupones` del perfil no regala otros 14 días.
  */
 export function couponRejection(
   code: string,
@@ -70,6 +77,7 @@ export function couponRejection(
   if ([coupon.code, ...(coupon.previousCodes ?? [])].some((c) => usados[c])) return "ya_usado";
   if (opts.hasActiveSubscription || hasPaidAccess(profile, opts.now)) return "ya_es_pro";
   if (profile.inscripcionPagada === true) return "ya_pago";
+  if (profile.accessStatus === "prueba") return "ya_probo";
   return null;
 }
 

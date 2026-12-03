@@ -3,6 +3,7 @@
  * (recorrido por la plataforma) de "Preparación estimada" (desempeño en
  * Cuestionarios y Simulador). No garantizan aprobación.
  */
+import { isExpiredTrial } from "@/lib/access";
 import { MATERIAS_DEF } from "./materias";
 import { LINEA_AEREA_OFICIAL, LINEA_AEREA_QUIZZES } from "./linea-aerea-meta";
 import { SUBJECT_TEMAS } from "@/modules/data/registry";
@@ -449,7 +450,10 @@ export function globalAnalytics(): GlobalAnalytics {
     });
   });
 
-  const activity = getActivity();
+  // Solo actividad de estudiantes: antes entraban también los eventos de las
+  // cuentas admin (que prueban la plataforma) e inflaban uso y actividad.
+  const studentIds = new Set(students.map((u) => u.id));
+  const activity = getActivity().filter((a) => studentIds.has(a.userId));
   const now = Date.now();
   const counts: Record<string, number> = {};
   let actividad7d = 0;
@@ -486,6 +490,10 @@ export function globalAnalytics(): GlobalAnalytics {
 /** Estado general sugerido de un estudiante para la lista del admin (PRD 9.3). */
 export function studentGeneralState(u: User): string {
   if (u.accessStatus === "vencido") return "Acceso vencido";
+  if (u.accessStatus === "cancelado") return "Acceso cancelado";
+  // Una prueba (14FLYFREE) que ya pasó su `accessEnd` conserva plan "paga" y
+  // estado "prueba" en el perfil: antes seguía diciendo "Acceso de prueba".
+  if (isExpiredTrial(u)) return "Prueba vencida";
   if (u.accessStatus === "prueba") return "Acceso de prueba";
   if (u.deactivatedAt) return "Eliminación pendiente";
   if (!isStudentActive(u)) {

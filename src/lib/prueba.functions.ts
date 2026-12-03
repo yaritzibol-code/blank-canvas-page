@@ -9,6 +9,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 
 const schema = z.object({
   tema: z.string().min(2).max(200),
@@ -63,13 +64,11 @@ export const explicaleAYaris = createServerFn({ method: "POST" })
     const pdata = (profileRow?.data ?? {}) as {
       plan?: string;
       accessStatus?: string;
+      accessEnd?: string | null;
       yarisTono?: "formal" | "normal" | "amiga";
     };
-    const isPro =
-      Boolean(isAdmin) ||
-      Boolean(hasSub) ||
-      (pdata.plan === "paga" &&
-        ["activo", "extendido", "prueba"].includes(pdata.accessStatus ?? "activo"));
+    // Misma regla que el resto del servidor: la prueba de 14 días vence en accessEnd.
+    const isPro = Boolean(isAdmin) || Boolean(hasSub) || hasPaidAccess(pdata);
     if (!isPro) return fail("sin_pro", "Este ejercicio es parte de FlightPath Pro.");
 
     const apiKey = process.env['OPENAI_API_KEY'];

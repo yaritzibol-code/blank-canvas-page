@@ -94,7 +94,9 @@ function PonmeAPruebaPage() {
         </Link>
       )}
 
-      {abierto === "explica" ? (
+      {/* Se re-evalúa en cada render: si la prueba de 14 días vence con el
+          ejercicio abierto, vuelve a la lista con el candado. */}
+      {abierto === "explica" && paid ? (
         <ExplicaleAYaris onSalir={() => setAbierto(null)} />
       ) : (
         <>

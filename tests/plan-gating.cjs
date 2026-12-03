@@ -138,6 +138,53 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(g.maxPlanLevel(trial, 1), Infinity);
   assert.equal(g.maxPlanLevel(expiredTrial, 1), 1);
 
+  /* ───────── Prueba vencida = Básica en cada candado ───────── */
+  const basicaLike = [free, expiredTrial];
+  for (const u of basicaLike) {
+    assert.equal(g.isPaid(u), false, `${u.id} isPaid`);
+    assert.equal(g.canUseAI(u), false, `${u.id} canUseAI`);
+    assert.equal(en(u, "practice", 1), true, `${u.id} Inglés L1`);
+    for (const lvl of [2, 3, 4, 5])
+      assert.equal(en(u, "practice", lvl), false, `${u.id} Inglés L${lvl}`);
+    assert.equal(en(u, "exam", 1), false, `${u.id} Inglés exam`);
+    assert.equal(en(u, "mock"), false, `${u.id} Inglés mock`);
+    assert.equal(aon(u, "practice", 1), true, `${u.id} AON N1`);
+    for (const lvl of [2, 3, 4, 5])
+      assert.equal(aon(u, "practice", lvl), false, `${u.id} AON N${lvl}`);
+    assert.equal(aon(u, "exam", 1), false, `${u.id} AON examen`);
+    assert.equal(cx(u, "practica", 1), true, `${u.id} COMPASS N1`);
+    for (const lvl of [2, 3, 4, 5])
+      assert.equal(cx(u, "practica", lvl), false, `${u.id} COMPASS N${lvl}`);
+    assert.equal(cx(u, "examen", 1), false, `${u.id} COMPASS examen`);
+    assert.equal(cx(u, "simulacro", 1), false, `${u.id} COMPASS simulacro`);
+    // Simulador: cuenta contra el tope mensual (el historial del stub está vacío).
+    const sim = g.canStartSimulator(u);
+    assert.equal(sim.allowed, true, `${u.id} 1.er simulador del mes`);
+    assert.equal(sim.limit, g.BASICA_SIMS_PER_MONTH, `${u.id} simulador con tope`);
+    assert.equal(g.temaLockState(u, ["t1", "t2"], "t2"), "locked_plan", `${u.id} LP tema 2`);
+  }
+  for (const u of fullAccess) {
+    assert.equal(g.isPaid(u), true, `${u.id} isPaid`);
+    assert.equal(g.canUseAI(u), true, `${u.id} canUseAI`);
+    const sim = g.canStartSimulator(u);
+    assert.equal(sim.allowed, true);
+    assert.equal(sim.limit, undefined, `${u.id} simulador sin tope`);
+  }
+  assert.equal(g.canStartSimulator(null).allowed, false);
+
+  /* ───────── Nombre del plan que se muestra ───────── */
+  assert.equal(g.planLabel(null), "");
+  assert.equal(g.planLabel({ ...free, planNombre: "Básica (gratis)" }), "Básica (gratis)");
+  assert.equal(g.planLabel({ ...pro, planNombre: "Pro Anual" }), "Pro Anual");
+  assert.equal(g.planLabel({ ...trial, planNombre: "Acceso de prueba" }), "Acceso de prueba");
+  assert.equal(
+    g.planLabel({ ...expiredTrial, planNombre: "Acceso de prueba" }),
+    g.BASICA_PLAN_LABEL,
+    "la prueba vencida ya no se anuncia como acceso de prueba",
+  );
+  assert.equal(g.planLabel({ ...admin, planNombre: "Administradora" }), "Administradora");
+  assert.equal(g.planLabel({ ...admin, planNombre: "" }), "Administradora");
+
   /* ───────── Pool fijo de preguntas ───────── */
   const q = (id, materia, fuente) => ({ id, materia, ...(fuente ? { fuente } : {}) });
   const bank = [];

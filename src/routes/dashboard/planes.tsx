@@ -39,7 +39,9 @@ import { syncPlanIfStale } from "@/lib/plan-sync";
 import { useRequireAuth } from "@/lib/store/hooks";
 import { supa } from "@/lib/store/cloud";
 import { AnnualUpsellModal } from "@/components/shared/AnnualUpsellModal";
-import { accessCouponFor } from "@/lib/coupons";
+import { COUPON_REJECTION_MESSAGE, accessCouponFor, couponRejection } from "@/lib/coupons";
+import { isExpiredTrial } from "@/lib/access";
+import { isPaid } from "@/lib/store/gating";
 import { redeemAccessCoupon } from "@/lib/coupons.functions";
 
 export const Route = createFileRoute("/dashboard/planes")({
@@ -187,13 +189,29 @@ function PlanesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkout, autoLaunched, ready, configured, subChecked, isProActive]);
 
+  /** Prueba de 14 días (14FLYFREE) vigente o ya vencida, según `accessEnd`. */
+  const pruebaActiva = !!user && user.accessStatus === "prueba" && isPaid(user);
+  const pruebaVencida = !!user && isExpiredTrial(user);
+  const fechaFinPrueba = user?.accessEnd
+    ? new Date(user.accessEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long" })
+    : null;
+
   /** Mensual: antes de abrir Stripe ofrece el anual una vez. */
   /** Cupón de acceso (YARIS…): activa Pro sin tarjeta en lugar de abrir el pago. */
   const cuponAcceso = accessCouponFor(cupon);
 
   async function canjearCupon() {
-    setLoading(true);
     setError(null);
+    // Aviso inmediato con el perfil local (segundo canje, prueba ya usada o
+    // Pro vigente). Sólo ahorra el viaje: el servidor vuelve a validarlo todo.
+    const local = user
+      ? couponRejection(cupon, user, { hasActiveSubscription: Boolean(isProActive) })
+      : null;
+    if (local && local !== "desconocido") {
+      setError(COUPON_REJECTION_MESSAGE[local]);
+      return;
+    }
+    setLoading(true);
     try {
       const result = await redeemAccessCoupon({ data: { code: cupon } });
       if ("error" in result) throw new Error(result.error);
@@ -481,6 +499,26 @@ function PlanesPage() {
           </div>
         </div>
 
+        {!cuponOk && (pruebaActiva || pruebaVencida) && (
+          <div
+            role="status"
+            style={{
+              background: "var(--fd-panel, #FFF8E6)",
+              border: "1px solid #E7C873",
+              color: "var(--fd-text, #5C4310)",
+              padding: 14,
+              borderRadius: "var(--fd-radius, 12px)",
+              marginBottom: 20,
+              fontSize: 14,
+              fontWeight: 600,
+            }}
+          >
+            {pruebaActiva
+              ? `Tienes FlightPath Pro gratis (Acceso de prueba)${fechaFinPrueba ? ` hasta el ${fechaFinPrueba}` : ""}. Al terminar vuelves a la versión gratuita; puedes suscribirte cuando quieras.`
+              : `Tu prueba gratis de FlightPath Pro terminó${fechaFinPrueba ? ` el ${fechaFinPrueba}` : ""}. Ahora tienes la Básica: suscríbete para recuperar el acceso completo.`}
+          </div>
+        )}
+
         {cuponOk && (
           <div role="status" style={{ background: "var(--fd-panel, #E7F6EE)", border: "1px solid #86D3A8", color: "#14603A", padding: 14, borderRadius: "var(--fd-radius, 12px)", marginBottom: 20, fontSize: 14, fontWeight: 600 }}>
             ¡Listo! Tienes FlightPath Pro gratis por {cuponOk.days} días, hasta el{" "}
@@ -507,7 +545,7 @@ function PlanesPage() {
               <li style={{ display: "flex", alignItems: "center", gap: 8 }}><Icon n="close" size={15} color="#c0392b" /> Sin módulos avanzados</li>
             </ul>
             <button disabled style={{ width: "100%", background: "var(--fd-panel, #F3F4F6)", color: "var(--fd-muted, #4A5872)", border: "none", padding: "12px 20px", borderRadius: "var(--fd-radius, 12px)", fontWeight: 700, fontSize: 14 }}>
-              {isProActive ? "Plan gratuito" : "Plan actual"}
+              {isProActive || pruebaActiva ? "Plan gratuito" : "Plan actual"}
             </button>
           </div>
 

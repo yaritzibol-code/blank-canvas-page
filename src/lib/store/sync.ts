@@ -203,6 +203,13 @@ function profileToUser(row: {
 }): User {
   const d = (row.data ?? {}) as Partial<User>;
   const now = new Date().toISOString();
+  /**
+   * Fechas que faltan en el perfil: para la propia cuenta se completan con
+   * "ahora" (y se suben, como antes). Para las cuentas ajenas que ve la admin
+   * se dejan vacías: rellenarlas con "ahora" hacía que cada perfil sin
+   * `lastAccess`/`createdAt` contara como activo y como alta de hoy.
+   */
+  const unknownDate = row.id === sessionUserId ? now : "";
   return {
     /**
      * Se parte de lo guardado y luego se normalizan los campos obligatorios.
@@ -229,8 +236,8 @@ function profileToUser(row: {
     accessStatus: d.accessStatus ?? "activo",
     accessStart: d.accessStart ?? now,
     accessEnd: d.accessEnd ?? null,
-    createdAt: d.createdAt ?? now,
-    lastAccess: d.lastAccess ?? now,
+    createdAt: d.createdAt ?? unknownDate,
+    lastAccess: d.lastAccess ?? unknownDate,
     marketingOptIn: d.marketingOptIn ?? false,
     onboardingDone: d.onboardingDone ?? false,
     deactivatedAt: d.deactivatedAt ?? null,
@@ -351,8 +358,15 @@ async function hydrateLive(): Promise<void> {
   const outdated = (key: string) => (lastPushOk.get(key) ?? 0) >= startedAt;
 
   // 2) Perfiles (el estudiante recibe solo el suyo; la admin, todos)
-  const { data: profRows } = await s.from("profiles").select("id,email,role,data");
-  if (profRows && profRows.length > 0) {
+  // Paginado: PostgREST corta cada respuesta en ~1000 filas y con "replace"
+  // las cuentas que no llegaban desaparecían de la lista de la admin.
+  const { data: profRows, error: profErr } = await fetchAll<{
+    id: string;
+    email: string;
+    role: string;
+    data: Record<string, unknown>;
+  }>((from, to) => s.from("profiles").select("id,email,role,data").order("id").range(from, to));
+  if (!profErr && profRows.length > 0) {
     const users = profRows.map(profileToUser);
     if (!outdated("users")) applyRemoteRows("users", users as unknown as Row[], "replace");
     // Completa el perfil recién creado por el trigger (solo trae nombre).
@@ -593,7 +607,20 @@ const CAMPOS_DE_FACTURACION = [
   "accessStart",
   "flashOffer",
   "ofertaPro",
+  // También del servidor: el canje de cupones de acceso (14FLYFREE) y el
+  // webhook (inscripción pagada). Una copia local vieja sin ellos los borraba
+  // y la cuenta podía volver a canjear la prueba.
+  "cupones",
+  "inscripcionPagada",
 ] as const;
+
+/**
+ * Campos que sólo escribe el servidor (canje de cupones, webhook de Stripe,
+ * ofertas). Ni la propia cuenta ni la administración los editan desde la app,
+ * así que al subir el perfil de otra cuenta siempre se conserva el valor de la
+ * nube.
+ */
+const CAMPOS_SOLO_SERVIDOR = ["flashOffer", "ofertaPro", "cupones", "inscripcionPagada"] as const;
 
 /**
  * Sesión con la que se sube: se toma al pedir la subida, no al ejecutarla.
@@ -624,11 +651,33 @@ async function pushProfiles(users: User[], ctx: PushCtx): Promise<{ error: unkno
     propioRemoto = (data?.data ?? null) as Record<string, unknown> | null;
   }
 
+  // Cuando la administración guarda el perfil de OTRA cuenta, el plan y las
+  // fechas sí son suyos de editar, pero los campos que sólo escribe el
+  // servidor (cupones canjeados, inscripción pagada, ofertas) se conservan
+  // de la nube: una copia local vieja los borraría.
+  const ajenos = candidatos.filter((u) => u.id !== uid).map((u) => u.id);
+  const remotosAjenos = new Map<string, Record<string, unknown>>();
+  if (ajenos.length > 0) {
+    const { data } = await s.from("profiles").select("id,data").in("id", ajenos);
+    for (const row of (data ?? []) as { id: string; data: unknown }[]) {
+      if (row.data && typeof row.data === "object") {
+        remotosAjenos.set(row.id, row.data as Record<string, unknown>);
+      }
+    }
+  }
+
   const rows = candidatos.map((u) => {
     const data = userToProfileData(u);
     if (u.id === uid && propioRemoto) {
       for (const campo of CAMPOS_DE_FACTURACION) {
         if (campo in propioRemoto) data[campo] = propioRemoto[campo];
+      }
+    } else {
+      const remoto = remotosAjenos.get(u.id);
+      if (remoto) {
+        for (const campo of CAMPOS_SOLO_SERVIDOR) {
+          if (campo in remoto) data[campo] = remoto[campo];
+        }
       }
     }
     return { id: u.id, email: u.email, role: u.role, data };
