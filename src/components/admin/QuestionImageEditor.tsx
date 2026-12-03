@@ -1,5 +1,13 @@
+/**
+ * Imágenes de una pregunta del Banco: vista previa, cambiar, quitar y añadir.
+ * Los cambios se suben al guardar la pregunta (`prepareQuestionImages`).
+ *
+ * Estilos: clases `adm-qi-*` de `ui-extra-content.css` (las carga el Banco a
+ * través de `ui-extra-content.tsx`; este archivo no importa CSS para que su
+ * test pueda empaquetarlo).
+ */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { labelStyle, secondaryBtnStyle } from "./AdminShell";
+import { Icon } from "@/components/ui/fp-icon";
 import { supa } from "@/lib/store/cloud";
 import { questionImageBucket, questionImageFileError } from "@/lib/question-image-policy";
 import { uploadQuestionImage } from "@/lib/admin-question-images.functions";
@@ -77,49 +85,41 @@ function ImagePreview({ draft, fuente }: { draft: QuestionImageDraft; fuente?: s
       alive = false;
     };
   }, [draft.name, draft.file, fuente, retry]);
-  return (
-    <>
-      {url && !error && (
-        <img
-          src={url}
-          alt={`Imagen de la pregunta: ${draft.file?.name ?? draft.name}`}
-          onError={() => setError(true)}
-          style={{
-            display: "block",
-            width: "100%",
-            maxHeight: 220,
-            objectFit: "contain",
-            background: "white",
-            borderRadius: 8,
-          }}
-        />
-      )}
-      {error ? (
-        <p role="status" style={{ color: "#F0C27A", fontSize: ".78rem", margin: "8px 0" }}>
-          No se pudo cargar la imagen asociada. Puedes cambiarla o quitarla.
-          <button
-            type="button"
-            onClick={() => setRetry((n) => n + 1)}
-            style={{ ...secondaryBtnStyle, marginTop: 8 }}
-          >
-            Reintentar imagen
-          </button>
-        </p>
-      ) : !url ? (
-        <p role="status" style={{ color: "#93A4BF", fontSize: ".78rem" }}>
-          Cargando imagen…
-        </p>
-      ) : (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ ...secondaryBtnStyle, marginTop: 8, textDecoration: "none" }}
+  if (error)
+    return (
+      <div className="adm-qi-frame is-dim" role="status">
+        <Icon n="alert" size={18} />
+        No se pudo cargar la imagen. Puedes cambiarla o quitarla.
+        <button
+          type="button"
+          className="adm-btn adm-btn-ghost is-sm"
+          onClick={() => setRetry((n) => n + 1)}
         >
-          Ver imagen
-        </a>
-      )}
-    </>
+          <Icon n="refresh" size={14} /> Reintentar imagen
+        </button>
+      </div>
+    );
+  if (!url)
+    return (
+      <div className="adm-qi-frame is-dim" role="status">
+        <span className="adm-spinner" aria-hidden="true" />
+        Cargando imagen…
+      </div>
+    );
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="adm-qi-frame"
+      title="Ver imagen en tamaño completo"
+    >
+      <img
+        src={url}
+        alt={`Imagen de la pregunta: ${draft.file?.name ?? draft.name}`}
+        onError={() => setError(true)}
+      />
+    </a>
   );
 }
 
@@ -159,8 +159,7 @@ export function QuestionImageEditor({
     );
   };
   return (
-    <section aria-label="Imágenes de la pregunta" style={{ marginBottom: 14, minWidth: 0 }}>
-      <div style={labelStyle}>Imagen / recurso visual</div>
+    <section aria-label="Imágenes de la pregunta" style={{ display: "grid", gap: 10, minWidth: 0 }}>
       <input
         ref={input}
         type="file"
@@ -170,66 +169,53 @@ export function QuestionImageEditor({
         disabled={disabled}
         hidden
       />
-      {drafts.length === 0 && (
-        <p style={{ fontSize: ".78rem", color: "#93A4BF", margin: "8px 0" }}>
-          Esta pregunta no tiene imagen.
-        </p>
-      )}
-      {drafts.map((draft, index) => (
-        <div
-          key={draft.id}
-          style={{
-            border: "1px solid rgba(199,160,82,.25)",
-            borderRadius: 10,
-            padding: 10,
-            marginBottom: 10,
-          }}
-        >
-          <div
-            style={{
-              color: "#B8C5DA",
-              fontSize: ".72rem",
-              marginBottom: 8,
-              overflowWrap: "anywhere",
-            }}
-          >
-            Imagen {index + 1} · {draft.file?.name ?? draft.name}
-            {draft.file ? " · Cambio pendiente" : ""}
-          </div>
-          <ImagePreview draft={draft} fuente={fuente} />
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => choose(draft.id)}
-              style={secondaryBtnStyle}
-            >
-              Cambiar imagen
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange(drafts.filter((d) => d.id !== draft.id))}
-              style={{ ...secondaryBtnStyle, color: "#F0A09B" }}
-            >
-              Quitar imagen
-            </button>
-          </div>
+      {drafts.length > 0 && (
+        <div className="adm-qi-grid">
+          {drafts.map((draft, index) => (
+            <div key={draft.id} className={`adm-qi-card${draft.file ? " is-pending" : ""}`}>
+              <ImagePreview draft={draft} fuente={fuente} />
+              <div className="adm-qi-name" title={draft.file?.name ?? draft.name}>
+                <span>
+                  Imagen {index + 1} · {draft.file?.name ?? draft.name}
+                </span>
+                {draft.file && (
+                  <span className="adm-pill is-sm adm-tone-gold">
+                    <span>Cambio pendiente</span>
+                  </span>
+                )}
+              </div>
+              <div className="adm-btn-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-secondary is-sm"
+                  disabled={disabled}
+                  onClick={() => choose(draft.id)}
+                >
+                  <Icon n="refresh" size={14} /> Cambiar imagen
+                </button>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-ghost is-sm"
+                  disabled={disabled}
+                  onClick={() => onChange(drafts.filter((d) => d.id !== draft.id))}
+                >
+                  <Icon n="trash" size={14} /> Quitar imagen
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => choose(null)}
-        style={secondaryBtnStyle}
-      >
-        Añadir imagen
+      )}
+      <button type="button" className="adm-qi-add" disabled={disabled} onClick={() => choose(null)}>
+        <Icon n="upload" size={16} />
+        {drafts.length === 0 ? "Esta pregunta no tiene imagen · Añadir imagen" : "Añadir imagen"}
       </button>
-      <p style={{ color: "#93A4BF", fontSize: ".72rem", margin: "8px 0 0" }}>
-        PNG, JPG o WebP · Máximo 8 MB. Los cambios se aplican al guardar la pregunta.
+      <p className="adm-hint" style={{ margin: 0 }}>
+        PNG, JPG o WebP · Máximo 8 MB. Los cambios (añadir, cambiar o quitar) se aplican al guardar
+        la pregunta.
       </p>
       {error && (
-        <p role="alert" style={{ color: "#F0A09B", fontSize: ".78rem" }}>
+        <p role="alert" className="adm-error-text" style={{ margin: 0 }}>
           {error}
         </p>
       )}

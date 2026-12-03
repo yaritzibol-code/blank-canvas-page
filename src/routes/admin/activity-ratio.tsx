@@ -1,7 +1,37 @@
 /** Panel Admin — Activity Ratio: bounce rate y comportamiento real de uso. */
-import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
-import { AdminShell, cardStyle } from "@/components/admin/AdminShell";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell } from "@/components/admin/AdminShell";
+import {
+  Avatar,
+  Button,
+  buttonClass,
+  DataTable,
+  Drawer,
+  DrawerSection,
+  EmptyState,
+  ErrorState,
+  KpiGrid,
+  KpiTile,
+  Meter,
+  nextSort,
+  Notice,
+  Panel,
+  Pill,
+  SearchInput,
+  Segmented,
+  SkeletonRows,
+  Timeline,
+  type Column,
+  type SortState,
+} from "@/components/admin/ui";
+import { BarList } from "@/components/admin/ui-extra-ops";
+import { SegmentBadge } from "@/components/admin/StudentPanels";
+import { useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
+import { classifyStudent } from "@/lib/admin/student-status";
+import { bounceTone, fmtDuration, percent, shortDateTime } from "@/lib/admin/ops-presentation";
+import { cloudEnabled, getUserById, useStoreVersion } from "@/lib/store";
 import {
   adminActivityReport,
   adminActivityTimeline,
@@ -14,10 +44,10 @@ import {
 
 export const Route = createFileRoute("/admin/activity-ratio")({
   component: ActivityRatioPage,
+  head: () => ({
+    meta: [{ title: "Activity Ratio | Panel admin FlightPath" }],
+  }),
 });
-
-const MUTED = "#93A4BF";
-const DISPLAY = "'Bricolage Grotesque', sans-serif";
 
 const PASOS_LEGIBLES: Record<string, string> = {
   onboarding_inicio: "Abrió el onboarding",
@@ -46,68 +76,10 @@ function pasoLabel(step: string): string {
   return PASOS_LEGIBLES[step] ?? step.replace(/_/g, " ");
 }
 
-function ms(v: number): string {
-  const s = Math.round(v / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${s % 60}s`;
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
-}
+const esAbandono = (step: string) => /abandon|omitido/.test(step);
 
-function fecha(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-function Metric({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
-  return (
-    <div style={{ ...cardStyle, padding: 18 }}>
-      <div style={{ fontSize: ".7rem", color: MUTED, textTransform: "uppercase", letterSpacing: ".8px", fontWeight: 700 }}>
-        {label}
-      </div>
-      <div style={{ fontFamily: DISPLAY, fontSize: "2rem", fontWeight: 900, color: tone ?? "#C7A052", lineHeight: 1.1, marginTop: 6 }}>
-        {value}
-      </div>
-      {hint ? <div style={{ fontSize: ".74rem", color: MUTED, marginTop: 4 }}>{hint}</div> : null}
-    </div>
-  );
-}
-
-function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <div style={{ ...cardStyle, padding: 18, marginBottom: 16 }}>
-      <div style={{ fontFamily: DISPLAY, fontWeight: 800, color: "#FFFFFF", fontSize: "1.02rem" }}>{title}</div>
-      {subtitle ? <div style={{ fontSize: ".78rem", color: MUTED, marginTop: 2, marginBottom: 10 }}>{subtitle}</div> : <div style={{ height: 10 }} />}
-      {children}
-    </div>
-  );
-}
-
-const th: React.CSSProperties = {
-  textAlign: "left",
-  fontSize: ".7rem",
-  textTransform: "uppercase",
-  letterSpacing: ".6px",
-  color: MUTED,
-  fontWeight: 700,
-  padding: "8px 10px",
-  whiteSpace: "nowrap",
-};
-const td: React.CSSProperties = {
-  padding: "10px",
-  borderTop: "1px solid rgba(255,255,255,.10)",
-  fontSize: ".84rem",
-  color: "#FFFFFF",
-  whiteSpace: "nowrap",
-};
-
-function Barra({ pct, tone }: { pct: number; tone: string }) {
-  return (
-    <div style={{ background: "rgba(255,255,255,.10)", borderRadius: 999, height: 8, minWidth: 90, overflow: "hidden" }}>
-      <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: tone, borderRadius: 999 }} />
-    </div>
-  );
-}
+type Rango = "1" | "7" | "30";
+const RANGO_LABEL: Record<Rango, string> = { "1": "24 h", "7": "7 días", "30": "30 días" };
 
 function ActivityRatioPage() {
   const [days, setDays] = useState(7);
@@ -120,8 +92,17 @@ function ActivityRatioPage() {
   const [abierto, setAbierto] = useState<ActivityUserRow | null>(null);
   const [timeline, setTimeline] = useState<ActivityTimelineRow[]>([]);
   const [cargandoTimeline, setCargandoTimeline] = useState(false);
+  const [screenSort, setScreenSort] = useState<SortState>({ key: "entries", dir: "desc" });
+  const [userSort, setUserSort] = useState<SortState>({ key: "last_seen", dir: "desc" });
+  const [q, setQ] = useState("");
+  const demo = !cloudEnabled();
 
   const cargar = useCallback(async () => {
+    // En la demo no hay base: antes la llamada fallaba sin aviso.
+    if (!cloudEnabled()) {
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -159,240 +140,565 @@ function ActivityRatioPage() {
     }
   };
 
+  const version = useStoreVersion();
+  const subs = useAdminSubscriptions();
+  // Plan con la regla real; si la cuenta no está cargada, el plan guardado.
+  const clasificar = useMemo(() => {
+    const now = Date.now();
+    return (id: string) => {
+      const u = getUserById(id);
+      return u
+        ? classifyStudent(u, subs.subs ? (subs.subs.get(id) ?? null) : undefined, now)
+        : null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, subs.subs]);
+
+  const planBadge = (u: ActivityUserRow) => {
+    const k = clasificar(u.user_id);
+    if (k) return <SegmentBadge k={k} />;
+    const etiqueta = u.plan === "paga" ? "Plan Pro (sin verificar)" : u.plan ? "Básica" : "—";
+    return (
+      <Pill size="sm" tone="neutral">
+        {etiqueta}
+      </Pill>
+    );
+  };
+
+  const screenRows = useMemo(() => {
+    const dir = screenSort.dir === "asc" ? 1 : -1;
+    const k = screenSort.key as keyof ActivityScreenRow;
+    return [...screens].sort((a, b) => {
+      if (k === "label") return a.label.localeCompare(b.label, "es") * dir;
+      return (Number(a[k]) - Number(b[k])) * dir;
+    });
+  }, [screens, screenSort]);
+
+  const userRows = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const dir = userSort.dir === "asc" ? 1 : -1;
+    return users
+      .filter(
+        (u) =>
+          !t ||
+          (u.nombre ?? "").toLowerCase().includes(t) ||
+          (u.email ?? "").toLowerCase().includes(t),
+      )
+      .sort((a, b) => {
+        switch (userSort.key) {
+          case "nombre":
+            return (a.nombre || a.email || "").localeCompare(b.nombre || b.email || "", "es") * dir;
+          case "sessions":
+            return (a.sessions - b.sessions) * dir;
+          case "engaged_ms":
+            return (Number(a.engaged_ms) - Number(b.engaged_ms)) * dir;
+          case "screens":
+            return (a.screens - b.screens) * dir;
+          default:
+            return a.last_seen.localeCompare(b.last_seen) * dir;
+        }
+      });
+  }, [users, q, userSort]);
+
+  const pasos = funnel.filter((f) => !esAbandono(f.step));
+  const abandonos = funnel.filter((f) => esAbandono(f.step));
   const maxFunnel = Math.max(1, ...funnel.map((f) => f.people));
+  const bounce = overview?.bounce_rate ?? null;
+  const onbPct = overview ? percent(overview.onboarding_done, overview.onboarding_started) : null;
+  const loadingFirst = cargando && !overview;
+  const v = (
+    n: number | null | undefined,
+    fmt: (x: number) => string = (x) => x.toLocaleString("es-MX"),
+  ) => (loadingFirst || n === null || n === undefined ? "—" : fmt(n));
+
+  const screenColumns: Column<ActivityScreenRow>[] = [
+    {
+      key: "label",
+      header: "Pantalla de entrada",
+      sortable: true,
+      cell: (s) => (
+        <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+          <span className="adm-cell-title">{s.label}</span>
+          <span className="adm-cell-sub adm-num">{s.path}</span>
+        </span>
+      ),
+    },
+    {
+      key: "entries",
+      header: "Entradas",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (s) => s.entries.toLocaleString("es-MX"),
+    },
+    {
+      key: "bounce_rate",
+      header: "Rebote",
+      sortable: true,
+      width: 190,
+      cell: (s) => (
+        <Meter
+          value={Number(s.bounce_rate)}
+          tone={bounceTone(s.bounce_rate)}
+          label={`Rebote en ${s.label}`}
+        />
+      ),
+    },
+    {
+      key: "views",
+      header: "Vistas",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (s) => s.views.toLocaleString("es-MX"),
+    },
+    {
+      key: "exits",
+      header: "Salidas",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (s) => s.exits.toLocaleString("es-MX"),
+    },
+    {
+      key: "avg_ms",
+      header: "Tiempo prom.",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (s) => fmtDuration(s.avg_ms),
+    },
+  ];
+
+  const userColumns: Column<ActivityUserRow>[] = [
+    {
+      key: "nombre",
+      header: "Usuario",
+      sortable: true,
+      cell: (u) => (
+        <span className="adm-cell-main">
+          <Avatar name={u.nombre || u.email} size={30} />
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title">{u.nombre || "Sin nombre"}</span>
+            <span className="adm-cell-sub">{u.email ?? "—"}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: "plan", header: "Plan", cell: planBadge },
+    {
+      key: "sessions",
+      header: "Sesiones",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (u) => (
+        <span style={{ display: "grid", justifyItems: "end", gap: 1 }}>
+          <span>{u.sessions}</span>
+          {u.bounces > 0 && (
+            <span className="adm-cell-sub">
+              {u.bounces} rebote{u.bounces === 1 ? "" : "s"}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "engaged_ms",
+      header: "Tiempo",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (u) => fmtDuration(Number(u.engaged_ms)),
+    },
+    {
+      key: "screens",
+      header: "Pantallas",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (u) => u.screens,
+    },
+    {
+      key: "onboarding",
+      header: "Onboarding",
+      cell: (u) => (
+        <Pill size="sm" dot tone={u.onboarding_done ? "success" : "warning"}>
+          {u.onboarding_done ? "Completo" : "Incompleto"}
+        </Pill>
+      ),
+    },
+    {
+      key: "last",
+      header: "Última pantalla",
+      cell: (u) => (
+        <span className="adm-truncate" style={{ display: "block", maxWidth: 200 }}>
+          {u.last_label || u.last_path || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "last_seen",
+      header: "Visto",
+      sortable: true,
+      numeric: true,
+      align: "right",
+      cell: (u) => (
+        <span title={new Date(u.last_seen).toLocaleString("es-MX")}>
+          {shortDateTime(u.last_seen)}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <AdminShell
       title="Activity Ratio"
       active="activity_ratio"
-      maxWidth={1180}
+      maxWidth={1240}
+      description="Cómo se comporta la gente dentro de la app: cuánto rebota, cuánto tiempo pone atención, hasta dónde llega en el onboarding y qué hizo cada persona."
       actions={
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {[1, 7, 30].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              style={{
-                minHeight: 40,
-                padding: "8px 14px",
-                borderRadius: 10,
-                border: "1px solid " + (days === d ? "#C7A052" : "rgba(255,255,255,.10)"),
-                background: days === d ? "#C7A052" : "transparent",
-                color: days === d ? "#0B1220" : "#C7A052",
-                fontWeight: 700,
-                fontSize: ".8rem",
-                cursor: "pointer",
-              }}
-            >
-              {d === 1 ? "24 h" : `${d} días`}
-            </button>
-          ))}
-        </div>
+        <>
+          <Segmented<Rango>
+            label="Rango de tiempo"
+            value={String(days) as Rango}
+            onChange={(r) => setDays(Number(r))}
+            options={(["1", "7", "30"] as Rango[]).map((r) => ({
+              value: r,
+              label: RANGO_LABEL[r],
+            }))}
+          />
+          <Button
+            icon="refresh"
+            loading={cargando && !demo}
+            onClick={() => void cargar()}
+            disabled={demo}
+          >
+            Actualizar
+          </Button>
+        </>
       }
     >
-      {error ? (
-        <div style={{ ...cardStyle, padding: 16, marginBottom: 16, color: "#A31637", fontSize: ".85rem" }}>{error}</div>
-      ) : null}
+      <div className="adm-stack-lg">
+        {demo && (
+          <Notice tone="info" title="Modo demo">
+            El registro de sesiones vive en la base real. Aquí verás la estructura de la pantalla
+            sin datos.
+          </Notice>
+        )}
+        {error && <ErrorState detail={error} onRetry={() => void cargar()} />}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 18 }}>
-        <Metric label="Sesiones" value={String(overview?.sessions ?? 0)} hint={`${overview?.anon_sessions ?? 0} sin cuenta`} />
-        <Metric label="Usuarios" value={String(overview?.users ?? 0)} hint="con sesión iniciada" />
-        <Metric
-          label="Bounce rate"
-          value={`${overview?.bounce_rate ?? 0}%`}
-          tone={(overview?.bounce_rate ?? 0) > 55 ? "#A31637" : "#2ecc71"}
-          hint={`${overview?.bounces ?? 0} rebotes`}
-        />
-        <Metric label="Atención promedio" value={ms(overview?.avg_engaged_ms ?? 0)} hint="por sesión" />
-        <Metric label="Pantallas / sesión" value={String(overview?.avg_screens ?? 0)} />
-        <Metric
-          label="Onboarding"
-          value={`${overview?.onboarding_done ?? 0}/${overview?.onboarding_started ?? 0}`}
-          hint="terminados / iniciados"
-        />
+        <KpiGrid>
+          <KpiTile
+            icon="radio"
+            tone="info"
+            label="Sesiones"
+            value={v(overview?.sessions)}
+            unit={overview ? `${overview.users.toLocaleString("es-MX")} usuarios` : undefined}
+            hint={
+              overview
+                ? `${overview.anon_sessions.toLocaleString("es-MX")} sin cuenta · usuarios = con sesión iniciada · ${RANGO_LABEL[String(days) as Rango]}`
+                : `Usuarios con sesión iniciada · ${RANGO_LABEL[String(days) as Rango]}`
+            }
+          />
+          <KpiTile
+            icon="arrowDown"
+            tone={bounce === null ? "neutral" : bounceTone(bounce)}
+            label="Bounce rate"
+            value={v(bounce, (x) => `${x}%`)}
+            hint={
+              overview
+                ? `${overview.bounces.toLocaleString("es-MX")} rebotes · alerta arriba de 55 %`
+                : "Sesiones sin interacción"
+            }
+          />
+          <KpiTile
+            icon="clock"
+            tone="gold"
+            label="Atención promedio"
+            value={v(overview?.avg_engaged_ms, fmtDuration)}
+            hint={overview ? `${overview.avg_screens} pantallas por sesión` : "Por sesión"}
+          />
+          <KpiTile
+            icon="checkCircle"
+            tone="success"
+            label="Onboarding completado"
+            value={v(onbPct, (x) => `${x}%`)}
+            hint={
+              overview
+                ? `${overview.onboarding_done} de ${overview.onboarding_started} que lo iniciaron`
+                : "Terminados / iniciados"
+            }
+          />
+        </KpiGrid>
+
+        <Panel
+          icon="arrowDown"
+          title="Rebote por pantalla de entrada"
+          subtitle="Dónde llega la gente y se va sin hacer nada. Ordena por cualquier columna."
+        >
+          <DataTable
+            caption="Rebote por pantalla de entrada"
+            columns={screenColumns}
+            rows={screenRows}
+            rowKey={(s) => s.path}
+            sort={screenSort}
+            onSort={(k) => setScreenSort((cur) => nextSort(cur, k, k === "label" ? "asc" : "desc"))}
+            loading={loadingFirst && !demo}
+            minWidth={760}
+            dense
+            empty={{
+              icon: "chart",
+              title: "Sin datos en este rango",
+              text: demo ? "Disponible con la base real." : "Prueba con un rango más amplio.",
+            }}
+            renderCard={(s) => (
+              <>
+                <div className="adm-card-row-head">
+                  <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+                    <span className="adm-cell-title">{s.label}</span>
+                    <span
+                      className="adm-cell-sub adm-num"
+                      style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                    >
+                      {s.path}
+                    </span>
+                  </span>
+                  <Pill size="sm" tone={bounceTone(s.bounce_rate)}>
+                    <span className="adm-num">{s.bounce_rate}%</span> rebote
+                  </Pill>
+                </div>
+                <div className="adm-card-row-meta">
+                  <span>
+                    <span className="adm-num">{s.entries}</span> entradas
+                  </span>
+                  <span>
+                    <span className="adm-num">{s.views}</span> vistas
+                  </span>
+                  <span>
+                    <span className="adm-num">{s.exits}</span> salidas
+                  </span>
+                  <span className="adm-num">{fmtDuration(s.avg_ms)}</span>
+                </div>
+              </>
+            )}
+          />
+        </Panel>
+
+        <Panel
+          icon="target"
+          title="Embudo de onboarding y abandonos"
+          subtitle="Personas que llegaron a cada hito en el rango. Las barras se comparan con el hito más alcanzado."
+        >
+          {loadingFirst && !demo ? (
+            <SkeletonRows rows={4} />
+          ) : funnel.length === 0 ? (
+            <EmptyState compact icon="target" title="Sin hitos registrados en este rango" />
+          ) : (
+            <div className="adm-grid-2">
+              <div>
+                <p className="adm-eyebrow is-quiet" style={{ marginBottom: 8 }}>
+                  Avance
+                </p>
+                <BarList
+                  label="Hitos alcanzados"
+                  max={maxFunnel}
+                  rows={pasos.map((f) => ({
+                    key: f.step,
+                    label: pasoLabel(f.step),
+                    value: f.people,
+                    aside: `${f.sessions} ses.`,
+                    tone: "gold",
+                  }))}
+                />
+              </div>
+              <div>
+                <p className="adm-eyebrow is-quiet" style={{ marginBottom: 8 }}>
+                  Abandonos
+                </p>
+                {abandonos.length === 0 ? (
+                  <EmptyState compact icon="checkCircle" title="Sin abandonos registrados" />
+                ) : (
+                  <BarList
+                    label="Abandonos"
+                    max={maxFunnel}
+                    rows={abandonos.map((f) => ({
+                      key: f.step,
+                      label: pasoLabel(f.step),
+                      value: f.people,
+                      aside: `${f.sessions} ses.`,
+                      tone: "danger",
+                    }))}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          icon="user"
+          title="Actividad por usuario"
+          subtitle="Toca a alguien para ver su línea de tiempo completa."
+        >
+          <div className="adm-stack" style={{ gap: 12 }}>
+            <div className="adm-toolbar">
+              <SearchInput
+                className="adm-grow"
+                value={q}
+                onChange={setQ}
+                placeholder="Buscar por nombre o correo"
+                label="Buscar usuario"
+              />
+            </div>
+            <p className="adm-result-line" aria-live="polite">
+              <span>
+                <strong>{userRows.length}</strong> de <strong>{users.length}</strong> usuarios con
+                cuenta
+              </span>
+            </p>
+            <DataTable
+              caption="Actividad por usuario"
+              columns={userColumns}
+              rows={userRows}
+              rowKey={(u) => u.user_id}
+              sort={userSort}
+              onSort={(k) =>
+                setUserSort((cur) => nextSort(cur, k, k === "nombre" ? "asc" : "desc"))
+              }
+              onRowClick={(u) => void abrirUsuario(u)}
+              rowLabel={(u) => `Ver la línea de tiempo de ${u.nombre || u.email}`}
+              selectedKey={abierto?.user_id ?? null}
+              loading={loadingFirst && !demo}
+              minWidth={980}
+              maxHeight="70vh"
+              empty={{
+                icon: "users",
+                title: q ? "Nadie coincide" : "Nadie con cuenta ha navegado en este rango",
+                text: q ? "Prueba con otro nombre." : undefined,
+              }}
+              renderCard={(u) => (
+                <>
+                  <div className="adm-card-row-head">
+                    <span className="adm-cell-main">
+                      <Avatar name={u.nombre || u.email} size={32} />
+                      <span style={{ minWidth: 0 }}>
+                        <span className="adm-cell-title">{u.nombre || "Sin nombre"}</span>
+                        <span
+                          className="adm-cell-sub"
+                          style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                        >
+                          {u.email}
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      className="adm-num adm-muted"
+                      style={{ fontSize: 11.5, whiteSpace: "nowrap" }}
+                    >
+                      {shortDateTime(u.last_seen)}
+                    </span>
+                  </div>
+                  <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                    {planBadge(u)}
+                    <span>
+                      <span className="adm-num">{u.sessions}</span> sesiones
+                    </span>
+                    <span className="adm-num">{fmtDuration(Number(u.engaged_ms))}</span>
+                    <Pill size="sm" dot tone={u.onboarding_done ? "success" : "warning"}>
+                      {u.onboarding_done ? "Onboarding completo" : "Onboarding incompleto"}
+                    </Pill>
+                  </div>
+                </>
+              )}
+            />
+          </div>
+        </Panel>
       </div>
 
-      <Card title="Rebote por pantalla de entrada" subtitle="Dónde llega la gente y se va sin hacer nada.">
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
-            <thead>
-              <tr>
-                <th style={th}>Pantalla</th>
-                <th style={th}>Entradas</th>
-                <th style={th}>Rebote</th>
-                <th style={th}>Vistas</th>
-                <th style={th}>Salidas</th>
-                <th style={th}>Tiempo prom.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {screens.length === 0 && !cargando ? (
-                <tr>
-                  <td style={{ ...td, color: MUTED }} colSpan={6}>
-                    Todavía no hay datos en este rango.
-                  </td>
-                </tr>
-              ) : null}
-              {screens.map((s) => (
-                <tr key={s.path}>
-                  <td style={td}>
-                    <div style={{ fontWeight: 700 }}>{s.label}</div>
-                    <div style={{ fontSize: ".72rem", color: MUTED }}>{s.path}</div>
-                  </td>
-                  <td style={td}>{s.entries}</td>
-                  <td style={td}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <Barra pct={Number(s.bounce_rate)} tone={Number(s.bounce_rate) > 55 ? "#A31637" : "#2ecc71"} />
-                      <span style={{ fontWeight: 700 }}>{s.bounce_rate}%</span>
-                    </div>
-                  </td>
-                  <td style={td}>{s.views}</td>
-                  <td style={td}>{s.exits}</td>
-                  <td style={td}>{ms(s.avg_ms)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <Card title="Embudo de onboarding y abandonos" subtitle="Hasta dónde llega cada persona antes de soltar.">
-        {funnel.length === 0 ? (
-          <div style={{ color: MUTED, fontSize: ".84rem" }}>Sin hitos registrados en este rango.</div>
-        ) : (
-          <div style={{ display: "grid", gap: 10 }}>
-            {funnel.map((f) => (
-              <div key={f.step} style={{ display: "grid", gridTemplateColumns: "minmax(140px, 1fr) 2fr auto", gap: 10, alignItems: "center" }}>
-                <div style={{ fontSize: ".84rem", color: "#FFFFFF", fontWeight: 600 }}>{pasoLabel(f.step)}</div>
-                <Barra pct={(f.people / maxFunnel) * 100} tone={f.step.includes("abandon") ? "#A31637" : "#C7A052"} />
-                <div style={{ fontSize: ".82rem", fontWeight: 800, color: "#FFFFFF" }}>{f.people}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <Card title="Actividad por usuario" subtitle="Toca a alguien para ver su línea de tiempo completa.">
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
-            <thead>
-              <tr>
-                <th style={th}>Usuario</th>
-                <th style={th}>Plan</th>
-                <th style={th}>Sesiones</th>
-                <th style={th}>Tiempo</th>
-                <th style={th}>Pantallas</th>
-                <th style={th}>Onboarding</th>
-                <th style={th}>Última pantalla</th>
-                <th style={th}>Visto</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.length === 0 && !cargando ? (
-                <tr>
-                  <td style={{ ...td, color: MUTED }} colSpan={8}>
-                    Nadie con cuenta ha navegado en este rango.
-                  </td>
-                </tr>
-              ) : null}
-              {users.map((u) => (
-                <tr
-                  key={u.user_id}
-                  onClick={() => void abrirUsuario(u)}
-                  style={{ cursor: "pointer" }}
+      <Drawer
+        open={abierto !== null}
+        onClose={() => setAbierto(null)}
+        label={
+          abierto ? `Línea de tiempo de ${abierto.nombre || abierto.email}` : "Línea de tiempo"
+        }
+        width={520}
+        title={
+          abierto && (
+            <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0 }}>
+              <Avatar name={abierto.nombre || abierto.email} size={44} ring />
+              <div style={{ minWidth: 0 }}>
+                <p className="adm-eyebrow">Línea de tiempo</p>
+                <div
+                  className="adm-display"
+                  style={{ fontSize: 24, lineHeight: 1.1, overflowWrap: "anywhere" }}
                 >
-                  <td style={td}>
-                    <div style={{ fontWeight: 700 }}>{u.nombre || "Sin nombre"}</div>
-                    <div style={{ fontSize: ".72rem", color: MUTED }}>{u.email}</div>
-                  </td>
-                  <td style={td}>{u.plan}</td>
-                  <td style={td}>
-                    {u.sessions} <span style={{ color: MUTED }}>({u.bounces} rebote)</span>
-                  </td>
-                  <td style={td}>{ms(Number(u.engaged_ms))}</td>
-                  <td style={td}>{u.screens}</td>
-                  <td style={{ ...td, color: u.onboarding_done ? "#2ecc71" : "#A31637", fontWeight: 700 }}>
-                    {u.onboarding_done ? "Completo" : "Incompleto"}
-                  </td>
-                  <td style={td}>{u.last_label || u.last_path || "—"}</td>
-                  <td style={td}>{fecha(u.last_seen)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {abierto ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Línea de tiempo de ${abierto.nombre || abierto.email}`}
-          onClick={() => setAbierto(null)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(10,31,68,0.6)",
-            zIndex: 60,
-            display: "grid",
-            placeItems: "center",
-            padding: 14,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "#0A1B33",
-              borderRadius: 18,
-              width: "min(640px, 100%)",
-              maxHeight: "86vh",
-              overflowY: "auto",
-              padding: 20,
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
-              <div>
-                <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "1.1rem", color: "#FFFFFF" }}>
                   {abierto.nombre || "Sin nombre"}
                 </div>
-                <div style={{ fontSize: ".78rem", color: MUTED }}>{abierto.email}</div>
-              </div>
-              <button
-                onClick={() => setAbierto(null)}
-                style={{ minHeight: 40, minWidth: 40, borderRadius: 10, border: "1px solid rgba(199,160,82,.22)", background: "#0A1B33", cursor: "pointer", color: "#FFFFFF" }}
-                aria-label="Cerrar"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
-              {cargandoTimeline ? <div style={{ color: MUTED, fontSize: ".84rem" }}>Cargando…</div> : null}
-              {!cargandoTimeline && timeline.length === 0 ? (
-                <div style={{ color: MUTED, fontSize: ".84rem" }}>Sin eventos registrados.</div>
-              ) : null}
-              {timeline.map((t, i) => (
-                <div
-                  key={`${t.created_at}_${i}`}
-                  style={{
-                    borderLeft: `3px solid ${t.type === "abandon" ? "#A31637" : t.type === "milestone" ? "#C7A052" : "rgba(255,255,255,.10)"}`,
-                    padding: "6px 0 6px 10px",
-                  }}
-                >
-                  <div style={{ fontSize: ".84rem", color: "#FFFFFF", fontWeight: 600 }}>
-                    {t.step ? pasoLabel(t.step) : t.label || t.path || "Vista"}
-                  </div>
-                  <div style={{ fontSize: ".72rem", color: MUTED }}>
-                    {fecha(t.created_at)}
-                    {t.duration_ms ? ` · ${ms(t.duration_ms)}` : ""}
-                    {t.path ? ` · ${t.path}` : ""}
-                  </div>
+                <div className="adm-muted" style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>
+                  {abierto.email}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          )
+        }
+        footer={
+          abierto && (
+            <Link
+              to="/admin/perfil"
+              search={{ id: abierto.user_id }}
+              className={buttonClass("primary", "md", "is-block")}
+            >
+              Abrir perfil completo <Icon n="chevR" size={15} />
+            </Link>
+          )
+        }
+      >
+        {abierto && (
+          <>
+            <KpiGrid compact>
+              <KpiTile
+                compact
+                tone="info"
+                label="Sesiones"
+                value={abierto.sessions}
+                unit={abierto.bounces ? `${abierto.bounces} rebote(s)` : undefined}
+              />
+              <KpiTile
+                compact
+                tone="gold"
+                label="Tiempo"
+                value={fmtDuration(Number(abierto.engaged_ms))}
+              />
+              <KpiTile compact tone="neutral" label="Pantallas" value={abierto.screens} />
+            </KpiGrid>
+            <DrawerSection title={`Eventos${timeline.length ? ` (${timeline.length})` : ""}`}>
+              {cargandoTimeline ? (
+                <SkeletonRows rows={5} />
+              ) : (
+                <Timeline
+                  empty={<EmptyState compact icon="clock" title="Sin eventos registrados" />}
+                  items={timeline.map((t, i) => ({
+                    id: `${t.created_at}_${i}`,
+                    tone:
+                      t.type === "abandon" ? "danger" : t.type === "milestone" ? "gold" : "neutral",
+                    icon:
+                      t.type === "abandon" ? "alert" : t.type === "milestone" ? "flag" : undefined,
+                    title: t.step ? pasoLabel(t.step) : t.label || t.path || "Vista",
+                    meta: (
+                      <>
+                        {t.duration_ms ? `${fmtDuration(t.duration_ms)} · ` : ""}
+                        {t.path ? <span className="adm-num">{t.path}</span> : null}
+                      </>
+                    ),
+                    time: shortDateTime(t.created_at),
+                  }))}
+                />
+              )}
+            </DrawerSection>
+          </>
+        )}
+      </Drawer>
     </AdminShell>
   );
 }

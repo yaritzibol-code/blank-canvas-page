@@ -1,8 +1,24 @@
 /** Panel de Operaciones — observabilidad general del SaaS. */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { AdminShell, cardStyle, cardHeadStyle } from "@/components/admin/AdminShell";
-import { SparkChart, type SparkPoint } from "@/components/admin/SparkChart";
+import { useEffect, useMemo, useState } from "react";
+import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
+import {
+  Button,
+  buttonClass,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  KpiGrid,
+  KpiTile,
+  Notice,
+  Panel,
+  Pill,
+  Section,
+  Segmented,
+  Timeline,
+} from "@/components/admin/ui";
+import { DayBars } from "@/components/admin/ui-extra-ops";
 import {
   adminOverview,
   adminMrrDaily,
@@ -20,27 +36,27 @@ import {
 } from "@/lib/admin.functions";
 import { getAdminEnv, setAdminEnv } from "@/lib/admin-env";
 import { estimateAiCost, fmtMxn, fmtUsd, USD_MXN } from "@/lib/ai-cost";
+import {
+  driftKind,
+  fmtCompact,
+  fmtMoney,
+  latestHealthByKey,
+  percent,
+  shortDateTime,
+  subStatus,
+  weightedMean,
+} from "@/lib/admin/ops-presentation";
+import { cloudEnabled } from "@/lib/store";
 
-
-
-export const Route = createFileRoute("/admin/operaciones/")({ component: OperacionesPage });
-
-function Kpi({ label, value, sub, tone = "#C7A052" }: { label: string; value: string | number; sub?: string; tone?: string }) {
-  return (
-    <div style={{ ...cardStyle, padding: 18 }}>
-      <div style={{ fontSize: ".72rem", color: "#93A4BF", textTransform: "uppercase", letterSpacing: ".8px", fontWeight: 700 }}>{label}</div>
-      <div style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontSize: "1.9rem", fontWeight: 800, color: tone, marginTop: 6 }}>{value}</div>
-      {sub && <div style={{ fontSize: ".78rem", color: "#93A4BF", marginTop: 4 }}>{sub}</div>}
-    </div>
-  );
-}
-
-const shortDay = (iso: string) => {
-  const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
-};
+export const Route = createFileRoute("/admin/operaciones/")({
+  component: OperacionesPage,
+  head: () => ({
+    meta: [{ title: "Panel de control | Panel admin FlightPath" }],
+  }),
+});
 
 function OperacionesPage() {
+  const { flash, showFlash } = useFlash();
   const [data, setData] = useState<AdminOverview | null>(null);
   const [mrrSeries, setMrrSeries] = useState<MrrDailyPoint[]>([]);
   const [aiSeries, setAiSeries] = useState<AiDailyPoint[]>([]);
@@ -50,7 +66,10 @@ function OperacionesPage() {
   const [revisando, setRevisando] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  const [verLog, setVerLog] = useState(false);
   const navigate = useNavigate();
+  const demo = !cloudEnabled();
   // El panel debe mostrar dinero real por defecto: el ambiente de datos se
   // elige aquí (no se deriva del token del preview, que siempre es de prueba).
 
@@ -69,42 +88,53 @@ function OperacionesPage() {
 
   const revisarAhora = async () => {
     setRevisando(true);
-    await adminRunHealthChecks({ data: { environment: env } });
-    await cargarSalud();
-    setRevisando(false);
+    try {
+      await adminRunHealthChecks({ data: { environment: env } });
+      await cargarSalud();
+      showFlash("Revisión terminada");
+    } catch (e) {
+      showFlash(e instanceof Error ? e.message : "No se pudo correr la revisión", true);
+    } finally {
+      setRevisando(false);
+    }
   };
 
   useEffect(() => {
+    // Sin nube (demo) no hay base ni Stripe que consultar.
+    if (!cloudEnabled()) {
+      setLoading(false);
+      return;
+    }
     let cancel = false;
     (async () => {
       setLoading(true);
-      const [ov, mrr, ai, tot, rt] = await Promise.all([
-        adminOverview({ data: { environment: env } }),
-        adminMrrDaily({ data: { environment: env, days: 30 } }),
-        adminAiDaily({ data: { days: 30 } }),
-        adminTotalGanado({ data: { environment: env } }),
-        adminRtariStats({ data: { days: 30 } }),
-      ]);
-      if (cancel) return;
-      if ("error" in ov) setErr(ov.error);
-      else setData(ov);
-      if (!("error" in mrr)) setMrrSeries(mrr);
-      if (!("error" in ai)) setAiSeries(ai);
-      setGanado("error" in tot ? null : tot);
-      setRtari("error" in rt ? null : rt);
-      setLoading(false);
-      void cargarSalud();
+      setErr(null);
+      try {
+        const [ov, mrr, ai, tot, rt] = await Promise.all([
+          adminOverview({ data: { environment: env } }),
+          adminMrrDaily({ data: { environment: env, days: 30 } }),
+          adminAiDaily({ data: { days: 30 } }),
+          adminTotalGanado({ data: { environment: env } }),
+          adminRtariStats({ data: { days: 30 } }),
+        ]);
+        if (cancel) return;
+        if ("error" in ov) setErr(ov.error);
+        else setData(ov);
+        if (!("error" in mrr)) setMrrSeries(mrr);
+        if (!("error" in ai)) setAiSeries(ai);
+        setGanado("error" in tot ? null : tot);
+        setRtari("error" in rt ? null : rt);
+        void cargarSalud();
+      } catch (e) {
+        if (!cancel) setErr(e instanceof Error ? e.message : "No se pudieron cargar las métricas.");
+      } finally {
+        if (!cancel) setLoading(false);
+      }
     })();
     return () => {
       cancel = true;
     };
-  }, [env]);
-
-
-  const mrrPoints: SparkPoint[] = mrrSeries.map((r) => ({ label: r.day, value: r.mrr }));
-  const proPoints: SparkPoint[] = mrrSeries.map((r) => ({ label: r.day, value: r.active_count }));
-  const aiCallsPoints: SparkPoint[] = aiSeries.map((r) => ({ label: r.day, value: r.calls }));
-  const aiTokensPoints: SparkPoint[] = aiSeries.map((r) => ({ label: r.day, value: r.tokens_in + r.tokens_out }));
+  }, [env, reload]);
 
   const aiTotals = aiSeries.reduce(
     (acc, r) => ({
@@ -113,12 +143,14 @@ function OperacionesPage() {
       tokens: acc.tokens + r.tokens_in + r.tokens_out,
       tokensIn: acc.tokensIn + r.tokens_in,
       tokensOut: acc.tokensOut + r.tokens_out,
-      latSum: acc.latSum + r.avg_latency_ms * (r.calls > 0 ? 1 : 0),
-      latN: acc.latN + (r.calls > 0 ? 1 : 0),
     }),
-    { calls: 0, errors: 0, tokens: 0, tokensIn: 0, tokensOut: 0, latSum: 0, latN: 0 },
+    { calls: 0, errors: 0, tokens: 0, tokensIn: 0, tokensOut: 0 },
   );
-  const avgLatency = aiTotals.latN > 0 ? Math.round(aiTotals.latSum / aiTotals.latN) : 0;
+  // Latencia media de 30 días ponderada por llamadas (antes: promedio simple
+  // de los promedios diarios, donde un día con 2 llamadas pesaba como uno con 2,000).
+  const avgLatency = weightedMean(
+    aiSeries.map((r) => ({ value: r.avg_latency_ms, weight: r.calls })),
+  );
 
   // Costo de IA. Las llamadas que conocen su tarifa (la voz de RTARI) escriben
   // `cost_usd`; para las que no —Yaris, que sólo guardó tokens— se sigue
@@ -137,285 +169,603 @@ function OperacionesPage() {
     ? costoTotal(data.ai.cost_usd ?? 0, data.ai.tokens_in_est ?? 0, data.ai.tokens_out_est ?? 0)
     : { usd: 0, mxn: 0 };
   const costPerCall = aiTotals.calls > 0 ? cost30.mxn / aiTotals.calls : 0;
-  const costPoints: SparkPoint[] = aiSeries.map((r) => ({
-    label: r.day,
-    value: Number(
-      costoTotal(r.cost_usd ?? 0, r.tokens_in_est ?? 0, r.tokens_out_est ?? 0).mxn.toFixed(2),
-    ),
-  }));
 
+  const series = useMemo(
+    () => ({
+      mrr: mrrSeries.map((r) => ({ day: r.day, value: r.mrr })),
+      subs: mrrSeries.map((r) => ({ day: r.day, value: r.active_count })),
+      calls: aiSeries.map((r) => ({ day: r.day, value: r.calls })),
+      tokens: aiSeries.map((r) => ({ day: r.day, value: r.tokens_in + r.tokens_out })),
+      cost: aiSeries.map((r) => ({
+        day: r.day,
+        value: Number(
+          costoTotal(r.cost_usd ?? 0, r.tokens_in_est ?? 0, r.tokens_out_est ?? 0).mxn.toFixed(2),
+        ),
+      })),
+    }),
+    [mrrSeries, aiSeries],
+  );
+
+  const checks = useMemo(() => latestHealthByKey(salud), [salud]);
+  const checksFail = checks.filter((c) => !c.ok).length;
+  const errPct = percent(aiTotals.errors, aiTotals.calls, 1);
+  const waiting = loading && !data;
+  const dash = (cond: boolean, value: () => string) => (cond ? value() : "—");
+  const envLabel = env === "live" ? "Real" : "Pruebas";
 
   return (
-    <AdminShell title="Panel de operaciones" active="operaciones">
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-        <span style={{ fontSize: ".74rem", color: "#93A4BF", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".8px" }}>Ambiente de cobros</span>
-        {(["live", "sandbox"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setEnvPersist(v)}
-            style={{
-              minHeight: 36,
-              padding: "6px 14px",
-              borderRadius: 999,
-              cursor: "pointer",
-              fontSize: ".78rem",
-              fontWeight: 700,
-              border: env === v ? "2px solid #C7A052" : "1px solid rgba(61,93,145,.25)",
-              background: env === v ? "#C7A052" : "transparent",
-              color: env === v ? "#0B1220" : "#C7A052",
-            }}
-          >
-            {v === "live" ? "Real (live)" : "Pruebas (sandbox)"}
-          </button>
-        ))}
-      </div>
-
-      {err && (
-        <div style={{ background: "rgba(231,76,60,.14)", color: "#991B1B", border: "1px solid #FCA5A5", padding: 12, borderRadius: 12, marginBottom: 16 }}>
-          {err}
-        </div>
-      )}
-      {loading && !data && <div style={{ color: "#93A4BF" }}>Cargando métricas…</div>}
-      {data && (
+    <AdminShell
+      title="Panel de control"
+      active="operaciones"
+      maxWidth={1240}
+      description="El negocio en una pantalla: ingresos y suscripciones, consumo y costo de IA, y la salud de Stripe y de la plataforma. Toca un día en cualquier gráfica para ver su detalle."
+      actions={
         <>
-          <section style={{ marginBottom: 20 }}>
-            <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-              <Kpi label="MRR estimado" value={`$${data.mrr.toLocaleString("es-MX")} MXN`} sub={`${env === "live" ? "Live" : "Sandbox"}`} tone="#FFFFFF" />
-              <Kpi
-                label="Total ganado"
-                value={ganado ? `$${ganado.total.toLocaleString("es-MX", { maximumFractionDigits: 2 })} ${ganado.currency}` : "—"}
-                sub={
-                  ganado
-                    ? `${ganado.charges} cobros${ganado.refunded > 0 ? ` · $${ganado.refunded.toLocaleString("es-MX")} reembolsado` : ""}${ganado.truncado ? " · histórico parcial" : ""}`
-                    : "Sin datos de Stripe"
-                }
-                tone="#1e8449"
-              />
-
-              <Kpi label="Pro activos" value={data.pro.active} sub={`${data.pro.trialing} en trial · ${data.pro.past_due} past due`} tone="#2ecc71" />
-              <Kpi label="Cancelaciones (30d)" value={data.pro.canceled_last_30d} sub={`${data.pro.renewing_next_7d} renuevan en 7d`} tone="#e74c3c" />
-              <Kpi label="Usuarios totales" value={data.platform.total_users} sub={`${data.platform.admins} admins`} tone="#C7A052" />
-              <Kpi
-                label="RTARI · minutos (30d)"
-                value={rtari ? rtari.minutos.toLocaleString("es-MX") : "—"}
-                sub={rtari ? `${rtari.sesiones} entrevistas · ${rtari.con_audio} con audio` : undefined}
-                tone="#C7A052"
-              />
-              <Kpi
-                label="RTARI · costo voz (30d)"
-                value={rtari ? fmtMxn(rtari.costo_real_usd * USD_MXN) : "—"}
-                sub={rtari ? `${fmtUsd(rtari.costo_real_usd)} real · ${rtari.llamadas} sesiones cobradas` : undefined}
-                tone="#e67e22"
-              />
-              <Kpi
-                label="Costo IA estimado (30d)"
-                value={fmtMxn(cost30.mxn)}
-                sub={`${fmtUsd(cost30.usd)} · ${fmtMxn(cost24.mxn)} en 24h`}
-                tone="#6C0820"
-              />
-            </div>
-          </section>
-
-
-          {/* Gráficos de 30 días — click en un punto abre el drill-down del día */}
-          <div style={{ fontSize: ".8rem", color: "#93A4BF", marginBottom: 8 }}>
-            Haz clic en un punto de cualquier gráfico para ver el detalle de ese día.
-          </div>
-          <section style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", marginBottom: 20 }}>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>MRR diario · últimos 30 días</div>
-              <div style={{ padding: 16 }}>
-                <SparkChart
-                  points={mrrPoints}
-                  color="#FFFFFF"
-                  fill="rgba(34,55,92,0.14)"
-                  formatValue={(n) => `$${n.toLocaleString("es-MX")}`}
-                  formatLabel={shortDay}
-                  onPointClick={(p) => goDay(p.label)}
-                />
-              </div>
-            </div>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Suscriptores Pro activos · últimos 30 días</div>
-              <div style={{ padding: 16 }}>
-                <SparkChart
-                  points={proPoints}
-                  color="#2ecc71"
-                  fill="rgba(46,204,113,0.14)"
-                  formatLabel={shortDay}
-                  onPointClick={(p) => goDay(p.label)}
-                />
-              </div>
-            </div>
-          </section>
-
-          <section style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", marginBottom: 20 }}>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Yaris IA · llamadas por día (30d)</div>
-              <div style={{ padding: 16 }}>
-                <SparkChart points={aiCallsPoints} color="#6C0820" fill="rgba(108,8,32,0.12)" formatLabel={shortDay} onPointClick={(p) => goDay(p.label)} />
-                <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
-                  <Row k="Llamadas (30d)" v={aiTotals.calls.toLocaleString("es-MX")} />
-                  <Row
-                    k="Errores"
-                    v={`${aiTotals.errors} (${aiTotals.calls ? ((aiTotals.errors / aiTotals.calls) * 100).toFixed(1) : "0.0"}%)`}
-                  />
-                  <Row k="Latencia media" v={`${avgLatency}ms`} />
-                </div>
-              </div>
-            </div>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Yaris IA · tokens totales por día (30d)</div>
-              <div style={{ padding: 16 }}>
-                <SparkChart
-                  points={aiTokensPoints}
-                  color="rgba(231,76,60,.35)"
-                  fill="rgba(242,174,188,0.22)"
-                  formatLabel={shortDay}
-                  onPointClick={(p) => goDay(p.label)}
-                />
-                <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
-                  <Row k="Tokens totales" v={aiTotals.tokens.toLocaleString("es-MX")} />
-                  <Row k="Últimas 24h · llamadas" v={data.ai.calls} />
-                  <Row k="Últimas 24h · p50 / p95" v={`${data.ai.latency_p50}ms / ${data.ai.latency_p95}ms`} />
-                </div>
-                <Link to="/admin/operaciones/yaris" style={{ display: "inline-block", marginTop: 10, fontSize: ".85rem", color: "#B8C5DA", fontWeight: 700 }}>
-                  Configurar Yaris →
-                </Link>
-              </div>
-            </div>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Costo estimado de IA por día (30d)</div>
-              <div style={{ padding: 16 }}>
-                <SparkChart
-                  points={costPoints}
-                  color="#FFFFFF"
-                  fill="rgba(34,55,92,0.14)"
-                  formatValue={(n) => `$${n.toLocaleString("es-MX", { maximumFractionDigits: 2 })}`}
-                  formatLabel={shortDay}
-                  onPointClick={(p) => goDay(p.label)}
-                />
-                <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
-                  <Row k="Costo 30d" v={`${fmtMxn(cost30.mxn)} · ${fmtUsd(cost30.usd)}`} />
-                  <Row k="Costo últimas 24h" v={fmtMxn(cost24.mxn)} />
-                  <Row k="Costo por llamada" v={fmtMxn(costPerCall)} />
-                  <Row k="Tokens entrada / salida (30d)" v={`${aiTotals.tokensIn.toLocaleString("es-MX")} / ${aiTotals.tokensOut.toLocaleString("es-MX")}`} />
-                </div>
-                <div style={{ marginTop: 10, fontSize: ".75rem", color: "#93A4BF" }}>
-                  Estimado con las tarifas del modelo sobre los tokens registrados (tipo de cambio de referencia ${USD_MXN} MXN/USD). No sustituye la factura del proveedor.
-                </div>
-              </div>
-            </div>
-
-          </section>
-
-          <section style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Eventos de Stripe · últimas 24h</div>
-              <div style={{ display: "flex", gap: 16, padding: 16, flexWrap: "wrap" }}>
-                <Stat label="Procesados" value={data.stripe.processed} color="#2ecc71" />
-                <Stat label="Fallidos" value={data.stripe.failed} color="#e74c3c" />
-                <Stat label="Ignorados" value={data.stripe.ignored} color="#f39c12" />
-                <Stat label="Pendientes" value={data.stripe.received} color="#C7A052" />
-              </div>
-              <div style={{ padding: "0 16px 16px" }}>
-                <Link to="/admin/operaciones/stripe" style={{ fontSize: ".85rem", color: "#B8C5DA", fontWeight: 700 }}>
-                  Ver bitácora completa →
-                </Link>
-              </div>
-            </div>
-
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Discrepancias plan ↔ suscripción</div>
-              <div style={{ padding: 16 }}>
-                {data.drift.length === 0 ? (
-                  <div style={{ color: "#2ecc71", fontWeight: 700 }}>✓ Sin discrepancias.</div>
-                ) : (
-                  <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-                    {data.drift.slice(0, 8).map((d) => (
-                      <li key={d.user_id} style={{ fontSize: ".85rem", color: "#FFFFFF", borderBottom: "1px solid rgba(199,160,82,.28)", paddingBottom: 6 }}>
-                        <strong>{d.email}</strong> · perfil={d.profile_plan ?? "?"} · sub={d.sub_status ?? "sin sub"}
-                        <div style={{ color: "#e74c3c", fontSize: ".72rem" }}>{d.kind}</div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Plataforma</div>
-              <div style={{ padding: 16, display: "grid", gap: 8 }}>
-                <Row k="Reportes abiertos" v={data.platform.reports_open} />
-                <Row k="Recordatorios (24h)" v={`${data.platform.reminders_last_24h} enviados · ${data.platform.reminders_failed_24h} fallidos`} />
-                <Row k="RAG chunks" v={data.platform.rag_chunks} />
-              </div>
-            </div>
-
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}>Revisiones automáticas de salud</div>
-              <div style={{ padding: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => void revisarAhora()}
-                    disabled={revisando}
-                    style={{
-                      minHeight: 38,
-                      padding: "0 14px",
-                      borderRadius: 10,
-                      border: "1.5px solid rgba(199,160,82,.35)",
-                      background: revisando ? "rgba(255,255,255,.10)" : "#C7A052",
-                      color: revisando ? "#93A4BF" : "#0B1220",
-                      fontSize: ".8rem",
-                      fontWeight: 700,
-                      cursor: revisando ? "default" : "pointer",
-                    }}
-                  >
-                    {revisando ? "Revisando…" : "Revisar ahora"}
-                  </button>
-                  <span style={{ fontSize: ".76rem", color: "#93A4BF" }}>
-                    Stripe {env} + consultas críticas del panel. Corre sola cada hora.
-                  </span>
-                </div>
-                {salud.length === 0 ? (
-                  <div style={{ fontSize: ".82rem", color: "#93A4BF" }}>Aún no hay revisiones registradas.</div>
-                ) : (
-                  <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8, maxHeight: 260, overflowY: "auto" }}>
-                    {salud.map((h) => (
-                      <li key={h.id} style={{ fontSize: ".82rem", color: "#FFFFFF", borderBottom: "1px solid rgba(199,160,82,.28)", paddingBottom: 6 }}>
-                        <span style={{ color: h.ok ? "#2ecc71" : "#e74c3c", fontWeight: 800 }}>{h.ok ? "✓" : "✕"}</span>{" "}
-                        <strong>{h.check_key}</strong>
-                        <span style={{ color: "#93A4BF" }}> · {new Date(h.created_at).toLocaleString("es-MX")}</span>
-                        {h.message && <div style={{ color: h.ok ? "#93A4BF" : "#e74c3c", fontSize: ".75rem" }}>{h.message}</div>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-
+          <Segmented<"live" | "sandbox">
+            label="Ambiente de cobros"
+            value={env}
+            onChange={setEnvPersist}
+            options={[
+              { value: "live", label: "Real (live)" },
+              { value: "sandbox", label: "Pruebas (sandbox)" },
+            ]}
+          />
+          <Button
+            icon="refresh"
+            loading={loading && !demo}
+            disabled={demo}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            Actualizar
+          </Button>
         </>
-      )}
-    </AdminShell>
-  );
-}
+      }
+    >
+      <Flash flash={flash} />
+      <div className="adm-stack-lg">
+        {demo && (
+          <Notice tone="info" title="Modo demo">
+            Ingresos, suscripciones, IA y salud se leen de la base real y de Stripe. En la demo
+            verás la estructura del panel sin cifras.
+          </Notice>
+        )}
+        {env === "sandbox" && !demo && (
+          <Notice tone="warn" title="Estás viendo el ambiente de pruebas">
+            Las cifras de cobros vienen de Stripe sandbox, no de dinero real.
+          </Notice>
+        )}
+        {err && <ErrorState detail={err} onRetry={() => setReload((n) => n + 1)} />}
 
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <div>
-      <div style={{ fontSize: ".72rem", color: "#93A4BF", fontWeight: 600 }}>{label}</div>
-      <div style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontSize: "1.5rem", fontWeight: 800, color }}>{value}</div>
-    </div>
-  );
-}
-function Row({ k, v }: { k: string; v: string | number }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".85rem", color: "#FFFFFF" }}>
-      <span style={{ color: "#93A4BF" }}>{k}</span>
-      <strong>{v}</strong>
-    </div>
+        {/* ───────── Negocio ───────── */}
+        <Section
+          eyebrow={`Negocio · ${envLabel}`}
+          title="Ingresos y suscripciones"
+          description="El MRR es una estimación a precio de lista; lo cobrado sale de Stripe."
+        >
+          <div className="adm-stack">
+            <KpiGrid>
+              <KpiTile
+                icon="chart"
+                tone="gold"
+                label="MRR estimado"
+                estimate
+                value={dash(!!data, () => fmtMoney(data!.mrr))}
+                hint="Precio de lista por plan; incluye pruebas y pagos vencidos, sin cupones"
+                spark={series.mrr.map((p) => p.value)}
+                sparkLabel="MRR estimado por día, últimos 30 días"
+              />
+              <KpiTile
+                icon="checkCircle"
+                tone="success"
+                label="Total cobrado (neto)"
+                value={dash(!!ganado, () => fmtMoney(ganado!.total, ganado!.currency))}
+                hint={
+                  ganado
+                    ? `${ganado.charges.toLocaleString("es-MX")} cobros${ganado.refunded > 0 ? ` · ${fmtMoney(ganado.refunded, "")} reembolsado` : ""}${ganado.truncado ? " · histórico parcial" : ""}`
+                    : demo
+                      ? "Disponible con Stripe real"
+                      : waiting
+                        ? "Consultando Stripe…"
+                        : "Sin datos de Stripe"
+                }
+              />
+              <KpiTile
+                icon="star"
+                tone="info"
+                label="Suscripciones activas"
+                value={dash(!!data, () => data!.pro.active.toLocaleString("es-MX"))}
+                hint={
+                  data
+                    ? `Incluye ${data.pro.trialing} en prueba · ${data.pro.past_due} con pago vencido aparte`
+                    : "Filas de suscripción, no personas"
+                }
+                spark={series.subs.map((p) => p.value)}
+                sparkLabel="Suscripciones activas por día, últimos 30 días"
+              />
+              <KpiTile
+                icon="arrowDown"
+                tone="danger"
+                label="Cancelaciones (30 días)"
+                value={dash(!!data, () => data!.pro.canceled_last_30d.toLocaleString("es-MX"))}
+                hint={
+                  data ? `${data.pro.renewing_next_7d} renuevan en los próximos 7 días` : undefined
+                }
+              />
+            </KpiGrid>
+
+            <div className="adm-grid-2">
+              <Panel
+                icon="chart"
+                title="MRR estimado por día"
+                subtitle="Reconstruido con el estado actual de cada suscripción."
+              >
+                <DayBars
+                  label="MRR estimado por día, últimos 30 días"
+                  points={series.mrr}
+                  tone="gold"
+                  formatValue={(n) => fmtMoney(n, "")}
+                  onSelect={goDay}
+                  empty={demo ? "Disponible con la base real" : waiting ? "Cargando…" : "Sin datos"}
+                />
+              </Panel>
+              <Panel
+                icon="users"
+                title="Suscripciones activas por día"
+                subtitle="Cuenta filas de suscripción (activas, en prueba o con pago vencido)."
+              >
+                <DayBars
+                  label="Suscripciones activas por día, últimos 30 días"
+                  points={series.subs}
+                  tone="success"
+                  onSelect={goDay}
+                  empty={demo ? "Disponible con la base real" : waiting ? "Cargando…" : "Sin datos"}
+                />
+              </Panel>
+            </div>
+          </div>
+        </Section>
+
+        {/* ───────── IA ───────── */}
+        <Section
+          eyebrow="Yaris, RTARI y modelos"
+          title="Inteligencia artificial"
+          description={`Costo estimado con las tarifas del modelo y $${USD_MXN} MXN/USD de referencia; no sustituye la factura.`}
+          actions={
+            <Link to="/admin/operaciones/yaris" className={buttonClass("secondary", "sm")}>
+              <Icon n="settings" size={14} /> Configurar Yaris
+            </Link>
+          }
+        >
+          <div className="adm-stack">
+            <KpiGrid compact>
+              <KpiTile
+                compact
+                icon="spark"
+                tone="violet"
+                label="Costo IA (30 días)"
+                estimate
+                value={dash(aiSeries.length > 0, () => fmtMxn(cost30.mxn))}
+                hint={
+                  aiSeries.length
+                    ? `${fmtUsd(cost30.usd)} · ${fmtMxn(cost24.mxn)} en 24 h`
+                    : undefined
+                }
+              />
+              <KpiTile
+                compact
+                icon="chat"
+                tone="info"
+                label="Llamadas (30 días)"
+                value={dash(aiSeries.length > 0, () => aiTotals.calls.toLocaleString("es-MX"))}
+                hint={
+                  aiSeries.length
+                    ? `${aiTotals.errors.toLocaleString("es-MX")} errores (${errPct ?? 0}%)`
+                    : undefined
+                }
+              />
+              <KpiTile
+                compact
+                icon="timer"
+                tone="neutral"
+                label="Latencia media"
+                value={
+                  avgLatency !== null ? `${Math.round(avgLatency).toLocaleString("es-MX")} ms` : "—"
+                }
+                hint={
+                  data
+                    ? `24 h: p50 ${data.ai.latency_p50} ms · p95 ${data.ai.latency_p95} ms`
+                    : "Ponderada por llamadas"
+                }
+              />
+              <KpiTile
+                compact
+                icon="audio"
+                tone="gold"
+                label="RTARI · minutos (30 días)"
+                value={dash(!!rtari, () => rtari!.minutos.toLocaleString("es-MX"))}
+                hint={
+                  rtari ? `${rtari.sesiones} entrevistas · ${rtari.con_audio} con audio` : undefined
+                }
+              />
+              <KpiTile
+                compact
+                icon="audio"
+                tone="warning"
+                label="RTARI · costo de voz"
+                value={dash(!!rtari, () => fmtMxn(rtari!.costo_real_usd * USD_MXN))}
+                hint={
+                  rtari
+                    ? `${fmtUsd(rtari.costo_real_usd)} real · ${rtari.llamadas} sesiones cobradas`
+                    : undefined
+                }
+              />
+            </KpiGrid>
+
+            <div className="adm-grid-3">
+              <Panel icon="chat" title="Llamadas por día" body="tight">
+                <DayBars
+                  label="Llamadas a la IA por día, últimos 30 días"
+                  points={series.calls}
+                  tone="info"
+                  height={100}
+                  onSelect={goDay}
+                  empty={demo ? "Disponible con la base real" : "Sin datos"}
+                />
+                <div style={{ marginTop: 14 }}>
+                  <DescriptionList
+                    layout="rows"
+                    items={[
+                      {
+                        label: "Llamadas 24 h",
+                        value: (
+                          <span className="adm-num">
+                            {data ? data.ai.calls.toLocaleString("es-MX") : "—"}
+                          </span>
+                        ),
+                      },
+                      {
+                        label: "Errores 30 días",
+                        value: (
+                          <span className="adm-num">
+                            {aiSeries.length ? `${aiTotals.errors} (${errPct ?? 0}%)` : "—"}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              </Panel>
+              <Panel icon="bolt" title="Tokens por día" body="tight">
+                <DayBars
+                  label="Tokens totales por día, últimos 30 días"
+                  points={series.tokens}
+                  tone="violet"
+                  height={100}
+                  formatValue={fmtCompact}
+                  onSelect={goDay}
+                  empty={demo ? "Disponible con la base real" : "Sin datos"}
+                />
+                <div style={{ marginTop: 14 }}>
+                  <DescriptionList
+                    layout="rows"
+                    items={[
+                      {
+                        label: "Tokens 30 días",
+                        value: (
+                          <span className="adm-num">
+                            {aiSeries.length ? fmtCompact(aiTotals.tokens) : "—"}
+                          </span>
+                        ),
+                      },
+                      {
+                        label: "Entrada / salida",
+                        value: (
+                          <span className="adm-num">
+                            {aiSeries.length
+                              ? `${fmtCompact(aiTotals.tokensIn)} / ${fmtCompact(aiTotals.tokensOut)}`
+                              : "—"}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              </Panel>
+              <Panel icon="spark" title="Costo estimado por día" body="tight">
+                <DayBars
+                  label="Costo estimado de IA por día en pesos, últimos 30 días"
+                  points={series.cost}
+                  tone="gold"
+                  height={100}
+                  formatValue={(n) => fmtMoney(n, "", 2)}
+                  onSelect={goDay}
+                  empty={demo ? "Disponible con la base real" : "Sin datos"}
+                />
+                <div style={{ marginTop: 14 }}>
+                  <DescriptionList
+                    layout="rows"
+                    items={[
+                      {
+                        label: "Últimas 24 h",
+                        value: <span className="adm-num">{data ? fmtMxn(cost24.mxn) : "—"}</span>,
+                      },
+                      {
+                        label: "Por llamada",
+                        value: (
+                          <span className="adm-num">
+                            {aiSeries.length ? fmtMxn(costPerCall) : "—"}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              </Panel>
+            </div>
+          </div>
+        </Section>
+
+        {/* ───────── Salud ───────── */}
+        <Section eyebrow="Salud operativa" title="Stripe y plataforma">
+          <div className="adm-grid-2">
+            <Panel
+              icon="refresh"
+              title="Eventos de Stripe · últimas 24 h"
+              subtitle="Webhooks recibidos y cómo se procesaron."
+              tone={data && data.stripe.failed > 0 ? "warning" : "default"}
+              actions={
+                <Link to="/admin/operaciones/stripe" className="adm-link" style={{ fontSize: 12 }}>
+                  Bitácora
+                </Link>
+              }
+            >
+              <KpiGrid compact>
+                <KpiTile
+                  compact
+                  tone="success"
+                  label="Procesados"
+                  value={data ? data.stripe.processed : "—"}
+                  to="/admin/operaciones/stripe"
+                  search={{ status: "processed" }}
+                />
+                <KpiTile
+                  compact
+                  tone="danger"
+                  label="Fallidos"
+                  value={data ? data.stripe.failed : "—"}
+                  to="/admin/operaciones/stripe"
+                  search={{ status: "failed" }}
+                />
+                <KpiTile
+                  compact
+                  tone="warning"
+                  label="Ignorados"
+                  value={data ? data.stripe.ignored : "—"}
+                  to="/admin/operaciones/stripe"
+                  search={{ status: "ignored" }}
+                />
+                <KpiTile
+                  compact
+                  tone="gold"
+                  label="Pendientes"
+                  value={data ? data.stripe.received : "—"}
+                  to="/admin/operaciones/stripe"
+                  search={{ status: "received" }}
+                />
+              </KpiGrid>
+            </Panel>
+
+            <Panel
+              icon="alert"
+              iconTone={data && data.drift.length > 0 ? "warning" : "success"}
+              title="Discrepancias plan ↔ suscripción"
+              subtitle="Perfiles cuyo plan no coincide con Stripe (estado actual)."
+              actions={
+                data && data.drift.length > 0 ? (
+                  <Pill tone="warning" size="sm">
+                    <span className="adm-num">{data.drift.length}</span>
+                  </Pill>
+                ) : undefined
+              }
+              body="flush"
+            >
+              {!data ? (
+                <EmptyState
+                  compact
+                  icon="alert"
+                  title={demo ? "Disponible con la base real" : "Sin datos"}
+                />
+              ) : data.drift.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon="checkCircle"
+                  title="Sin discrepancias"
+                  text="Todos los planes cuadran con Stripe."
+                />
+              ) : (
+                <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                  {data.drift.slice(0, 8).map((d) => {
+                    const k = driftKind(d.kind);
+                    const s = subStatus(d.sub_status);
+                    return (
+                      <li key={d.user_id}>
+                        <Link
+                          to="/admin/perfil"
+                          search={{ id: d.user_id }}
+                          className="adm-row"
+                          style={{
+                            display: "grid",
+                            gap: 4,
+                            padding: "10px 18px",
+                            borderTop: "1px solid var(--adm-line)",
+                          }}
+                        >
+                          <span
+                            style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}
+                          >
+                            <span
+                              className="adm-strong adm-truncate"
+                              style={{ fontSize: 13, flex: "1 1 auto" }}
+                            >
+                              {d.email}
+                            </span>
+                            <Icon n="chevR" size={14} />
+                          </span>
+                          <span
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 6,
+                              alignItems: "center",
+                            }}
+                          >
+                            <Pill size="sm" tone={k.tone} title={k.hint}>
+                              {k.label}
+                            </Pill>
+                            <span className="adm-muted" style={{ fontSize: 11.5 }}>
+                              Perfil: {d.profile_plan ?? "?"} · Stripe: {s.label}
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                  {data.drift.length > 8 && (
+                    <li
+                      className="adm-muted"
+                      style={{
+                        padding: "10px 18px",
+                        fontSize: 12,
+                        borderTop: "1px solid var(--adm-line)",
+                      }}
+                    >
+                      y {data.drift.length - 8} más: ábrelas desde el detalle de cualquier día.
+                    </li>
+                  )}
+                </ul>
+              )}
+            </Panel>
+
+            <Panel
+              icon="gauge"
+              title="Plataforma"
+              subtitle="Usuarios, soporte, recordatorios y base de conocimiento."
+            >
+              <DescriptionList
+                layout="rows"
+                items={[
+                  {
+                    label: "Usuarios totales",
+                    value: (
+                      <span className="adm-num">
+                        {data ? data.platform.total_users.toLocaleString("es-MX") : "—"}
+                      </span>
+                    ),
+                    hint: data ? `incluye ${data.platform.admins} admin(s)` : undefined,
+                  },
+                  {
+                    label: "Reportes abiertos",
+                    value: data ? (
+                      <Link to="/admin/soporte" className="adm-link">
+                        <span className="adm-num">{data.platform.reports_open}</span>
+                      </Link>
+                    ) : (
+                      "—"
+                    ),
+                  },
+                  {
+                    label: "Recordatorios (24 h)",
+                    value: (
+                      <span className="adm-num">
+                        {data ? `${data.platform.reminders_last_24h} enviados` : "—"}
+                      </span>
+                    ),
+                    hint:
+                      data && data.platform.reminders_failed_24h > 0
+                        ? `${data.platform.reminders_failed_24h} fallidos`
+                        : undefined,
+                  },
+                  {
+                    label: "Fragmentos RAG",
+                    value: (
+                      <span className="adm-num">
+                        {data ? data.platform.rag_chunks.toLocaleString("es-MX") : "—"}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </Panel>
+
+            <Panel
+              icon="shield"
+              iconTone={checks.length === 0 ? undefined : checksFail > 0 ? "danger" : "success"}
+              title="Revisiones automáticas de salud"
+              subtitle={`Stripe ${env} y consultas críticas del panel. Corren solas cada hora.`}
+              actions={
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="refresh"
+                  loading={revisando}
+                  disabled={demo}
+                  onClick={() => void revisarAhora()}
+                >
+                  Revisar ahora
+                </Button>
+              }
+            >
+              {checks.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon="shield"
+                  title={demo ? "Disponible con la base real" : "Aún no hay revisiones registradas"}
+                />
+              ) : (
+                <div className="adm-stack" style={{ gap: 12 }}>
+                  <p className="adm-result-line">
+                    {checksFail > 0 ? (
+                      <Pill tone="danger" size="sm" dot>
+                        {checksFail} con fallo
+                      </Pill>
+                    ) : (
+                      <Pill tone="success" size="sm" dot>
+                        Todo en orden
+                      </Pill>
+                    )}
+                    <span>
+                      Último resultado de <strong>{checks.length}</strong> revisiones
+                    </span>
+                  </p>
+                  <Timeline
+                    items={(verLog ? salud : checks).map((h) => ({
+                      id: h.id,
+                      tone: h.ok ? "success" : "danger",
+                      icon: h.ok ? "check" : "alert",
+                      title: (
+                        <span className="adm-num" style={{ fontSize: 12.5 }}>
+                          {h.check_key}
+                        </span>
+                      ),
+                      body: h.message ? (
+                        <span style={{ overflowWrap: "anywhere" }}>{h.message}</span>
+                      ) : undefined,
+                      time: shortDateTime(h.created_at),
+                    }))}
+                  />
+                  {salud.length > checks.length && (
+                    <Button size="sm" variant="ghost" onClick={() => setVerLog((x) => !x)}>
+                      {verLog
+                        ? "Ver solo el último resultado"
+                        : `Ver bitácora completa (${salud.length})`}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Panel>
+          </div>
+        </Section>
+      </div>
+    </AdminShell>
   );
 }

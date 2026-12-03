@@ -1,26 +1,31 @@
 /** Panel Admin — Clases y materiales (PRD 9.7). */
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { uploadLibraryPdf } from "@/lib/library-materials.functions";
 import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
 import {
-  AdminShell,
-  Badge,
-  cancelBtnStyle,
-  cardHeadStyle,
-  cardStyle,
-  confirmBtnStyle,
-  CONTENT_STATUS_COLOR,
-  CONTENT_STATUS_LABEL,
-  Flash,
-  inputStyle,
-  labelStyle,
-  Modal,
-  modalSubStyle,
-  modalTitleStyle,
-  primaryBtnStyle,
-  useFlash,
-} from "@/components/admin/AdminShell";
+  Button,
+  ConfirmDialog,
+  DataTable,
+  Dialog,
+  FormField,
+  IconButton,
+  KpiGrid,
+  KpiTile,
+  Notice,
+  Pill,
+  SearchInput,
+  Segmented,
+  SelectInput,
+  TabPanel,
+  Tabs,
+  TextArea,
+  TextInput,
+  Toggle,
+  type Column,
+} from "@/components/admin/ui";
+import { StatusPill } from "@/components/admin/ui-extra-content";
 import {
   deleteClase,
   deleteMaterial,
@@ -66,20 +71,80 @@ interface MaterialForm {
   status: ContentStatus;
 }
 
-const rowBtn = (color: string): React.CSSProperties => ({
-  padding: "6px 10px",
-  background: "#0A1B33",
-  color,
-  border: "2px solid rgba(199,160,82,.28)",
-  borderRadius: 8,
-  fontSize: ".72rem",
-  fontWeight: 700,
-  cursor: "pointer",
-  fontFamily: "'Manrope', sans-serif",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 4,
-});
+type EstadoFiltro = "todos" | ContentStatus;
+const STATUS_OPTIONS: { value: ContentStatus; label: string }[] = [
+  { value: "borrador", label: "Borrador" },
+  { value: "publicada", label: "Publicada" },
+  { value: "oculta", label: "Oculta" },
+];
+const materiaLabel = (slug: string, fallback = "General") =>
+  slug ? (materiaBySlug(slug)?.name ?? slug) : fallback;
+
+function RowActions({
+  name,
+  status,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  name: string;
+  status: ContentStatus;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <span className="adm-qb-actions">
+      <IconButton icon="pencil" size="sm" label={`Editar ${name}`} onClick={onEdit} />
+      <IconButton
+        icon={status === "publicada" ? "eyeOff" : "eye"}
+        size="sm"
+        label={status === "publicada" ? `Ocultar ${name}` : `Publicar ${name}`}
+        onClick={onToggle}
+      />
+      <IconButton
+        icon="trash"
+        size="sm"
+        className="is-danger"
+        label={`Eliminar ${name}`}
+        onClick={onDelete}
+      />
+    </span>
+  );
+}
+
+function StatusFilter({
+  value,
+  onChange,
+  counts,
+}: {
+  value: EstadoFiltro;
+  onChange: (v: EstadoFiltro) => void;
+  counts: Record<EstadoFiltro, number>;
+}) {
+  return (
+    <Segmented
+      label="Estado"
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "todos", label: "Todos", count: counts.todos },
+        { value: "publicada", label: "Publicadas", count: counts.publicada },
+        { value: "borrador", label: "Borrador", count: counts.borrador },
+        { value: "oculta", label: "Ocultas", count: counts.oculta },
+      ]}
+    />
+  );
+}
+
+function countStatus(items: { status: ContentStatus }[]): Record<EstadoFiltro, number> {
+  return {
+    todos: items.length,
+    publicada: items.filter((x) => x.status === "publicada").length,
+    borrador: items.filter((x) => x.status === "borrador").length,
+    oculta: items.filter((x) => x.status === "oculta").length,
+  };
+}
 
 function AdminContenidoPage() {
   const { flash, showFlash } = useFlash();
@@ -87,7 +152,12 @@ function AdminContenidoPage() {
   const clases = useStore(getClases);
   const materiales = useStore(getMateriales);
 
+  const [tab, setTab] = useState<"clases" | "materiales">("clases");
   const [fMateriaClases, setFMateriaClases] = useState("todas");
+  const [qClases, setQClases] = useState("");
+  const [fEstadoClases, setFEstadoClases] = useState<EstadoFiltro>("todos");
+  const [qMat, setQMat] = useState("");
+  const [fEstadoMat, setFEstadoMat] = useState<EstadoFiltro>("todos");
 
   const [claseId, setClaseId] = useState<string | null>(null);
   const [claseForm, setClaseForm] = useState<ClaseForm | null>(null);
@@ -100,6 +170,10 @@ function AdminContenidoPage() {
   const [matPdf, setMatPdf] = useState<File | null>(null);
   const [savingMat, setSavingMat] = useState(false);
 
+  const [toDelete, setToDelete] = useState<
+    { kind: "clase"; item: Clase } | { kind: "material"; item: Material } | null
+  >(null);
+
   /* ───────── Clases ───────── */
 
   const orderedClases = clases
@@ -110,16 +184,38 @@ function AdminContenidoPage() {
       if (ia !== ib) return ia - ib;
       return a.orden - b.orden;
     });
+  const qc = qClases.trim().toLowerCase();
+  const visibleClases = orderedClases.filter(
+    (c) =>
+      (fEstadoClases === "todos" || c.status === fEstadoClases) &&
+      (!qc || c.titulo.toLowerCase().includes(qc) || c.descripcion.toLowerCase().includes(qc)),
+  );
 
   const openNewClase = () => {
     setClaseId(null);
-    setClaseForm({ titulo: "", descripcion: "", materia: MATERIAS_DEF[0].slug, duracionMin: "30", orden: "1", videoUrl: "", status: "borrador" });
+    setClaseForm({
+      titulo: "",
+      descripcion: "",
+      materia: MATERIAS_DEF[0].slug,
+      duracionMin: "30",
+      orden: "1",
+      videoUrl: "",
+      status: "borrador",
+    });
     setClaseErr(null);
   };
 
   const openEditClase = (c: Clase) => {
     setClaseId(c.id);
-    setClaseForm({ titulo: c.titulo, descripcion: c.descripcion, materia: c.materia, duracionMin: String(c.duracionMin), orden: String(c.orden), videoUrl: c.videoUrl, status: c.status });
+    setClaseForm({
+      titulo: c.titulo,
+      descripcion: c.descripcion,
+      materia: c.materia,
+      duracionMin: String(c.duracionMin),
+      orden: String(c.orden),
+      videoUrl: c.videoUrl,
+      status: c.status,
+    });
     setClaseErr(null);
   };
 
@@ -151,19 +247,37 @@ function AdminContenidoPage() {
     showFlash(next === "publicada" ? "Clase publicada" : "Clase oculta");
   };
 
+  /** Se llama desde el diálogo de confirmación: no se puede deshacer. */
   const removeClase = (c: Clase) => {
-    if (window.confirm(`¿Eliminar la clase "${c.titulo}"? Esta acción no se puede deshacer.`)) {
-      deleteClase(c.id);
-      showFlash("Clase eliminada", true);
-    }
+    deleteClase(c.id);
+    showFlash("Clase eliminada", true);
   };
 
   /* ───────── Materiales ───────── */
 
+  const qm = qMat.trim().toLowerCase();
+  const visibleMat = materiales.filter(
+    (m) =>
+      (fEstadoMat === "todos" || m.status === fEstadoMat) &&
+      (!qm || m.titulo.toLowerCase().includes(qm) || m.autor.toLowerCase().includes(qm)),
+  );
+
   const openNewMat = () => {
     setMatId(null);
     setMatDraftId(uid("mat"));
-    setMatForm({ titulo: "", autor: "", materia: "", badge: "", pages: "0", fileUrl: "", coverUrl: "", descargable: true, imprimible: false, muestraGratis: false, status: "borrador" });
+    setMatForm({
+      titulo: "",
+      autor: "",
+      materia: "",
+      badge: "",
+      pages: "0",
+      fileUrl: "",
+      coverUrl: "",
+      descargable: true,
+      imprimible: false,
+      muestraGratis: false,
+      status: "borrador",
+    });
     setMatErr(null);
     setMatPdf(null);
   };
@@ -171,7 +285,19 @@ function AdminContenidoPage() {
   const openEditMat = (m: Material) => {
     setMatId(m.id);
     setMatDraftId("");
-    setMatForm({ titulo: m.titulo, autor: m.autor, materia: m.materia, badge: m.badge, pages: String(m.pages), fileUrl: m.fileUrl, coverUrl: m.coverUrl ?? "", descargable: m.descargable, imprimible: m.imprimible, muestraGratis: m.muestraGratis, status: m.status });
+    setMatForm({
+      titulo: m.titulo,
+      autor: m.autor,
+      materia: m.materia,
+      badge: m.badge,
+      pages: String(m.pages),
+      fileUrl: m.fileUrl,
+      coverUrl: m.coverUrl ?? "",
+      descargable: m.descargable,
+      imprimible: m.imprimible,
+      muestraGratis: m.muestraGratis,
+      status: m.status,
+    });
     setMatErr(null);
     setMatPdf(null);
   };
@@ -231,241 +357,722 @@ function AdminContenidoPage() {
     showFlash(next === "publicada" ? "Material publicado" : "Material oculto");
   };
 
+  /** Se llama desde el diálogo de confirmación: no se puede deshacer. */
   const removeMat = (m: Material) => {
-    if (window.confirm(`¿Eliminar el material "${m.titulo}"? Esta acción no se puede deshacer.`)) {
-      deleteMaterial(m.id);
-      showFlash("Material eliminado", true);
-    }
+    deleteMaterial(m.id);
+    showFlash("Material eliminado", true);
   };
 
-  return (
-    <AdminShell title="Clases y materiales" active="contenido">
-      <Flash flash={flash} />
+  /* ───────── Tablas ───────── */
 
-      {/* Nota informativa */}
-      <div style={{ background: "rgba(61,93,145,.05)", border: "1px solid rgba(61,93,145,.15)", borderRadius: 10, padding: "10px 14px", marginBottom: 18, display: "flex", alignItems: "center", gap: 8 }}>
-        <Icon n="info" size={16} color="#C7A052" />
-        <span style={{ fontSize: ".76rem", color: "#93A4BF", lineHeight: 1.5 }}>
-          Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el estudiante básico solo ve la primera de cada materia.
+  const claseCols: Column<Clase>[] = [
+    {
+      key: "orden",
+      header: "#",
+      width: 48,
+      cell: (c) => (
+        <span className="adm-ct-order" title={`Orden ${c.orden} dentro de la materia`}>
+          {c.orden}
         </span>
-      </div>
-
-      {/* ───────── CLASES ───────── */}
-      <div style={{ ...cardStyle, marginBottom: 22 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-          <div style={{ ...cardHeadStyle, marginBottom: 0 }}><Icon n="play" size={15} /> Clases grabadas ({clases.length})</div>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <select value={fMateriaClases} onChange={(e) => setFMateriaClases(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 160, padding: "7px 11px" }}>
-              <option value="todas">Materia: todas</option>
-              {MATERIAS_DEF.map((m) => (
-                <option key={m.slug} value={m.slug}>{m.name}</option>
-              ))}
-            </select>
-            <button onClick={openNewClase} style={primaryBtnStyle}><Icon n="plus" size={15} /> Agregar clase</button>
-          </div>
-        </div>
-
-        {orderedClases.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>No hay clases {fMateriaClases !== "todas" ? "en esta materia" : "registradas"} todavía.</p>
+      ),
+    },
+    {
+      key: "clase",
+      header: "Clase",
+      cell: (c) => (
+        <span className="adm-cell-main" style={{ maxWidth: 420 }}>
+          <span
+            className={`adm-ct-thumb${c.videoUrl ? " is-on" : ""}`}
+            title={c.videoUrl ? "Con video" : "Sin video"}
+            aria-hidden="true"
+          >
+            <Icon n="play" size={16} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title" title={c.titulo}>
+              {c.titulo}
+            </span>
+            <span className="adm-cell-sub" title={c.descripcion}>
+              {c.descripcion || "Sin descripción"}
+            </span>
+          </span>
+        </span>
+      ),
+    },
+    { key: "materia", header: "Materia", cell: (c) => materiaLabel(c.materia, c.materia) },
+    {
+      key: "duracion",
+      header: "Duración",
+      numeric: true,
+      align: "right",
+      cell: (c) => `${c.duracionMin} min`,
+    },
+    {
+      key: "video",
+      header: "Video",
+      cell: (c) =>
+        c.videoUrl ? (
+          <Pill size="sm" tone="success" icon="check">
+            Con video
+          </Pill>
         ) : (
-          orderedClases.map((c, i) => (
-            <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: i < orderedClases.length - 1 ? "1px solid rgba(61,93,145,.06)" : undefined, flexWrap: "wrap" }}>
-              <div style={{ width: 30, height: 30, borderRadius: 8, background: c.videoUrl ? "rgba(199,160,82,.14)" : "rgba(141,161,190,.12)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} title={c.videoUrl ? "Con video" : "Sin video"}>
-                <Icon n="play" size={15} color={c.videoUrl ? "#C7A052" : "#93A4BF"} />
-              </div>
-              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-                <div style={{ fontSize: ".84rem", fontWeight: 700, color: "#FFFFFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.titulo}</div>
-                <div style={{ fontSize: ".7rem", color: "#93A4BF" }}>
-                  {materiaBySlug(c.materia)?.name ?? c.materia} · {c.duracionMin} min · Orden {c.orden}{c.videoUrl ? "" : " · Sin video"}
-                </div>
-              </div>
-              <Badge text={CONTENT_STATUS_LABEL[c.status] ?? c.status} color={CONTENT_STATUS_COLOR[c.status] ?? "#C7A052"} />
-              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                <button onClick={() => openEditClase(c)} style={rowBtn("#C7A052")}><Icon n="pencil" size={13} /> Editar</button>
-                <button onClick={() => toggleClase(c)} style={rowBtn(c.status === "publicada" ? "#93A4BF" : "#2ecc71")}>
-                  <Icon n={c.status === "publicada" ? "eyeOff" : "eye"} size={13} /> {c.status === "publicada" ? "Ocultar" : "Publicar"}
-                </button>
-                <button onClick={() => removeClase(c)} style={rowBtn("#e74c3c")}><Icon n="trash" size={13} /></button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+          <Pill size="sm" tone="warning" icon="alert">
+            Sin video
+          </Pill>
+        ),
+    },
+    { key: "estado", header: "Estado", cell: (c) => <StatusPill status={c.status} /> },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: (c) => (
+        <RowActions
+          name={`la clase ${c.titulo}`}
+          status={c.status}
+          onEdit={() => openEditClase(c)}
+          onToggle={() => toggleClase(c)}
+          onDelete={() => setToDelete({ kind: "clase", item: c })}
+        />
+      ),
+    },
+  ];
 
-      {/* ───────── MATERIALES ───────── */}
-      <div style={cardStyle}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-          <div style={{ ...cardHeadStyle, marginBottom: 0 }}><Icon n="library" size={15} /> Materiales de biblioteca ({materiales.length})</div>
-          <button onClick={openNewMat} style={{ ...primaryBtnStyle, marginLeft: "auto" }}><Icon n="plus" size={15} /> Agregar material</button>
-        </div>
+  const permiso = (on: boolean, label: string) => (
+    <Pill size="sm" tone={on ? "success" : "neutral"} icon={on ? "check" : "close"}>
+      {label}
+    </Pill>
+  );
 
-        {materiales.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>No hay materiales registrados todavía.</p>
-        ) : (
-          materiales.map((m, i) => (
-            <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: i < materiales.length - 1 ? "1px solid rgba(61,93,145,.06)" : undefined, flexWrap: "wrap" }}>
-              <div style={{ width: 30, height: 30, borderRadius: 8, background: m.gradient || "rgba(199,160,82,.14)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <Icon n="doc" size={15} color="white" />
-              </div>
-              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-                <div style={{ fontSize: ".84rem", fontWeight: 700, color: "#FFFFFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.titulo}</div>
-                <div style={{ fontSize: ".7rem", color: "#93A4BF" }}>
-                  {m.autor || "Sin autor"} · {m.materia ? (materiaBySlug(m.materia)?.name ?? m.materia) : "General"}{m.pages > 0 ? ` · ${m.pages} págs.` : ""}
-                </div>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }} title={`${m.descargable ? "Descargable" : "No descargable"} · ${m.imprimible ? "Imprimible" : "No imprimible"}`}>
-                <Icon n="download" size={14} color={m.descargable ? "#2ecc71" : "rgba(255,255,255,.10)"} />
-                <Icon n="doc" size={14} color={m.imprimible ? "#2ecc71" : "rgba(255,255,255,.10)"} />
-              </div>
-              {m.badge && <Badge text={m.badge} color={m.badgeColor || "#C7A052"} />}
-              {m.muestraGratis && <Badge text="Muestra" color="#6C0820" />}
-              <Badge text={CONTENT_STATUS_LABEL[m.status] ?? m.status} color={CONTENT_STATUS_COLOR[m.status] ?? "#C7A052"} />
-              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                <button onClick={() => openEditMat(m)} style={rowBtn("#C7A052")}><Icon n="pencil" size={13} /> Editar</button>
-                <button onClick={() => toggleMat(m)} style={rowBtn(m.status === "publicada" ? "#93A4BF" : "#2ecc71")}>
-                  <Icon n={m.status === "publicada" ? "eyeOff" : "eye"} size={13} /> {m.status === "publicada" ? "Ocultar" : "Publicar"}
-                </button>
-                <button onClick={() => removeMat(m)} style={rowBtn("#e74c3c")}><Icon n="trash" size={13} /></button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* ───────── Modal clase ───────── */}
-      <Modal open={!!claseForm} onClose={() => setClaseForm(null)} maxWidth={520}>
-        {claseForm && (
-          <>
-            <h2 style={modalTitleStyle}><Icon n={claseId ? "pencil" : "plus"} size={20} color="#6C0820" /> {claseId ? "Editar clase" : "Agregar clase"}</h2>
-            <p style={modalSubStyle}>Las clases se muestran a los estudiantes en el orden indicado dentro de cada materia.</p>
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Título</label>
-              <input value={claseForm.titulo} onChange={(e) => setClaseForm({ ...claseForm, titulo: e.target.value })} style={inputStyle} placeholder="Ej. Fuerzas aerodinámicas básicas" />
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Descripción</label>
-              <textarea value={claseForm.descripcion} onChange={(e) => setClaseForm({ ...claseForm, descripcion: e.target.value })} rows={2} style={{ ...inputStyle, resize: "vertical" }} />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-              <div>
-                <label style={labelStyle}>Materia</label>
-                <select value={claseForm.materia} onChange={(e) => setClaseForm({ ...claseForm, materia: e.target.value })} style={inputStyle}>
-                  {MATERIAS_DEF.map((m) => (
-                    <option key={m.slug} value={m.slug}>{m.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Estado</label>
-                <select value={claseForm.status} onChange={(e) => setClaseForm({ ...claseForm, status: e.target.value as ContentStatus })} style={inputStyle}>
-                  <option value="borrador">Borrador</option>
-                  <option value="publicada">Publicada</option>
-                  <option value="oculta">Oculta</option>
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Duración (min)</label>
-                <input type="number" min="0" value={claseForm.duracionMin} onChange={(e) => setClaseForm({ ...claseForm, duracionMin: e.target.value })} style={inputStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>Orden</label>
-                <input type="number" min="1" value={claseForm.orden} onChange={(e) => setClaseForm({ ...claseForm, orden: e.target.value })} style={inputStyle} />
-              </div>
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Video</label>
-              <input value={claseForm.videoUrl} onChange={(e) => setClaseForm({ ...claseForm, videoUrl: e.target.value })} style={inputStyle} placeholder="URL de video (YouTube, Vimeo o .mp4)" />
-            </div>
-
-            {claseErr && (
-              <div style={{ background: "rgba(231,76,60,.07)", border: "1px solid rgba(231,76,60,.25)", color: "#c0392b", borderRadius: 8, padding: "8px 12px", fontSize: ".78rem", fontWeight: 600, marginBottom: 14 }}>{claseErr}</div>
+  const matCols: Column<Material>[] = [
+    {
+      key: "material",
+      header: "Material",
+      cell: (m) => (
+        <span className="adm-cell-main" style={{ maxWidth: 380 }}>
+          <span className="adm-ct-thumb is-on" aria-hidden="true">
+            <Icon n="doc" size={16} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title" title={m.titulo}>
+              {m.titulo}
+            </span>
+            <span className="adm-cell-sub">
+              {m.autor || "Sin autor"}
+              {m.pages > 0 ? ` · ${m.pages} págs.` : ""}
+            </span>
+          </span>
+        </span>
+      ),
+    },
+    { key: "materia", header: "Materia", cell: (m) => materiaLabel(m.materia) },
+    {
+      key: "permisos",
+      header: "Permisos",
+      cell: (m) => (
+        <span className="adm-qb-tags">
+          {permiso(m.descargable, "Descarga")}
+          {permiso(m.imprimible, "Impresión")}
+        </span>
+      ),
+    },
+    {
+      key: "etiquetas",
+      header: "Etiquetas",
+      cell: (m) =>
+        m.badge || m.muestraGratis ? (
+          <span className="adm-qb-tags">
+            {m.badge && (
+              <Pill size="sm" color={m.badgeColor || "#C7A052"}>
+                {m.badge}
+              </Pill>
             )}
+            {m.muestraGratis && (
+              <Pill size="sm" tone="violet" icon="star">
+                Muestra gratis
+              </Pill>
+            )}
+          </span>
+        ) : (
+          <span className="adm-muted">—</span>
+        ),
+    },
+    { key: "estado", header: "Estado", cell: (m) => <StatusPill status={m.status} /> },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: (m) => (
+        <RowActions
+          name={`el material ${m.titulo}`}
+          status={m.status}
+          onEdit={() => openEditMat(m)}
+          onToggle={() => toggleMat(m)}
+          onDelete={() => setToDelete({ kind: "material", item: m })}
+        />
+      ),
+    },
+  ];
 
-            <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={() => setClaseForm(null)} style={cancelBtnStyle}>Cancelar</button>
-              <button onClick={saveClaseForm} style={{ ...confirmBtnStyle, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Icon n="check" size={16} /> Guardar clase</button>
-            </div>
-          </>
-        )}
-      </Modal>
+  const cardActions = (actions: ReactNode) => (
+    <div
+      className="adm-card-row-meta"
+      style={{ justifyContent: "flex-end", paddingTop: 10, borderTop: "1px solid var(--adm-line)" }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {actions}
+    </div>
+  );
 
-      {/* ───────── Modal material ───────── */}
-      <Modal open={!!matForm} onClose={() => setMatForm(null)} maxWidth={520}>
-        {matForm && (
-          <>
-            <h2 style={modalTitleStyle}><Icon n={matId ? "pencil" : "plus"} size={20} color="#6C0820" /> {matId ? "Editar material" : "Agregar material"}</h2>
-            <p style={modalSubStyle}>Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son visibles con la suscripción básica.</p>
+  const clasesCount = countStatus(orderedClases);
+  const matCount = countStatus(materiales);
+  const sinVideo = clases.filter((c) => !c.videoUrl).length;
+  const clasesPub = clases.filter((c) => c.status === "publicada").length;
+  const matPub = materiales.filter((m) => m.status === "publicada").length;
+  const muestras = materiales.filter((m) => m.muestraGratis).length;
 
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Título</label>
-              <input value={matForm.titulo} onChange={(e) => setMatForm({ ...matForm, titulo: e.target.value })} style={inputStyle} placeholder="Ej. Manual de Meteorología Aeronáutica" />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-              <div>
-                <label style={labelStyle}>Autor</label>
-                <input value={matForm.autor} onChange={(e) => setMatForm({ ...matForm, autor: e.target.value })} style={inputStyle} />
+  return (
+    <AdminShell
+      title="Clases y materiales"
+      active="contenido"
+      maxWidth={1320}
+      description="Clases grabadas por materia y materiales de la Biblioteca. Lo publicado es lo que ven las alumnas."
+    >
+      <Flash flash={flash} />
+      <div className="adm-stack">
+        <KpiGrid compact>
+          <KpiTile
+            compact
+            icon="play"
+            tone="gold"
+            label="Clases publicadas"
+            value={clasesPub}
+            unit={`de ${clases.length}`}
+          />
+          <KpiTile
+            compact
+            icon="alert"
+            tone={sinVideo > 0 ? "warning" : "success"}
+            label="Clases sin video"
+            value={sinVideo}
+            hint={sinVideo > 0 ? "Revisa el enlace del video" : "Todas tienen video"}
+          />
+          <KpiTile
+            compact
+            icon="library"
+            tone="info"
+            label="Materiales publicados"
+            value={matPub}
+            unit={`de ${materiales.length}`}
+          />
+          <KpiTile
+            compact
+            icon="star"
+            tone="violet"
+            label="Muestras gratis"
+            value={muestras}
+            hint="Visibles con plan básico"
+          />
+        </KpiGrid>
+
+        <Tabs
+          idBase="contenido"
+          label="Tipo de contenido"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "clases", label: "Clases grabadas", icon: "play", count: clases.length },
+            {
+              id: "materiales",
+              label: "Materiales de biblioteca",
+              icon: "library",
+              count: materiales.length,
+            },
+          ]}
+        />
+
+        {/* ───────── CLASES ───────── */}
+        <TabPanel idBase="contenido" id="clases" active={tab === "clases"}>
+          <div className="adm-stack">
+            <Notice tone="info">
+              Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el
+              estudiante básico solo ve la primera de cada materia.
+            </Notice>
+            <div className="adm-filter-panel">
+              <div className="adm-toolbar">
+                <SearchInput
+                  className="adm-grow"
+                  value={qClases}
+                  onChange={setQClases}
+                  placeholder="Buscar clase por título o descripción"
+                  label="Buscar clases"
+                />
+                <SelectInput
+                  value={fMateriaClases}
+                  aria-label="Materia"
+                  onChange={(e) => setFMateriaClases(e.target.value)}
+                  style={{ width: "auto", flex: "1 1 200px", maxWidth: 280 }}
+                >
+                  <option value="todas">Materia: todas</option>
+                  {MATERIAS_DEF.map((m) => (
+                    <option key={m.slug} value={m.slug}>
+                      {m.name}
+                    </option>
+                  ))}
+                </SelectInput>
+                <Button variant="primary" icon="plus" onClick={openNewClase}>
+                  Agregar clase
+                </Button>
               </div>
-              <div>
-                <label style={labelStyle}>Materia</label>
-                <select value={matForm.materia} onChange={(e) => setMatForm({ ...matForm, materia: e.target.value })} style={inputStyle}>
+              <div className="adm-filter-extra">
+                <StatusFilter
+                  value={fEstadoClases}
+                  onChange={setFEstadoClases}
+                  counts={clasesCount}
+                />
+              </div>
+            </div>
+            <DataTable
+              caption="Clases grabadas, por materia y orden"
+              columns={claseCols}
+              rows={visibleClases}
+              rowKey={(c) => c.id}
+              onRowClick={openEditClase}
+              rowLabel={(c) => `Editar la clase ${c.titulo}`}
+              selectedKey={claseForm ? claseId : null}
+              minWidth={900}
+              empty={{
+                icon: "play",
+                title: clases.length === 0 ? "Aún no hay clases" : "Ninguna clase coincide",
+                text:
+                  clases.length === 0
+                    ? "Agrega la primera clase grabada."
+                    : fMateriaClases !== "todas"
+                      ? "No hay clases en esta materia con ese filtro."
+                      : "Prueba con otra búsqueda o estado.",
+                action:
+                  clases.length === 0 ? (
+                    <Button variant="primary" icon="plus" onClick={openNewClase}>
+                      Agregar clase
+                    </Button>
+                  ) : undefined,
+              }}
+              renderCard={(c) => (
+                <>
+                  <div className="adm-card-row-head">
+                    <span className="adm-cell-main">
+                      <span
+                        className={`adm-ct-thumb${c.videoUrl ? " is-on" : ""}`}
+                        aria-hidden="true"
+                      >
+                        <Icon n="play" size={16} />
+                      </span>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="adm-cell-title" style={{ whiteSpace: "normal" }}>
+                          {c.titulo}
+                        </span>
+                        <span className="adm-cell-sub">
+                          {materiaLabel(c.materia, c.materia)} · Orden {c.orden} · {c.duracionMin}{" "}
+                          min
+                        </span>
+                      </span>
+                    </span>
+                  </div>
+                  <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                    <StatusPill status={c.status} />
+                    {!c.videoUrl && (
+                      <Pill size="sm" tone="warning" icon="alert">
+                        Sin video
+                      </Pill>
+                    )}
+                  </div>
+                  {cardActions(
+                    <RowActions
+                      name={`la clase ${c.titulo}`}
+                      status={c.status}
+                      onEdit={() => openEditClase(c)}
+                      onToggle={() => toggleClase(c)}
+                      onDelete={() => setToDelete({ kind: "clase", item: c })}
+                    />,
+                  )}
+                </>
+              )}
+            />
+          </div>
+        </TabPanel>
+
+        {/* ───────── MATERIALES ───────── */}
+        <TabPanel idBase="contenido" id="materiales" active={tab === "materiales"}>
+          <div className="adm-stack">
+            <Notice tone="info">
+              Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son
+              visibles con la suscripción básica.
+            </Notice>
+            <div className="adm-filter-panel">
+              <div className="adm-toolbar">
+                <SearchInput
+                  className="adm-grow"
+                  value={qMat}
+                  onChange={setQMat}
+                  placeholder="Buscar por título o autor"
+                  label="Buscar materiales"
+                />
+                <Button variant="primary" icon="plus" onClick={openNewMat}>
+                  Agregar material
+                </Button>
+              </div>
+              <div className="adm-filter-extra">
+                <StatusFilter value={fEstadoMat} onChange={setFEstadoMat} counts={matCount} />
+              </div>
+            </div>
+            <DataTable
+              caption="Materiales de biblioteca"
+              columns={matCols}
+              rows={visibleMat}
+              rowKey={(m) => m.id}
+              onRowClick={openEditMat}
+              rowLabel={(m) => `Editar el material ${m.titulo}`}
+              selectedKey={matForm ? matId : null}
+              minWidth={900}
+              empty={{
+                icon: "library",
+                title:
+                  materiales.length === 0 ? "Aún no hay materiales" : "Ningún material coincide",
+                text:
+                  materiales.length === 0
+                    ? "Sube el primer PDF de la Biblioteca."
+                    : "Prueba con otra búsqueda o estado.",
+                action:
+                  materiales.length === 0 ? (
+                    <Button variant="primary" icon="plus" onClick={openNewMat}>
+                      Agregar material
+                    </Button>
+                  ) : undefined,
+              }}
+              renderCard={(m) => (
+                <>
+                  <div className="adm-card-row-head">
+                    <span className="adm-cell-main">
+                      <span className="adm-ct-thumb is-on" aria-hidden="true">
+                        <Icon n="doc" size={16} />
+                      </span>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="adm-cell-title" style={{ whiteSpace: "normal" }}>
+                          {m.titulo}
+                        </span>
+                        <span className="adm-cell-sub">
+                          {m.autor || "Sin autor"} · {materiaLabel(m.materia)}
+                        </span>
+                      </span>
+                    </span>
+                  </div>
+                  <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                    <StatusPill status={m.status} />
+                    {permiso(m.descargable, "Descarga")}
+                    {permiso(m.imprimible, "Impresión")}
+                    {m.muestraGratis && (
+                      <Pill size="sm" tone="violet" icon="star">
+                        Muestra
+                      </Pill>
+                    )}
+                  </div>
+                  {cardActions(
+                    <RowActions
+                      name={`el material ${m.titulo}`}
+                      status={m.status}
+                      onEdit={() => openEditMat(m)}
+                      onToggle={() => toggleMat(m)}
+                      onDelete={() => setToDelete({ kind: "material", item: m })}
+                    />,
+                  )}
+                </>
+              )}
+            />
+          </div>
+        </TabPanel>
+      </div>
+
+      {/* ───────── Diálogo clase ───────── */}
+      <Dialog
+        open={!!claseForm}
+        onClose={() => setClaseForm(null)}
+        size="lg"
+        icon={claseId ? "pencil" : "plus"}
+        title={claseId ? "Editar clase" : "Agregar clase"}
+        description="Las clases se muestran a los estudiantes en el orden indicado dentro de cada materia."
+        footer={
+          <>
+            <Button onClick={() => setClaseForm(null)}>Cancelar</Button>
+            <Button variant="primary" icon="check" onClick={saveClaseForm}>
+              Guardar clase
+            </Button>
+          </>
+        }
+      >
+        {claseForm && (
+          <form
+            className="adm-stack"
+            style={{ gap: 14 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveClaseForm();
+            }}
+          >
+            {claseErr && <Notice tone="error">{claseErr}</Notice>}
+            <FormField label="Título" htmlFor="clase-titulo" required>
+              <TextInput
+                id="clase-titulo"
+                data-autofocus=""
+                value={claseForm.titulo}
+                invalid={!!claseErr && !claseForm.titulo.trim()}
+                onChange={(e) => setClaseForm({ ...claseForm, titulo: e.target.value })}
+                placeholder="Ej. Fuerzas aerodinámicas básicas"
+              />
+            </FormField>
+            <FormField label="Descripción" htmlFor="clase-desc">
+              <TextArea
+                id="clase-desc"
+                value={claseForm.descripcion}
+                onChange={(e) => setClaseForm({ ...claseForm, descripcion: e.target.value })}
+                rows={2}
+              />
+            </FormField>
+            <div className="adm-qe-row-2">
+              <FormField label="Materia" htmlFor="clase-materia" required>
+                <SelectInput
+                  id="clase-materia"
+                  value={claseForm.materia}
+                  onChange={(e) => setClaseForm({ ...claseForm, materia: e.target.value })}
+                >
+                  {MATERIAS_DEF.map((m) => (
+                    <option key={m.slug} value={m.slug}>
+                      {m.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
+              <div className="adm-qe-row-2" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                <FormField label="Duración (min)" htmlFor="clase-dur">
+                  <TextInput
+                    id="clase-dur"
+                    type="number"
+                    min="0"
+                    value={claseForm.duracionMin}
+                    onChange={(e) => setClaseForm({ ...claseForm, duracionMin: e.target.value })}
+                  />
+                </FormField>
+                <FormField label="Orden" htmlFor="clase-orden">
+                  <TextInput
+                    id="clase-orden"
+                    type="number"
+                    min="1"
+                    value={claseForm.orden}
+                    onChange={(e) => setClaseForm({ ...claseForm, orden: e.target.value })}
+                  />
+                </FormField>
+              </div>
+            </div>
+            <FormField
+              label="Video"
+              htmlFor="clase-video"
+              hint="URL de YouTube, Vimeo o un archivo .mp4. Sin video la clase se marca para revisión."
+            >
+              <TextInput
+                id="clase-video"
+                icon="play"
+                value={claseForm.videoUrl}
+                onChange={(e) => setClaseForm({ ...claseForm, videoUrl: e.target.value })}
+                placeholder="https://…"
+              />
+            </FormField>
+            <div className="adm-field">
+              <span className="adm-label">Estado</span>
+              <Segmented
+                label="Estado de la clase"
+                value={claseForm.status}
+                onChange={(v) => setClaseForm({ ...claseForm, status: v })}
+                options={STATUS_OPTIONS}
+              />
+            </div>
+            <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+          </form>
+        )}
+      </Dialog>
+
+      {/* ───────── Diálogo material ───────── */}
+      <Dialog
+        open={!!matForm}
+        onClose={() => {
+          if (!savingMat) setMatForm(null);
+        }}
+        size="lg"
+        icon={matId ? "pencil" : "plus"}
+        title={matId ? "Editar material" : "Agregar material"}
+        description="Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son visibles con la suscripción básica."
+        footer={
+          <>
+            <Button onClick={() => setMatForm(null)} disabled={savingMat}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              icon="check"
+              loading={savingMat}
+              onClick={() => void saveMatForm()}
+            >
+              {savingMat ? (matPdf ? "Subiendo PDF…" : "Guardando…") : "Guardar material"}
+            </Button>
+          </>
+        }
+      >
+        {matForm && (
+          <fieldset
+            disabled={savingMat}
+            className="adm-stack"
+            style={{ gap: 14, border: 0, margin: 0, padding: 0, minWidth: 0 }}
+          >
+            {matErr && <Notice tone="error">{matErr}</Notice>}
+            <FormField label="Título" htmlFor="mat-titulo" required>
+              <TextInput
+                id="mat-titulo"
+                data-autofocus=""
+                value={matForm.titulo}
+                invalid={!!matErr && !matForm.titulo.trim()}
+                onChange={(e) => setMatForm({ ...matForm, titulo: e.target.value })}
+                placeholder="Ej. Manual de Meteorología Aeronáutica"
+              />
+            </FormField>
+            <div className="adm-qe-row-2">
+              <FormField label="Autor" htmlFor="mat-autor">
+                <TextInput
+                  id="mat-autor"
+                  value={matForm.autor}
+                  onChange={(e) => setMatForm({ ...matForm, autor: e.target.value })}
+                />
+              </FormField>
+              <FormField label="Materia" htmlFor="mat-materia">
+                <SelectInput
+                  id="mat-materia"
+                  value={matForm.materia}
+                  onChange={(e) => setMatForm({ ...matForm, materia: e.target.value })}
+                >
                   <option value="">General</option>
                   {MATERIAS_DEF.map((m) => (
-                    <option key={m.slug} value={m.slug}>{m.name}</option>
+                    <option key={m.slug} value={m.slug}>
+                      {m.name}
+                    </option>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label style={labelStyle}>Badge (etiqueta)</label>
-                <input value={matForm.badge} onChange={(e) => setMatForm({ ...matForm, badge: e.target.value })} style={inputStyle} placeholder="Ej. Esencial" />
-              </div>
-              <div>
-                <label style={labelStyle}>Páginas</label>
-                <input type="number" min="0" value={matForm.pages} onChange={(e) => setMatForm({ ...matForm, pages: e.target.value })} style={inputStyle} />
-              </div>
+                </SelectInput>
+              </FormField>
+              <FormField label="Etiqueta" htmlFor="mat-badge" hint="Badge visible en la portada.">
+                <TextInput
+                  id="mat-badge"
+                  value={matForm.badge}
+                  onChange={(e) => setMatForm({ ...matForm, badge: e.target.value })}
+                  placeholder="Ej. Esencial"
+                />
+              </FormField>
+              <FormField label="Páginas" htmlFor="mat-pages">
+                <TextInput
+                  id="mat-pages"
+                  type="number"
+                  min="0"
+                  value={matForm.pages}
+                  onChange={(e) => setMatForm({ ...matForm, pages: e.target.value })}
+                />
+              </FormField>
             </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Archivo</label>
-              <input type="file" accept="application/pdf,.pdf" onChange={(e) => setMatPdf(e.target.files?.[0] ?? null)} style={{ ...inputStyle, marginBottom: 8 }} aria-label="Subir PDF" />
-              <input value={matForm.fileUrl} onChange={(e) => setMatForm({ ...matForm, fileUrl: e.target.value })} style={inputStyle} placeholder="O URL del PDF existente" aria-label="URL del PDF" />
-              {matPdf && <span style={{ fontSize: ".72rem", color: "#C7A052" }}>Se subirá {matPdf.name} al guardar.</span>}
+            <FormField
+              label="Archivo PDF"
+              required
+              hint={
+                matPdf
+                  ? `Se subirá ${matPdf.name} al guardar.`
+                  : "Sube un PDF nuevo o pega la URL de uno existente."
+              }
+            >
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                className="adm-ct-file"
+                onChange={(e) => setMatPdf(e.target.files?.[0] ?? null)}
+                aria-label="Subir PDF"
+              />
+            </FormField>
+            <TextInput
+              icon="doc"
+              value={matForm.fileUrl}
+              invalid={!!matErr && !matPdf && !matForm.fileUrl.trim()}
+              onChange={(e) => setMatForm({ ...matForm, fileUrl: e.target.value })}
+              placeholder="O URL del PDF existente"
+              aria-label="URL del PDF"
+            />
+            <FormField label="URL de portada" htmlFor="mat-cover" hint="Opcional.">
+              <TextInput
+                id="mat-cover"
+                value={matForm.coverUrl}
+                onChange={(e) => setMatForm({ ...matForm, coverUrl: e.target.value })}
+                placeholder="/library/portada.png"
+              />
+            </FormField>
+            <div className="adm-ct-toggles">
+              <Toggle
+                checked={matForm.descargable}
+                onChange={(v) => setMatForm({ ...matForm, descargable: v })}
+                label="Descargable"
+                description="La alumna puede descargar el PDF."
+              />
+              <Toggle
+                checked={matForm.imprimible}
+                onChange={(v) => setMatForm({ ...matForm, imprimible: v })}
+                label="Imprimible"
+                description="Permite imprimir desde el visor."
+              />
+              <Toggle
+                checked={matForm.muestraGratis}
+                onChange={(v) => setMatForm({ ...matForm, muestraGratis: v })}
+                label="Muestra gratis"
+                description="Visible también con la suscripción básica."
+              />
             </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>URL de portada (opcional)</label>
-              <input value={matForm.coverUrl} onChange={(e) => setMatForm({ ...matForm, coverUrl: e.target.value })} style={inputStyle} placeholder="/library/portada.png" aria-label="URL de portada" />
+            <div className="adm-field">
+              <span className="adm-label">Estado</span>
+              <Segmented
+                label="Estado del material"
+                value={matForm.status}
+                onChange={(v) => setMatForm({ ...matForm, status: v })}
+                options={STATUS_OPTIONS}
+              />
             </div>
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-              {([
-                ["descargable", "Descargable"],
-                ["imprimible", "Imprimible"],
-                ["muestraGratis", "Muestra gratis"],
-              ] as const).map(([k, l]) => (
-                <label key={k} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: ".8rem", color: "#FFFFFF", fontWeight: 600, cursor: "pointer" }}>
-                  <input type="checkbox" checked={matForm[k]} onChange={(e) => setMatForm({ ...matForm, [k]: e.target.checked })} style={{ accentColor: "#C7A052", width: 15, height: 15 }} />
-                  {l}
-                </label>
-              ))}
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Estado</label>
-              <select value={matForm.status} onChange={(e) => setMatForm({ ...matForm, status: e.target.value as ContentStatus })} style={inputStyle}>
-                <option value="borrador">Borrador</option>
-                <option value="publicada">Publicada</option>
-                <option value="oculta">Oculta</option>
-              </select>
-            </div>
-
-            {matErr && (
-              <div style={{ background: "rgba(231,76,60,.07)", border: "1px solid rgba(231,76,60,.25)", color: "#c0392b", borderRadius: 8, padding: "8px 12px", fontSize: ".78rem", fontWeight: 600, marginBottom: 14 }}>{matErr}</div>
-            )}
-
-            <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={() => setMatForm(null)} disabled={savingMat} style={cancelBtnStyle}>Cancelar</button>
-              <button onClick={saveMatForm} disabled={savingMat} style={{ ...confirmBtnStyle, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Icon n="check" size={16} /> {savingMat ? "Subiendo PDF…" : "Guardar material"}</button>
-            </div>
-          </>
+          </fieldset>
         )}
-      </Modal>
+      </Dialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        danger
+        title={toDelete?.kind === "clase" ? "Eliminar clase" : "Eliminar material"}
+        body={
+          toDelete ? (
+            <>
+              ¿Eliminar {toDelete.kind === "clase" ? "la clase" : "el material"}{" "}
+              <strong>«{toDelete.item.titulo}»</strong>? Esta acción no se puede deshacer. Si solo
+              quieres retirarlo, mejor ocúltalo.
+            </>
+          ) : null
+        }
+        confirmLabel="Sí, eliminar"
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => {
+          if (toDelete?.kind === "clase") removeClase(toDelete.item);
+          else if (toDelete) removeMat(toDelete.item);
+          setToDelete(null);
+        }}
+      />
     </AdminShell>
   );
 }

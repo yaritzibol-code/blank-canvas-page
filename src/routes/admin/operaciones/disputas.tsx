@@ -8,19 +8,28 @@
  * términos aceptados y cobros con señal de riesgo. Exportable como JSON o
  * imprimible como PDF (Ctrl/Cmd+P) listo para subir a Stripe.
  */
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
 import {
-  AdminShell,
-  cardHeadStyle,
-  cardStyle,
-  Flash,
-  inputStyle,
-  labelStyle,
-  primaryBtnStyle,
-  useFlash,
-} from "@/components/admin/AdminShell";
+  Button,
+  DataTable,
+  DescriptionList,
+  EmptyState,
+  FilterChip,
+  FormField,
+  KpiGrid,
+  KpiTile,
+  Meter,
+  Notice,
+  Panel,
+  Pill,
+  Segmented,
+  TextInput,
+  Timeline,
+  type Column,
+} from "@/components/admin/ui";
 import { cloudEnabled } from "@/lib/store";
 import {
   adminEvidenceDossier,
@@ -29,40 +38,64 @@ import {
   type EvidenceDossier,
 } from "@/lib/evidence.functions";
 import type { StripeEnv } from "@/lib/stripe.server";
+import { shortDate } from "@/lib/admin/admin-presentation";
+import {
+  daysUntil,
+  deadlineText,
+  deadlineTone,
+  disputeReason,
+  disputeStatus,
+  dossierSourceTone,
+  fmtMoney,
+  subStatus,
+  winScoreTone,
+} from "@/lib/admin/ops-presentation";
 
 export const Route = createFileRoute("/admin/operaciones/disputas")({
   component: AdminDisputasPage,
+  head: () => ({
+    meta: [{ title: "Disputas y evidencias | Panel admin FlightPath" }],
+  }),
 });
-
-const MONO = "'JetBrains Mono', monospace";
-const INK = "#FFFFFF";
 
 const fmtDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
-const REASON_ES: Record<string, string> = {
-  fraudulent: "Fraude",
-  subscription_canceled: "Suscripción cancelada",
-  product_not_received: "Producto no recibido",
-  product_unacceptable: "Producto inaceptable",
-  unrecognized: "Cargo no reconocido",
-  duplicate: "Cargo duplicado",
-  credit_not_processed: "Reembolso no procesado",
-  general: "General",
-};
+const SOURCES = ["evidencia", "facturación", "stripe", "soporte"] as const;
+
+/** Impresión del expediente: solo el expediente, en tinta negra sobre blanco. */
+const PRINT_CSS = `
+@media print {
+  body * { visibility: hidden !important; }
+  #expediente-print, #expediente-print * { visibility: visible !important; }
+  #expediente-print { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+  #expediente-print, #expediente-print * {
+    color: #111 !important; background: transparent !important; box-shadow: none !important;
+    border-color: #ccc !important; text-shadow: none !important;
+  }
+  #expediente-print .adm-panel { break-inside: avoid; margin-bottom: 14px; }
+  #expediente-print .adm-meter-fill { background: #555 !important; }
+  #expediente-print [data-print-hide] { display: none !important; }
+  #expediente-print .adm-x-scroll { max-height: none !important; overflow: visible !important; }
+}
+`;
 
 function AdminDisputasPage() {
   const { flash, showFlash } = useFlash();
   const [env, setEnv] = useState<StripeEnv>("live");
   const [disputes, setDisputes] = useState<DisputeRow[]>([]);
   const [disputesError, setDisputesError] = useState<string | null>(null);
+  const [disputesLoading, setDisputesLoading] = useState(true);
   const [who, setWho] = useState("");
   const [loading, setLoading] = useState(false);
   const [dossier, setDossier] = useState<EvidenceDossier | null>(null);
+  const [sources, setSources] = useState<Set<string>>(new Set(SOURCES));
+  const dossierRef = useRef<HTMLDivElement | null>(null);
+  const demo = !cloudEnabled();
 
   useEffect(() => {
     if (!cloudEnabled()) {
-      setDisputesError("Modo local: las disputas y evidencias viven en la nube (Lovable Cloud).");
+      setDisputesLoading(false);
       return;
     }
     (async () => {
@@ -72,6 +105,8 @@ function AdminDisputasPage() {
         else setDisputes(res.disputes);
       } catch (e) {
         setDisputesError(e instanceof Error ? e.message : "No se pudieron cargar las disputas.");
+      } finally {
+        setDisputesLoading(false);
       }
     })();
   }, []);
@@ -79,20 +114,28 @@ function AdminDisputasPage() {
   async function generate(target?: string) {
     const needle = (target ?? who).trim();
     if (!needle) {
-      showFlash("Escribe el correo o ID del estudiante");
+      showFlash("Escribe el correo o ID del estudiante", true);
+      return;
+    }
+    if (!cloudEnabled()) {
+      showFlash("El expediente necesita la base real; en la demo no está disponible.", true);
       return;
     }
     setLoading(true);
     setDossier(null);
     try {
       const res = await adminEvidenceDossier({ data: { userIdOrEmail: needle, environment: env } });
-      if ("error" in res) showFlash(res.error);
+      if ("error" in res) showFlash(res.error, true);
       else {
         setDossier(res);
+        setSources(new Set(SOURCES));
         showFlash("Expediente generado");
+        requestAnimationFrame(() =>
+          dossierRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        );
       }
     } catch (e) {
-      showFlash(e instanceof Error ? e.message : "No se pudo generar el expediente.");
+      showFlash(e instanceof Error ? e.message : "No se pudo generar el expediente.", true);
     } finally {
       setLoading(false);
     }
@@ -108,269 +151,673 @@ function AdminDisputasPage() {
     URL.revokeObjectURL(a.href);
   }
 
-  return (
-    <AdminShell title="Disputas y evidencias" active="operaciones_disputas" maxWidth={1040}>
-      <Flash flash={flash} />
-      <style>{`
-        @media print {
-          body * { visibility: hidden !important; }
-          #expediente-print, #expediente-print * { visibility: visible !important; }
-          #expediente-print { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+  // Resumen de las disputas que ya llegaron (solo presentación).
+  const summary = useMemo(() => {
+    const now = Date.now();
+    let open = 0;
+    let dueSoon = 0;
+    let won = 0;
+    let lost = 0;
+    const amountOpen = new Map<string, number>();
+    for (const d of disputes) {
+      const s = disputeStatus(d.status);
+      if (s.open) {
+        open++;
+        const days = daysUntil(d.evidence_due_by, now);
+        if (days !== null && days >= 0 && days <= 7) dueSoon++;
+        if (d.amount != null) {
+          const cur = (d.currency ?? "").toUpperCase();
+          amountOpen.set(cur, (amountOpen.get(cur) ?? 0) + d.amount);
         }
-      `}</style>
+      }
+      if (d.status === "won") won++;
+      if (d.status === "lost") lost++;
+    }
+    return { open, dueSoon, won, lost, amountOpen: Array.from(amountOpen) };
+  }, [disputes]);
 
-      {/* Disputas recibidas */}
-      <div style={{ ...cardStyle, marginBottom: 18 }}>
-        <div style={cardHeadStyle}><Icon n="shield" size={15} /> Disputas de Stripe</div>
-        {disputesError ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>{disputesError}</p>
-        ) : disputes.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF", lineHeight: 1.6 }}>
-            Sin disputas registradas. Cuando Stripe envíe <code style={{ fontFamily: MONO, fontSize: ".76rem" }}>charge.dispute.created</code>,
-            aparecerá aquí automáticamente con su expediente a un clic.
-          </p>
+  const timeline = useMemo(
+    () => (dossier ? dossier.timeline.filter((t) => sources.has(t.source)) : []),
+    [dossier, sources],
+  );
+  const sourceCount = (s: string) =>
+    dossier ? dossier.timeline.filter((t) => t.source === s).length : 0;
+
+  const pickDispute = (d: DisputeRow) => {
+    const target = d.email ?? d.user_id ?? "";
+    setWho(target);
+    void generate(target);
+  };
+
+  const columns: Column<DisputeRow>[] = [
+    {
+      key: "fecha",
+      header: "Fecha",
+      numeric: true,
+      cell: (d) => <span title={fmtDate(d.created_at)}>{shortDate(d.created_at)}</span>,
+    },
+    {
+      key: "estudiante",
+      header: "Estudiante",
+      stopRowClick: true,
+      cell: (d) =>
+        d.user_id ? (
+          <Link
+            to="/admin/perfil"
+            search={{ id: d.user_id }}
+            className="adm-link"
+            style={{ fontWeight: 600 }}
+          >
+            <span className="adm-truncate" style={{ maxWidth: 220 }}>
+              {d.email ?? d.user_id}
+            </span>
+          </Link>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".8rem" }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: "#93A4BF", fontSize: ".7rem", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  <th style={{ padding: "6px 8px" }}>Fecha</th>
-                  <th style={{ padding: "6px 8px" }}>Estudiante</th>
-                  <th style={{ padding: "6px 8px" }}>Motivo</th>
-                  <th style={{ padding: "6px 8px" }}>Monto</th>
-                  <th style={{ padding: "6px 8px" }}>Estado</th>
-                  <th style={{ padding: "6px 8px" }}>Evidencia vence</th>
-                  <th style={{ padding: "6px 8px" }} />
-                </tr>
-              </thead>
-              <tbody>
-                {disputes.map((d) => (
-                  <tr key={d.id} style={{ borderTop: "1px solid rgba(255,255,255,.06)", color: "#33527F" }}>
-                    <td style={{ padding: "8px" }}>{fmtDate(d.created_at)}</td>
-                    <td style={{ padding: "8px" }}>{d.email ?? d.user_id ?? "—"}</td>
-                    <td style={{ padding: "8px" }}>{REASON_ES[d.reason ?? ""] ?? d.reason ?? "—"}</td>
-                    <td style={{ padding: "8px", fontFamily: MONO }}>{d.amount != null ? `$${d.amount.toLocaleString("es-MX")} ${d.currency ?? ""}` : "—"}</td>
-                    <td style={{ padding: "8px" }}>{d.status ?? "—"}</td>
-                    <td style={{ padding: "8px" }}>{fmtDate(d.evidence_due_by)}</td>
-                    <td style={{ padding: "8px" }}>
-                      {(d.email || d.user_id) && (
-                        <button
-                          onClick={() => { setWho(d.email ?? d.user_id ?? ""); void generate(d.email ?? d.user_id ?? ""); }}
-                          style={{ ...primaryBtnStyle, padding: "6px 12px", fontSize: ".74rem" }}
+          <span className="adm-muted">{d.email ?? "—"}</span>
+        ),
+    },
+    { key: "motivo", header: "Motivo", cell: (d) => disputeReason(d.reason) },
+    {
+      key: "monto",
+      header: "Monto",
+      numeric: true,
+      align: "right",
+      cell: (d) => (d.amount != null ? fmtMoney(d.amount, d.currency ?? "", 2) : "—"),
+    },
+    {
+      key: "estado",
+      header: "Estado",
+      cell: (d) => {
+        const s = disputeStatus(d.status);
+        return (
+          <Pill size="sm" dot tone={s.tone}>
+            {s.label}
+          </Pill>
+        );
+      },
+    },
+    {
+      key: "vence",
+      header: "Evidencia vence",
+      cell: (d) => {
+        const s = disputeStatus(d.status);
+        const days = daysUntil(d.evidence_due_by);
+        return (
+          <span style={{ display: "grid", gap: 3, justifyItems: "start" }}>
+            <span className="adm-num" title={fmtDate(d.evidence_due_by)}>
+              {shortDate(d.evidence_due_by)}
+            </span>
+            {s.open && d.evidence_due_by && (
+              <Pill size="sm" tone={deadlineTone(days)}>
+                {deadlineText(days)}
+              </Pill>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: (d) =>
+        d.email || d.user_id ? (
+          <Button
+            size="sm"
+            variant="primary"
+            iconRight="chevR"
+            onClick={() => pickDispute(d)}
+            disabled={loading}
+          >
+            Expediente
+          </Button>
+        ) : null,
+    },
+  ];
+
+  return (
+    <AdminShell
+      title="Disputas y evidencias"
+      active="operaciones_disputas"
+      maxWidth={1180}
+      description="Contracargos que llegan de Stripe y el expediente de defensa de cualquier estudiante: uso real, términos aceptados, sesiones, cobros con señal de riesgo y una línea de tiempo lista para imprimir como PDF."
+    >
+      <Flash flash={flash} />
+      <style>{PRINT_CSS}</style>
+
+      <div className="adm-stack-lg">
+        {demo && (
+          <Notice tone="info" title="Modo demo">
+            Las disputas y las evidencias viven en la nube. Aquí verás la estructura de la pantalla;
+            el expediente se genera solo con la base real.
+          </Notice>
+        )}
+        {disputesError && (
+          <Notice tone="error" title="No se pudieron cargar las disputas">
+            {disputesError}
+          </Notice>
+        )}
+
+        <KpiGrid>
+          <KpiTile
+            icon="scale"
+            tone={summary.open > 0 ? "danger" : "neutral"}
+            label="Disputas abiertas"
+            value={demo ? "—" : summary.open}
+            hint="Requieren respuesta o están en revisión"
+          />
+          <KpiTile
+            icon="clock"
+            tone={summary.dueSoon > 0 ? "warning" : "neutral"}
+            label="Evidencia vence en 7 días"
+            value={demo ? "—" : summary.dueSoon}
+            hint="Sube el expediente antes de la fecha"
+          />
+          <KpiTile
+            icon="alert"
+            tone="gold"
+            label="Monto en disputa"
+            value={
+              demo
+                ? "—"
+                : summary.amountOpen.length === 0
+                  ? fmtMoney(0)
+                  : summary.amountOpen.map(([c, n]) => fmtMoney(n, c)).join(" · ")
+            }
+            hint="Solo disputas abiertas"
+          />
+          <KpiTile
+            icon="trophy"
+            tone="success"
+            label="Ganadas / perdidas"
+            value={demo ? "—" : `${summary.won} / ${summary.lost}`}
+            hint={`De ${disputes.length} disputa(s) registradas`}
+          />
+        </KpiGrid>
+
+        <Panel
+          icon="shield"
+          title="Disputas de Stripe"
+          subtitle="Llegan solas por webhook (charge.dispute.*). Abre el expediente de la persona con un clic."
+        >
+          <DataTable
+            caption="Disputas de Stripe"
+            columns={columns}
+            rows={disputes}
+            rowKey={(d) => d.id}
+            loading={disputesLoading && !demo}
+            minWidth={900}
+            empty={{
+              icon: "shield",
+              title: demo ? "Disponible con la base real" : "Sin disputas registradas",
+              text: demo ? undefined : (
+                <>
+                  Cuando Stripe envíe <span className="adm-num">charge.dispute.created</span>,
+                  aparecerá aquí con su expediente a un clic.
+                </>
+              ),
+            }}
+            renderCard={(d) => {
+              const s = disputeStatus(d.status);
+              const days = daysUntil(d.evidence_due_by);
+              return (
+                <>
+                  <div className="adm-card-row-head">
+                    <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+                      <span
+                        className="adm-cell-title"
+                        style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                      >
+                        {d.email ?? d.user_id ?? "—"}
+                      </span>
+                      <span className="adm-cell-sub">{disputeReason(d.reason)}</span>
+                    </span>
+                    <Pill size="sm" dot tone={s.tone}>
+                      {s.label}
+                    </Pill>
+                  </div>
+                  <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                    <span className="adm-num">
+                      {d.amount != null ? fmtMoney(d.amount, d.currency ?? "", 2) : "—"}
+                    </span>
+                    <span>{shortDate(d.created_at)}</span>
+                    {s.open && d.evidence_due_by && (
+                      <Pill size="sm" tone={deadlineTone(days)}>
+                        {deadlineText(days)}
+                      </Pill>
+                    )}
+                  </div>
+                  {(d.email || d.user_id) && (
+                    <div style={{ marginTop: 12 }}>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        block
+                        onClick={() => pickDispute(d)}
+                        disabled={loading}
+                      >
+                        Generar expediente
+                      </Button>
+                    </div>
+                  )}
+                </>
+              );
+            }}
+          />
+        </Panel>
+
+        <Panel
+          icon="doc"
+          title="Generar expediente de defensa"
+          subtitle="Reúne el ledger de evidencias (registro, términos aceptados, logins con IP, uso real), la bitácora de facturación, los eventos de Stripe con señal de riesgo (Radar, 3DS) y el historial de soporte, en orden cronológico y con score de ganabilidad."
+        >
+          <form
+            className="adm-toolbar"
+            style={{ alignItems: "flex-end" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void generate();
+            }}
+          >
+            <FormField label="Correo o ID del estudiante" htmlFor="disp-who" className="adm-grow">
+              <TextInput
+                id="disp-who"
+                icon="user"
+                value={who}
+                onChange={(e) => setWho(e.target.value)}
+                placeholder="estudiante@correo.com"
+                autoComplete="off"
+              />
+            </FormField>
+            <div className="adm-field">
+              <span className="adm-label" aria-hidden="true">
+                Ambiente de Stripe
+              </span>
+              <Segmented<StripeEnv>
+                label="Ambiente de Stripe"
+                value={env}
+                onChange={setEnv}
+                options={[
+                  { value: "live", label: "Real" },
+                  { value: "sandbox", label: "Pruebas" },
+                ]}
+              />
+            </div>
+            <Button type="submit" variant="primary" icon="doc" loading={loading} size="lg">
+              {loading ? "Generando…" : "Generar expediente"}
+            </Button>
+          </form>
+        </Panel>
+
+        {/* ───────── Expediente ───────── */}
+        {dossier && (
+          <div
+            id="expediente-print"
+            ref={dossierRef}
+            className="adm-stack"
+            style={{ scrollMarginTop: 80 }}
+          >
+            <Panel
+              tone="highlight"
+              eyebrow={`Expediente de defensa · ${fmtDate(dossier.generatedAt)} · ${dossier.environment}`}
+              title={
+                <span className="adm-display" style={{ fontSize: 28, lineHeight: 1.1 }}>
+                  {dossier.user.nombre ?? dossier.user.email}
+                </span>
+              }
+              subtitle={
+                <span className="adm-num" style={{ overflowWrap: "anywhere" }}>
+                  {dossier.user.email} · {dossier.user.id}
+                </span>
+              }
+              actions={
+                <span data-print-hide style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+                  <Button icon="download" onClick={downloadJson}>
+                    JSON
+                  </Button>
+                  <Button variant="primary" icon="doc" onClick={() => window.print()}>
+                    Imprimir / PDF
+                  </Button>
+                </span>
+              }
+            >
+              <div className="adm-split is-narrow-side" style={{ alignItems: "start" }}>
+                <div className="adm-stack" style={{ gap: 14 }}>
+                  <DescriptionList
+                    min={160}
+                    items={[
+                      { label: "Plan en el perfil", value: dossier.user.plan ?? "—" },
+                      { label: "Acceso desde", value: fmtDate(dossier.user.accessStart) },
+                      { label: "Acceso hasta", value: fmtDate(dossier.user.accessEnd) },
+                    ]}
+                  />
+                  <div>
+                    <p className="adm-eyebrow is-quiet" style={{ marginBottom: 8 }}>
+                      Razones del score
+                    </p>
+                    <ul
+                      style={{
+                        listStyle: "none",
+                        margin: 0,
+                        padding: 0,
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+                        gap: "6px 16px",
+                      }}
+                    >
+                      {dossier.score.reasons.map((r) => (
+                        <li
+                          key={r.label}
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            gap: 8,
+                            fontSize: 13,
+                            color: r.ok ? "var(--adm-text)" : "var(--adm-text-3)",
+                          }}
                         >
-                          Expediente →
-                        </button>
-                      )}
-                    </td>
-                  </tr>
+                          <span
+                            style={{
+                              marginTop: 2,
+                              flexShrink: 0,
+                              color: r.ok ? "var(--adm-success)" : "var(--adm-text-3)",
+                            }}
+                            aria-label={r.ok ? "A favor" : "Falta"}
+                          >
+                            <Icon n={r.ok ? "checkCircle" : "minus"} size={14} />
+                          </span>
+                          {r.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <div
+                  className={`adm-tone-${winScoreTone(dossier.score.pct)}`}
+                  style={{
+                    border: "1px solid var(--adm-line)",
+                    borderRadius: "var(--adm-radius)",
+                    background: "var(--adm-surface-sunken)",
+                    padding: "18px 16px",
+                    display: "grid",
+                    gap: 10,
+                  }}
+                >
+                  <p className="adm-eyebrow is-quiet">Probabilidad de ganar</p>
+                  <span
+                    className="adm-num"
+                    style={{ fontSize: 40, fontWeight: 600, color: "var(--tone)", lineHeight: 1 }}
+                  >
+                    {dossier.score.pct}%
+                  </span>
+                  <Meter
+                    value={dossier.score.pct}
+                    tone={winScoreTone(dossier.score.pct)}
+                    showValue={false}
+                    label="Probabilidad de ganar la disputa"
+                  />
+                  <span className="adm-muted" style={{ fontSize: 12 }}>
+                    {dossier.score.reasons.filter((r) => r.ok).length} de{" "}
+                    {dossier.score.reasons.length} señales a favor
+                  </span>
+                </div>
+              </div>
+            </Panel>
+
+            <div className="adm-grid-3">
+              <Panel icon="doc" title="Términos aceptados" body="tight">
+                {dossier.terms.accepted ? (
+                  <DescriptionList
+                    layout="rows"
+                    items={[
+                      {
+                        label: "Versión",
+                        value: <span className="adm-num">{dossier.terms.version ?? "—"}</span>,
+                      },
+                      { label: "Fecha", value: fmtDate(dossier.terms.at) },
+                      {
+                        label: "IP",
+                        value: <span className="adm-num">{dossier.terms.ip ?? "—"}</span>,
+                      },
+                    ]}
+                  />
+                ) : (
+                  <EmptyState
+                    compact
+                    icon="doc"
+                    title="Sin registro"
+                    text="Cuenta previa al ledger de evidencias."
+                  />
+                )}
+              </Panel>
+              <Panel icon="user" title="Sesiones" body="tight">
+                <DescriptionList
+                  layout="rows"
+                  items={[
+                    {
+                      label: "Inicios de sesión",
+                      value: <span className="adm-num">{dossier.logins.total}</span>,
+                    },
+                    {
+                      label: "IP distintas",
+                      value: <span className="adm-num">{dossier.logins.distinctIps}</span>,
+                    },
+                    { label: "Primero", value: fmtDate(dossier.logins.first) },
+                    { label: "Último", value: fmtDate(dossier.logins.last) },
+                    {
+                      label: "IP principal",
+                      value: <span className="adm-num">{dossier.logins.topIp ?? "—"}</span>,
+                    },
+                  ]}
+                />
+              </Panel>
+              <Panel icon="stats" title="Uso real del producto" body="tight">
+                <DescriptionList
+                  layout="rows"
+                  items={[
+                    {
+                      label: "Cuestionarios",
+                      value: <span className="adm-num">{dossier.usage.quizzes}</span>,
+                    },
+                    {
+                      label: "Simulacros",
+                      value: <span className="adm-num">{dossier.usage.sims}</span>,
+                    },
+                    {
+                      label: "Preguntas",
+                      value: (
+                        <span className="adm-num">
+                          {dossier.usage.questionsAnswered.toLocaleString("es-MX")}
+                        </span>
+                      ),
+                      hint:
+                        dossier.usage.avgScorePct != null
+                          ? `${dossier.usage.avgScorePct}% aciertos`
+                          : undefined,
+                    },
+                    {
+                      label: "Estudio",
+                      value: (
+                        <span className="adm-num">
+                          {dossier.usage.studyMinutes.toLocaleString("es-MX")} min
+                        </span>
+                      ),
+                      hint: `${dossier.usage.activeDays} días activos`,
+                    },
+                    {
+                      label: "Flashcards",
+                      value: <span className="adm-num">{dossier.usage.flashSessions}</span>,
+                    },
+                    {
+                      label: "Clases vistas",
+                      value: <span className="adm-num">{dossier.usage.clasesVistas}</span>,
+                    },
+                  ]}
+                />
+              </Panel>
+            </div>
+
+            <Panel
+              icon="shield"
+              title="Cobros y señal de riesgo (Stripe)"
+              subtitle="Radar, 3D Secure y verificación de CVC de cada cargo."
+            >
+              <DataTable
+                caption="Cobros del estudiante"
+                rows={dossier.charges}
+                rowKey={(c) => c.id}
+                dense
+                minWidth={760}
+                empty={{ icon: "shield", title: "Sin cobros consultables para este ambiente" }}
+                columns={[
+                  { key: "fecha", header: "Fecha", numeric: true, cell: (c) => fmtDate(c.created) },
+                  {
+                    key: "monto",
+                    header: "Monto",
+                    numeric: true,
+                    align: "right",
+                    cell: (c) => fmtMoney(c.amount, c.currency, 2),
+                  },
+                  { key: "estado", header: "Estado", cell: (c) => c.status },
+                  {
+                    key: "radar",
+                    header: "Radar",
+                    cell: (c) => (
+                      <span>
+                        {c.riskLevel ?? "—"}
+                        {c.riskScore != null && (
+                          <span className="adm-num adm-muted"> ({c.riskScore})</span>
+                        )}
+                      </span>
+                    ),
+                  },
+                  { key: "3ds", header: "3DS", cell: (c) => c.threeDSecure ?? "—" },
+                  { key: "cvc", header: "CVC", cell: (c) => c.cvcCheck ?? "—" },
+                  {
+                    key: "disputado",
+                    header: "Disputado",
+                    cell: (c) => (
+                      <Pill size="sm" tone={c.disputed ? "danger" : "neutral"}>
+                        {c.disputed ? "Sí" : "No"}
+                      </Pill>
+                    ),
+                  },
+                ]}
+              />
+              {dossier.subscriptions.length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  <p className="adm-eyebrow is-quiet" style={{ marginBottom: 8 }}>
+                    Suscripciones
+                  </p>
+                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+                    {dossier.subscriptions.map((s) => {
+                      const st = subStatus(s.status);
+                      return (
+                        <li
+                          key={s.stripe_subscription_id}
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 8,
+                            alignItems: "center",
+                            fontSize: 12.5,
+                          }}
+                        >
+                          <Pill size="sm" tone={st.tone}>
+                            {st.label}
+                          </Pill>
+                          <span className="adm-num">{s.price_id}</span>
+                          <span className="adm-muted">hasta {fmtDate(s.current_period_end)}</span>
+                          {s.cancel_at_period_end && (
+                            <Pill size="sm" tone="warning">
+                              Cancela al terminar el período
+                            </Pill>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </Panel>
+
+            <Panel
+              icon="clock"
+              title={`Línea de tiempo (${dossier.timeline.length} eventos)`}
+              subtitle="Todo lo que pasó con la cuenta, en orden cronológico. Filtra por fuente."
+            >
+              <div className="adm-toolbar-row" style={{ marginBottom: 12 }} data-print-hide>
+                {SOURCES.map((s) => (
+                  <FilterChip
+                    key={s}
+                    pressed={sources.has(s)}
+                    count={sourceCount(s)}
+                    tone={dossierSourceTone(s)}
+                    onClick={() =>
+                      setSources((cur) => {
+                        const next = new Set(cur);
+                        if (next.has(s)) next.delete(s);
+                        else next.add(s);
+                        return next;
+                      })
+                    }
+                  >
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </FilterChip>
                 ))}
-              </tbody>
-            </table>
+              </div>
+              <div
+                className="adm-x-scroll"
+                style={{ maxHeight: 480, overflowY: "auto", paddingRight: 4 }}
+              >
+                <Timeline
+                  empty={
+                    <EmptyState
+                      compact
+                      icon="clock"
+                      title={
+                        dossier.timeline.length
+                          ? "Ninguna fuente seleccionada"
+                          : "Aún no hay eventos registrados"
+                      }
+                    />
+                  }
+                  items={timeline.map((t, i) => ({
+                    id: `${t.at}_${i}`,
+                    tone: dossierSourceTone(t.source),
+                    title: t.event,
+                    meta: (
+                      <>
+                        <span style={{ textTransform: "capitalize" }}>{t.source}</span>
+                        {t.ip ? <span className="adm-num"> · {t.ip}</span> : null}
+                      </>
+                    ),
+                    body: t.detail ? (
+                      <span style={{ overflowWrap: "anywhere" }}>{t.detail}</span>
+                    ) : undefined,
+                    time: fmtDate(t.at),
+                  }))}
+                />
+              </div>
+            </Panel>
+
+            {dossier.support.length > 0 && (
+              <Panel icon="headset" title="Historial de soporte">
+                <Timeline
+                  items={dossier.support.map((s, i) => ({
+                    id: `${s.at}_${i}`,
+                    tone: "warning",
+                    title: <span style={{ overflowWrap: "anywhere" }}>{s.detail}</span>,
+                    time: fmtDate(s.at),
+                  }))}
+                />
+              </Panel>
+            )}
           </div>
         )}
       </div>
-
-      {/* Generador de expediente */}
-      <div style={{ ...cardStyle, marginBottom: 18 }}>
-        <div style={cardHeadStyle}><Icon n="doc" size={15} /> Generar expediente de defensa</div>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div style={{ flex: 1, minWidth: 240 }}>
-            <label style={labelStyle}>Correo o ID del estudiante</label>
-            <input
-              value={who}
-              onChange={(e) => setWho(e.target.value)}
-              placeholder="estudiante@correo.com"
-              style={inputStyle}
-              onKeyDown={(e) => { if (e.key === "Enter") void generate(); }}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>Ambiente</label>
-            <select value={env} onChange={(e) => setEnv(e.target.value as StripeEnv)} style={{ ...inputStyle, width: 140 }}>
-              <option value="live">live</option>
-              <option value="sandbox">sandbox</option>
-            </select>
-          </div>
-          <button onClick={() => void generate()} disabled={loading} style={{ ...primaryBtnStyle, padding: "11px 20px" }}>
-            {loading ? "Generando…" : "Generar expediente"}
-          </button>
-        </div>
-        <p style={{ fontSize: ".72rem", color: "#93A4BF", marginTop: 10, lineHeight: 1.5 }}>
-          Reúne el ledger de evidencias (registro, términos aceptados, logins con IP, uso real), la bitácora de
-          facturación, los eventos de Stripe con señal de riesgo (Radar, 3DS) y el historial de soporte, en orden
-          cronológico y con score de ganabilidad.
-        </p>
-      </div>
-
-      {/* Expediente */}
-      {dossier && (
-        <div id="expediente-print">
-          <div style={{ ...cardStyle, marginBottom: 18 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
-              <div>
-                <div style={{ fontSize: ".7rem", color: "#93A4BF", textTransform: "uppercase", letterSpacing: ".1em", fontWeight: 700 }}>
-                  Expediente de defensa · {fmtDate(dossier.generatedAt)} · {dossier.environment}
-                </div>
-                <h2 style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontSize: "1.3rem", color: INK, margin: "6px 0 2px" }}>
-                  {dossier.user.nombre ?? dossier.user.email}
-                </h2>
-                <div style={{ fontSize: ".8rem", color: "#93A4BF", fontFamily: MONO }}>{dossier.user.email} · {dossier.user.id}</div>
-                <div style={{ fontSize: ".8rem", color: "#93A4BF", marginTop: 4 }}>
-                  Plan: <strong>{dossier.user.plan ?? "—"}</strong>
-                  {dossier.user.accessStart ? ` · acceso desde ${fmtDate(dossier.user.accessStart)}` : ""}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 8 }} className="print:hidden">
-                <button onClick={downloadJson} style={{ ...primaryBtnStyle, padding: "9px 16px", background: "#C7A052" }}>
-                  <Icon n="download" size={14} /> JSON
-                </button>
-                <button onClick={() => window.print()} style={{ ...primaryBtnStyle, padding: "9px 16px" }}>
-                  <Icon n="doc" size={14} /> Imprimir / PDF
-                </button>
-              </div>
-            </div>
-
-            {/* Score */}
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(140px, 200px) 1fr", gap: 18, marginTop: 18, alignItems: "start" }}>
-              <div style={{ textAlign: "center", background: "rgba(255,255,255,.05)", borderRadius: 14, padding: "18px 12px" }}>
-                <div style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontSize: "2.6rem", fontWeight: 800, color: dossier.score.pct >= 60 ? "#1d8a4c" : dossier.score.pct >= 35 ? "#b07d00" : "#c0392b" }}>
-                  {dossier.score.pct}%
-                </div>
-                <div style={{ fontSize: ".72rem", color: "#93A4BF", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  Probabilidad de ganar
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 6 }}>
-                {dossier.score.reasons.map((r) => (
-                  <div key={r.label} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: ".8rem", color: r.ok ? "#1d6f43" : "#93A4BF" }}>
-                    <span style={{ marginTop: 2, flexShrink: 0 }}>
-                      <Icon n={r.ok ? "checkCircle" : "minus"} size={14} />
-                    </span>
-                    {r.label}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Resumen: términos, logins, uso */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 18 }}>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}><Icon n="doc" size={15} /> Términos aceptados</div>
-              {dossier.terms.accepted ? (
-                <div style={{ fontSize: ".82rem", color: "#33527F", lineHeight: 1.8 }}>
-                  Versión <strong style={{ fontFamily: MONO }}>{dossier.terms.version ?? "—"}</strong><br />
-                  {fmtDate(dossier.terms.at)}<br />
-                  IP <span style={{ fontFamily: MONO }}>{dossier.terms.ip ?? "—"}</span>
-                </div>
-              ) : (
-                <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>Sin registro (cuenta previa al ledger).</p>
-              )}
-            </div>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}><Icon n="user" size={15} /> Sesiones</div>
-              <div style={{ fontSize: ".82rem", color: "#33527F", lineHeight: 1.8 }}>
-                <strong>{dossier.logins.total}</strong> inicios de sesión · {dossier.logins.distinctIps} IP distintas<br />
-                Primero: {fmtDate(dossier.logins.first)}<br />
-                Último: {fmtDate(dossier.logins.last)}<br />
-                IP principal: <span style={{ fontFamily: MONO }}>{dossier.logins.topIp ?? "—"}</span>
-              </div>
-            </div>
-            <div style={cardStyle}>
-              <div style={cardHeadStyle}><Icon n="stats" size={15} /> Uso real del producto</div>
-              <div style={{ fontSize: ".82rem", color: "#33527F", lineHeight: 1.8 }}>
-                {dossier.usage.quizzes} cuestionarios · {dossier.usage.sims} simulacros<br />
-                {dossier.usage.questionsAnswered.toLocaleString("es-MX")} preguntas respondidas
-                {dossier.usage.avgScorePct != null ? ` · ${dossier.usage.avgScorePct}% aciertos` : ""}<br />
-                {dossier.usage.studyMinutes.toLocaleString("es-MX")} min de estudio en {dossier.usage.activeDays} días activos<br />
-                {dossier.usage.flashSessions} sesiones de flashcards · {dossier.usage.clasesVistas} clases vistas
-              </div>
-            </div>
-          </div>
-
-          {/* Cobros y suscripciones */}
-          <div style={{ ...cardStyle, marginBottom: 18 }}>
-            <div style={cardHeadStyle}><Icon n="shield" size={15} /> Cobros y señal de riesgo (Stripe)</div>
-            {dossier.charges.length === 0 ? (
-              <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>Sin cobros consultables para este ambiente.</p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".78rem" }}>
-                  <thead>
-                    <tr style={{ textAlign: "left", color: "#93A4BF", fontSize: ".68rem", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                      <th style={{ padding: "5px 8px" }}>Fecha</th>
-                      <th style={{ padding: "5px 8px" }}>Monto</th>
-                      <th style={{ padding: "5px 8px" }}>Estado</th>
-                      <th style={{ padding: "5px 8px" }}>Radar</th>
-                      <th style={{ padding: "5px 8px" }}>3DS</th>
-                      <th style={{ padding: "5px 8px" }}>CVC</th>
-                      <th style={{ padding: "5px 8px" }}>Disputado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dossier.charges.map((c) => (
-                      <tr key={c.id} style={{ borderTop: "1px solid rgba(255,255,255,.06)", color: "#33527F" }}>
-                        <td style={{ padding: "7px 8px" }}>{fmtDate(c.created)}</td>
-                        <td style={{ padding: "7px 8px", fontFamily: MONO }}>${c.amount.toLocaleString("es-MX")} {c.currency}</td>
-                        <td style={{ padding: "7px 8px" }}>{c.status}</td>
-                        <td style={{ padding: "7px 8px" }}>{c.riskLevel ?? "—"}{c.riskScore != null ? ` (${c.riskScore})` : ""}</td>
-                        <td style={{ padding: "7px 8px" }}>{c.threeDSecure ?? "—"}</td>
-                        <td style={{ padding: "7px 8px" }}>{c.cvcCheck ?? "—"}</td>
-                        <td style={{ padding: "7px 8px" }}>{c.disputed ? "sí" : "no"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {dossier.subscriptions.length > 0 && (
-              <p style={{ fontSize: ".76rem", color: "#93A4BF", marginTop: 10 }}>
-                Suscripciones: {dossier.subscriptions.map((s) => `${s.price_id} (${s.status}, hasta ${fmtDate(s.current_period_end)})`).join(" · ")}
-              </p>
-            )}
-          </div>
-
-          {/* Timeline */}
-          <div style={{ ...cardStyle, marginBottom: 18 }}>
-            <div style={cardHeadStyle}><Icon n="clock" size={15} /> Línea de tiempo ({dossier.timeline.length} eventos)</div>
-            <div style={{ maxHeight: 420, overflowY: "auto" }}>
-              {dossier.timeline.map((t, i) => (
-                <div key={i} style={{ display: "flex", gap: 10, padding: "6px 0", borderTop: i ? "1px solid rgba(255,255,255,.06)" : "none", fontSize: ".78rem" }}>
-                  <span style={{ fontFamily: MONO, color: "#93A4BF", whiteSpace: "nowrap", fontSize: ".72rem", minWidth: 128 }}>
-                    {fmtDate(t.at)}
-                  </span>
-                  <span style={{
-                    flexShrink: 0, fontSize: ".64rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: ".06em",
-                    padding: "2px 8px", borderRadius: 10, height: "fit-content",
-                    background: t.source === "evidencia" ? "rgba(199,160,82,.14)" : t.source === "facturación" ? "rgba(108,8,32,.08)" : t.source === "stripe" ? "rgba(99,91,255,.1)" : "rgba(243,156,18,.12)",
-                    color: t.source === "evidencia" ? "#C7A052" : t.source === "facturación" ? "#6C0820" : t.source === "stripe" ? "#5851c9" : "#8a6000",
-                  }}>{t.source}</span>
-                  <span style={{ color: "#33527F" }}>
-                    <strong>{t.event}</strong>
-                    {t.ip ? <span style={{ fontFamily: MONO, color: "#93A4BF" }}> · {t.ip}</span> : null}
-                    {t.detail ? <span style={{ color: "#93A4BF" }}> — {t.detail}</span> : null}
-                  </span>
-                </div>
-              ))}
-              {dossier.timeline.length === 0 && (
-                <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>Aún no hay eventos registrados para este estudiante.</p>
-              )}
-            </div>
-          </div>
-
-          {/* Soporte */}
-          {dossier.support.length > 0 && (
-            <div style={{ ...cardStyle, marginBottom: 18 }}>
-              <div style={cardHeadStyle}><Icon n="headset" size={15} /> Historial de soporte</div>
-              {dossier.support.map((s, i) => (
-                <div key={i} style={{ fontSize: ".8rem", color: "#33527F", padding: "5px 0", borderTop: i ? "1px solid rgba(255,255,255,.06)" : "none" }}>
-                  <span style={{ fontFamily: MONO, color: "#93A4BF", fontSize: ".72rem" }}>{fmtDate(s.at)}</span> — {s.detail}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </AdminShell>
   );
 }
