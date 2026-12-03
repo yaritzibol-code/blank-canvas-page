@@ -952,7 +952,7 @@ function AdminBancoPage() {
         onClose={requestClose}
         icon={editId ? "pencil" : "plus"}
         title={editId ? "Editar pregunta" : "Nueva pregunta"}
-        description="Lo que escribas a la izquierda se refleja en la vista previa. Nada se guarda hasta pulsar Guardar."
+        description="Lo que escribas se refleja en la vista previa. Nada se guarda hasta pulsar Guardar."
         meta={
           form && (
             <>

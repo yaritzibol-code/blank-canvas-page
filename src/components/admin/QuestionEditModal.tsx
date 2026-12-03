@@ -403,9 +403,7 @@ export function QuestionEditModal({
                                 <span style={{ color: "var(--adm-success)" }}>Correcta</span>
                               )}
                               {reportedIndex === i && (
-                                <span style={{ color: "var(--adm-warning)" }}>
-                                  Eligió la alumna
-                                </span>
+                                <span style={{ color: "var(--adm-warning)" }}>Respondió</span>
                               )}
                             </span>
                           )}
