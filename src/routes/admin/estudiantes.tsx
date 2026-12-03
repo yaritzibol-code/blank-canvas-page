@@ -1,37 +1,40 @@
 /** Panel Admin — Lista de estudiantes (PRD 9.3): búsqueda, filtros por plan y vista rápida. */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
   AdminShell,
-  Badge,
-  cardStyle,
   Flash,
   fmtDate,
   generalStateColor,
-  inputStyle,
   timeAgo,
   useFlash,
 } from "@/components/admin/AdminShell";
 import {
+  Avatar,
+  Button,
+  buttonClass,
   ConfirmDialog,
+  DataTable,
+  DescriptionList,
   Drawer,
-  EmptyState,
-  Field,
-  fieldGridStyle,
+  DrawerSection,
+  FilterChip,
+  KpiGrid,
+  KpiTile,
+  Meter,
   Notice,
   Pager,
-  smallBtnStyle,
-  StatCard,
-  statGridStyle,
-  tableStyle,
-  tableWrapStyle,
-  tdStyle,
-  thStyle,
+  Pill,
+  SearchInput,
+  Segmented,
+  SelectInput,
+  SortControl,
+  useLocalPref,
+  type Column,
 } from "@/components/admin/ui";
 import {
   applyPlanChange,
-  daysLeftColor,
   daysLeftText,
   PlanAccessFields,
   SegmentBadge,
@@ -55,6 +58,7 @@ import {
   type StudentSegment,
   type StudentSortKey,
 } from "@/lib/admin/student-status";
+import { daysLeftTone, shortDate, type AdminTone } from "@/lib/admin/admin-presentation";
 import {
   courseProgress,
   estimatedReadiness,
@@ -119,6 +123,35 @@ const DEFAULT_DIR: Record<StudentSortKey, "asc" | "desc"> = {
   nombre: "asc",
 };
 
+/** Riel de segmentos: también son los filtros. Orden = lectura natural de "quién paga". */
+const RAIL: {
+  value: SegFilter;
+  label: string;
+  tone: AdminTone;
+  icon: Parameters<typeof KpiTile>[0]["icon"];
+}[] = [
+  { value: "todos", label: "Todos", tone: "neutral", icon: "users" },
+  { value: "pro", label: "Con Pro hoy", tone: "success", icon: "star" },
+  { value: "pro_stripe", label: SEGMENT_LABEL.pro_stripe, tone: "success", icon: "check" },
+  { value: "pro_admin", label: SEGMENT_LABEL.pro_admin, tone: "gold", icon: "shield" },
+  { value: "pro_sin_verificar", label: "Pro sin verificar", tone: "warning", icon: "alert" },
+  { value: "prueba_activa", label: "Prueba 14FLYFREE", tone: "violet", icon: "spark" },
+  { value: "prueba_vencida", label: SEGMENT_LABEL.prueba_vencida, tone: "warning", icon: "clock" },
+  {
+    value: "cancelado_vencido",
+    label: SEGMENT_LABEL.cancelado_vencido,
+    tone: "danger",
+    icon: "close",
+  },
+  { value: "basica", label: SEGMENT_LABEL.basica, tone: "neutral", icon: "user" },
+];
+
+const COMUNIDAD_LABEL: Record<string, string> = {
+  anonimos: "Anónimos (indicativo)",
+  nombre: "Muestran su nombre",
+  sin: "Sin perfil de Comunidad",
+};
+
 function AdminEstudiantesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/admin/estudiantes" });
@@ -127,6 +160,7 @@ function AdminEstudiantesPage() {
   const community = useCommunityDirectory();
   const { flash, showFlash } = useFlash();
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const [density, setDensity] = useLocalPref<"comodo" | "compacto">("fp-admin-density", "comodo");
 
   // La búsqueda responde al instante; la URL (para volver con los mismos
   // filtros desde el perfil) se actualiza sin crear historial.
@@ -151,26 +185,6 @@ function AdminEstudiantesPage() {
   const [proxCiaac, setProxCiaac] = useState(false);
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
-
-  // "/" enfoca la búsqueda desde cualquier parte de la página.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.key !== "/" || e.metaKey || e.ctrlKey) return;
-      if (
-        t &&
-        (t.tagName === "INPUT" ||
-          t.tagName === "TEXTAREA" ||
-          t.tagName === "SELECT" ||
-          t.isContentEditable)
-      )
-        return;
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const rows: Row[] = useMemo(() => {
     const now = Date.now();
@@ -283,13 +297,12 @@ function AdminEstudiantesPage() {
 
   const open = openId ? (rows.find((r) => r.u.id === openId) ?? null) : null;
   const notice = subsNotice(subs);
-  const filtersActive =
-    Boolean(search.q) ||
-    seg !== "todos" ||
-    fMateriaDebil !== "todas" ||
-    fVisibilidad !== "todas" ||
-    soloInactivos ||
-    proxCiaac;
+  const extraActive =
+    (fMateriaDebil !== "todas" ? 1 : 0) +
+    (fVisibilidad !== "todas" ? 1 : 0) +
+    (soloInactivos ? 1 : 0) +
+    (proxCiaac ? 1 : 0);
+  const filtersActive = Boolean(search.q) || seg !== "todos" || extraActive > 0;
   const clearAll = () => {
     setQuery("");
     setSearch({ q: undefined, seg: undefined });
@@ -298,444 +311,352 @@ function AdminEstudiantesPage() {
     setSoloInactivos(false);
     setProxCiaac(false);
   };
+  const onSort = (key: string) => {
+    const k = key as StudentSortKey;
+    if (k === orden) setSearch({ dir: dir === "asc" ? "desc" : "asc" });
+    else setSearch({ orden: k, dir: undefined });
+  };
+
+  const columns: Column<Row>[] = [
+    {
+      key: "nombre",
+      header: "Estudiante",
+      sortable: true,
+      cell: (r) => (
+        <span className="adm-cell-main" style={{ maxWidth: 250 }}>
+          <Avatar name={r.u.nombre || r.u.email} size={density === "compacto" ? 26 : 32} />
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title">{r.u.nombre || "Sin nombre"}</span>
+            <span className="adm-cell-sub">
+              {r.u.email}
+              {r.com ? ` · ${r.com.callsign}` : ""}
+            </span>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "plan",
+      header: "Plan y acceso",
+      cell: (r) => (
+        <>
+          <SegmentBadge k={r.k} />
+          {density !== "compacto" && <span className="adm-cell-sub">{planLabel(r.u)}</span>}
+        </>
+      ),
+    },
+    {
+      key: "vencimiento",
+      header: "Vencimiento",
+      sortable: true,
+      cell: (r) => (
+        <>
+          <span className="adm-num" style={{ fontSize: 12.5 }}>
+            {r.k.endsAt ? shortDate(r.k.endsAt) : "—"}
+          </span>
+          <span className="adm-cell-sub">
+            <DaysLeft k={r.k} />
+          </span>
+        </>
+      ),
+    },
+    {
+      key: "registro",
+      header: "Registro",
+      sortable: true,
+      cell: (r) => (
+        <span className="adm-num" style={{ fontSize: 12.5 }} title={fmtDate(r.u.createdAt)}>
+          {shortDate(r.u.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: "actividad",
+      header: "Última actividad",
+      sortable: true,
+      cell: (r) => timeAgo(r.u.lastAccess),
+    },
+    {
+      key: "racha",
+      header: "Racha",
+      numeric: true,
+      cell: (r) => {
+        const s = metrics.get(r.u.id)?.streak ?? 0;
+        return (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Icon n="flame" size={14} color={s > 0 ? "#f3c969" : "#5c6f8f"} />
+            {s}
+          </span>
+        );
+      },
+    },
+    {
+      key: "avance",
+      header: "Avance",
+      cell: (r) => (
+        <Meter value={metrics.get(r.u.id)?.progress ?? 0} width={96} label="Avance del curso" />
+      ),
+    },
+    {
+      key: "estado",
+      header: "Estado",
+      cell: (r) => {
+        const st = metrics.get(r.u.id)?.state;
+        return st ? (
+          <Pill size="sm" color={generalStateColor(st)}>
+            {st}
+          </Pill>
+        ) : null;
+      },
+    },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: (r) => (
+        <Link
+          to="/admin/perfil"
+          search={{ id: r.u.id }}
+          className={buttonClass("ghost", "sm")}
+          aria-label={`Abrir perfil de ${r.u.nombre || r.u.email}`}
+        >
+          Perfil <Icon n="chevR" size={13} />
+        </Link>
+      ),
+    },
+  ];
+
+  const railItems = RAIL.filter(
+    (r) =>
+      r.value !== "pro_sin_verificar" || (counts.pro_sin_verificar ?? 0) > 0 || seg === r.value,
+  );
 
   return (
-    <AdminShell title="Estudiantes" active="estudiantes" maxWidth={1240}>
+    <AdminShell
+      title="Estudiantes"
+      active="estudiantes"
+      maxWidth={1320}
+      description="Busca a cualquier estudiante, filtra por plan con un clic y abre su vista rápida sin salir de la lista."
+      actions={
+        <Link to="/admin/accesos" className={buttonClass("secondary")}>
+          <Icon n="shield" size={16} /> Accesos y vencimientos
+        </Link>
+      }
+    >
       <Flash flash={flash} />
+      <div className="adm-stack">
+        {/* Segmentos (también son filtros) */}
+        <div className="adm-rail" role="group" aria-label="Filtrar por plan y estado">
+          {railItems.map((r) => (
+            <KpiTile
+              key={r.value}
+              compact
+              icon={r.icon}
+              tone={r.tone}
+              label={r.label}
+              value={(counts[r.value] ?? 0).toLocaleString("es-MX")}
+              active={seg === r.value}
+              onClick={() => setSearch({ seg: r.value === "todos" ? undefined : r.value })}
+              title={
+                r.value === "pro"
+                  ? "Con acceso Pro hoy: misma regla que la app"
+                  : r.value === "pro_stripe" && subs.state !== "ok"
+                    ? "Sin datos de Stripe"
+                    : r.value === "pro_sin_verificar"
+                      ? "El perfil dice Pro; Stripe no lo confirma"
+                      : undefined
+              }
+            />
+          ))}
+        </div>
 
-      {/* Segmentos (también son filtros) */}
-      <div style={statGridStyle}>
-        <StatCard
-          icon="users"
-          value={counts.todos}
-          label="Todos los estudiantes"
-          color="#B8C5DA"
-          active={seg === "todos"}
-          onClick={() => setSearch({ seg: undefined })}
-          hint="Sin admins"
-        />
-        <StatCard
-          icon="star"
-          value={counts.pro}
-          label="Con acceso Pro hoy"
-          color="#2ecc71"
-          active={seg === "pro"}
-          onClick={() => setSearch({ seg: "pro" })}
-          hint="Misma regla que la app"
-        />
-        <StatCard
-          icon="check"
-          value={counts.pro_stripe ?? 0}
-          label={SEGMENT_LABEL.pro_stripe}
-          color="#2ecc71"
-          active={seg === "pro_stripe"}
-          onClick={() => setSearch({ seg: "pro_stripe" })}
-          hint={subs.state === "ok" ? "Suscripción vigente" : "Sin datos de Stripe"}
-        />
-        <StatCard
-          icon="shield"
-          value={counts.pro_admin ?? 0}
-          label={SEGMENT_LABEL.pro_admin}
-          color="#E2C990"
-          active={seg === "pro_admin"}
-          onClick={() => setSearch({ seg: "pro_admin" })}
-        />
-        <StatCard
-          icon="spark"
-          value={counts.prueba_activa ?? 0}
-          label="Prueba 14FLYFREE activa"
-          color="#a98be0"
-          active={seg === "prueba_activa"}
-          onClick={() => setSearch({ seg: "prueba_activa" })}
-        />
-        <StatCard
-          icon="clock"
-          value={counts.prueba_vencida ?? 0}
-          label={SEGMENT_LABEL.prueba_vencida}
-          color="#e67e22"
-          active={seg === "prueba_vencida"}
-          onClick={() => setSearch({ seg: "prueba_vencida" })}
-        />
-        <StatCard
-          icon="close"
-          value={counts.cancelado_vencido ?? 0}
-          label={SEGMENT_LABEL.cancelado_vencido}
-          color="#e74c3c"
-          active={seg === "cancelado_vencido"}
-          onClick={() => setSearch({ seg: "cancelado_vencido" })}
-        />
-        <StatCard
-          icon="user"
-          value={counts.basica ?? 0}
-          label={SEGMENT_LABEL.basica}
-          color="#93A4BF"
-          active={seg === "basica"}
-          onClick={() => setSearch({ seg: "basica" })}
-        />
-        {(counts.pro_sin_verificar ?? 0) > 0 && (
-          <StatCard
-            icon="alert"
-            value={counts.pro_sin_verificar}
-            label="Pro sin suscripción verificada"
-            color="#f39c12"
-            active={seg === "pro_sin_verificar"}
-            onClick={() => setSearch({ seg: "pro_sin_verificar" })}
-            hint="El perfil dice Pro; Stripe no lo confirma"
-          />
-        )}
-      </div>
+        {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
 
-      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
-
-      {/* Barra de búsqueda */}
-      <div style={{ ...cardStyle, padding: 14, marginBottom: 12 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <div style={{ position: "relative", flex: "1 1 260px", minWidth: 0 }}>
-            <span
-              style={{
-                position: "absolute",
-                left: 11,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "#93A4BF",
-                display: "flex",
-              }}
-            >
-              <Icon n="search" size={15} />
-            </span>
-            <input
-              ref={searchRef}
-              type="search"
+        {/* Barra de búsqueda y filtros */}
+        <div className="adm-filter-panel">
+          <div className="adm-toolbar">
+            <SearchInput
+              className="adm-grow"
+              inputRef={searchRef}
               value={query}
               autoFocus
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setQuery("");
-                if (e.key === "Enter" && filtered.length === 1) setOpenId(filtered[0].u.id);
+              onChange={setQuery}
+              onEnter={() => {
+                if (filtered.length === 1) setOpenId(filtered[0].u.id);
               }}
-              placeholder="Buscar por nombre, correo, WhatsApp o indicativo  ( / )"
-              aria-label="Buscar estudiante"
-              style={{ ...inputStyle, paddingLeft: 34 }}
+              placeholder="Nombre, correo, WhatsApp, escuela o indicativo"
+              label="Buscar estudiante"
+            />
+            <div className="adm-mobile-only" style={{ flex: "1 1 100%" }}>
+              <SortControl
+                options={SORT_LABEL}
+                value={orden}
+                dir={dir}
+                onChange={(o, d) => setSearch({ orden: o, dir: d })}
+              />
+            </div>
+            <Button
+              icon="filter"
+              onClick={() => setShowMore((v) => !v)}
+              aria-expanded={showMore}
+              aria-controls="est-mas-filtros"
+            >
+              Más filtros
+              {extraActive > 0 && <span className="adm-chip-count">{extraActive}</span>}
+            </Button>
+            <Segmented
+              className="adm-desktop-only"
+              label="Densidad de la tabla"
+              value={density}
+              onChange={setDensity}
+              options={[
+                { value: "comodo", label: "Cómoda" },
+                { value: "compacto", label: "Compacta" },
+              ]}
             />
           </div>
-          <select
-            value={seg}
-            onChange={(e) =>
-              setSearch({
-                seg: e.target.value === "todos" ? undefined : (e.target.value as SegFilter),
-              })
-            }
-            aria-label="Filtrar por plan y estado"
-            style={{ ...inputStyle, width: "auto", flex: "1 1 200px", maxWidth: 280 }}
-          >
-            {SEGMENT_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <div style={{ display: "flex", gap: 6, flex: "1 1 220px", maxWidth: 300 }}>
-            <select
-              value={orden}
-              onChange={(e) =>
-                setSearch({ orden: e.target.value as StudentSortKey, dir: undefined })
-              }
-              aria-label="Ordenar por"
-              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
-            >
-              {(Object.keys(SORT_LABEL) as StudentSortKey[]).map((k) => (
-                <option key={k} value={k}>
-                  Orden: {SORT_LABEL[k]}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setSearch({ dir: dir === "asc" ? "desc" : "asc" })}
-              aria-label={
-                dir === "asc"
-                  ? "Orden ascendente; cambiar a descendente"
-                  : "Orden descendente; cambiar a ascendente"
-              }
-              title={dir === "asc" ? "Ascendente" : "Descendente"}
-              style={{ ...smallBtnStyle, padding: "0 10px" }}
-            >
-              <Icon n={dir === "asc" ? "arrowUp" : "arrowDown"} size={15} />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowMore((v) => !v)}
-            aria-expanded={showMore}
-            style={{ ...smallBtnStyle, padding: "9px 12px" }}
-          >
-            <Icon n="filter" size={14} /> Más filtros
-          </button>
-        </div>
-        {showMore && (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 10,
-              alignItems: "center",
-              marginTop: 10,
-            }}
-          >
-            <select
-              value={fMateriaDebil}
-              onChange={(e) => setFMateriaDebil(e.target.value)}
-              aria-label="Materia débil"
-              style={{ ...inputStyle, width: "auto", flex: "1 1 180px", maxWidth: 260 }}
-            >
-              <option value="todas">Materia débil: todas</option>
-              {MATERIAS_DEF.map((m) => (
-                <option key={m.slug} value={m.slug}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={fVisibilidad}
-              onChange={(e) => setFVisibilidad(e.target.value)}
-              aria-label="Comunidad"
-              style={{ ...inputStyle, width: "auto", flex: "1 1 180px", maxWidth: 260 }}
-            >
-              <option value="todas">Comunidad: todos</option>
-              <option value="anonimos">Anónimos (indicativo)</option>
-              <option value="nombre">Muestran su nombre</option>
-              <option value="sin">Sin perfil de Comunidad</option>
-            </select>
-            <label style={checkLabel}>
-              <input
-                type="checkbox"
-                checked={soloInactivos}
-                onChange={(e) => setSoloInactivos(e.target.checked)}
-                style={checkBox}
-              />
-              Solo inactivos (7+ días)
-            </label>
-            <label style={checkLabel}>
-              <input
-                type="checkbox"
-                checked={proxCiaac}
-                onChange={(e) => setProxCiaac(e.target.checked)}
-                style={checkBox}
-              />
-              CIAAC en 30 días
-            </label>
-          </div>
-        )}
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          flexWrap: "wrap",
-          fontSize: ".76rem",
-          color: "#93A4BF",
-          marginBottom: 10,
-        }}
-      >
-        <span aria-live="polite">
-          {filtered.length} de {rows.length} estudiantes
-          {filtered.length > PAGE_SIZE ? ` · mostrando ${visibles.length}` : ""}
-        </span>
-        {filtersActive && (
-          <button type="button" onClick={clearAll} style={{ ...smallBtnStyle, padding: "3px 9px" }}>
-            Limpiar filtros
-          </button>
-        )}
-      </div>
-
-      {/* Tabla (escritorio) */}
-      <div className="adm-desktop-only" style={tableWrapStyle}>
-        <table style={{ ...tableStyle, minWidth: 980 }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>Estudiante</th>
-              <th style={thStyle}>Plan y acceso</th>
-              <th style={thStyle}>Vencimiento</th>
-              <th style={thStyle}>Registro</th>
-              <th style={thStyle}>Última actividad</th>
-              <th style={thStyle}>Racha</th>
-              <th style={thStyle}>Avance</th>
-              <th style={thStyle}>Estado</th>
-              <th style={thStyle}>
-                <span className="sr-only">Acciones</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.length === 0 && (
-              <tr>
-                <td colSpan={9} style={tdStyle}>
-                  <EmptyState
-                    title={rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados"}
-                    text={
-                      rows.length === 0
-                        ? "Cuando alguien se registre aparecerá aquí."
-                        : "Prueba con otra búsqueda o limpia los filtros."
-                    }
-                  />
-                </td>
-              </tr>
-            )}
-            {visibles.map((r) => {
-              const m = metrics.get(r.u.id);
-              return (
-                <tr
-                  key={r.u.id}
-                  className="adm-row"
-                  tabIndex={0}
-                  onClick={() => setOpenId(r.u.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setOpenId(r.u.id);
-                    }
-                  }}
-                  aria-label={`Vista rápida de ${r.u.nombre || r.u.email}`}
-                >
-                  <td
-                    style={{
-                      ...tdStyle,
-                      maxWidth: 260,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    <div style={{ fontWeight: 700 }}>{r.u.nombre || "Sin nombre"}</div>
-                    <div
-                      style={{
-                        fontSize: ".72rem",
-                        color: "#93A4BF",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {r.u.email}
-                      {r.com ? ` · ${r.com.callsign}` : ""}
-                    </div>
-                  </td>
-                  <td style={tdStyle}>
-                    <SegmentBadge k={r.k} />
-                    <div style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 3 }}>
-                      {planLabel(r.u)}
-                    </div>
-                  </td>
-                  <td style={{ ...tdStyle, color: daysLeftColor(r.k) }}>
-                    {r.k.endsAt ? fmtDate(r.k.endsAt) : "—"}
-                    <div style={{ fontSize: ".7rem" }}>{daysLeftText(r.k)}</div>
-                  </td>
-                  <td style={tdStyle}>{fmtDate(r.u.createdAt)}</td>
-                  <td style={tdStyle}>{timeAgo(r.u.lastAccess)}</td>
-                  <td style={tdStyle}>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontWeight: 700,
-                      }}
-                    >
-                      <Icon
-                        n="flame"
-                        size={14}
-                        color={(m?.streak ?? 0) > 0 ? "#f39c12" : "#93A4BF"}
-                      />{" "}
-                      {m?.streak ?? 0}
-                    </span>
-                  </td>
-                  <td style={tdStyle}>
-                    <ProgressBar pct={m?.progress ?? 0} />
-                  </td>
-                  <td style={tdStyle}>
-                    {m && <Badge text={m.state} color={generalStateColor(m.state)} />}
-                  </td>
-                  <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
-                    <Link
-                      to="/admin/perfil"
-                      search={{ id: r.u.id }}
-                      style={{ ...smallBtnStyle, textDecoration: "none" }}
-                    >
-                      Perfil →
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Tarjetas (móvil) */}
-      <div className="adm-mobile-only">
-        {visibles.length === 0 ? (
-          <div style={cardStyle}>
-            <EmptyState
-              title={rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados"}
-              text="Prueba con otra búsqueda o limpia los filtros."
-            />
-          </div>
-        ) : (
-          <div style={{ display: "grid", gap: 8 }}>
-            {visibles.map((r) => (
-              <button
-                key={r.u.id}
-                type="button"
-                className="adm-row"
-                onClick={() => setOpenId(r.u.id)}
-                style={{
-                  ...cardStyle,
-                  padding: "12px 14px",
-                  textAlign: "left",
-                  fontFamily: "'Manrope', sans-serif",
-                  color: "#FFFFFF",
-                  width: "100%",
-                }}
+          {showMore && (
+            <div id="est-mas-filtros" className="adm-filter-extra">
+              <SelectInput
+                value={fMateriaDebil}
+                onChange={(e) => setFMateriaDebil(e.target.value)}
+                aria-label="Materia débil"
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: ".86rem" }}>
-                      {r.u.nombre || "Sin nombre"}
-                    </div>
-                    <div style={{ fontSize: ".72rem", color: "#93A4BF", overflowWrap: "anywhere" }}>
-                      {r.u.email}
-                    </div>
-                  </div>
-                  <SegmentBadge k={r.k} />
+                <option value="todas">Materia débil: todas</option>
+                {MATERIAS_DEF.map((m) => (
+                  <option key={m.slug} value={m.slug}>
+                    {m.name}
+                  </option>
+                ))}
+              </SelectInput>
+              <SelectInput
+                value={fVisibilidad}
+                onChange={(e) => setFVisibilidad(e.target.value)}
+                aria-label="Comunidad"
+              >
+                <option value="todas">Comunidad: todos</option>
+                <option value="anonimos">{COMUNIDAD_LABEL.anonimos}</option>
+                <option value="nombre">{COMUNIDAD_LABEL.nombre}</option>
+                <option value="sin">{COMUNIDAD_LABEL.sin}</option>
+              </SelectInput>
+              <FilterChip
+                pressed={soloInactivos}
+                onClick={() => setSoloInactivos((v) => !v)}
+                icon="clock"
+                tone="warning"
+              >
+                Solo inactivos (7+ días)
+              </FilterChip>
+              <FilterChip
+                pressed={proxCiaac}
+                onClick={() => setProxCiaac((v) => !v)}
+                icon="calendar"
+                tone="gold"
+              >
+                CIAAC en 30 días
+              </FilterChip>
+            </div>
+          )}
+        </div>
+
+        {/* Resultado + filtros activos */}
+        <div className="adm-result-line">
+          <span aria-live="polite">
+            <strong>{filtered.length}</strong> de <strong>{rows.length}</strong> estudiantes
+          </span>
+          {seg !== "todos" && (
+            <FilterChip onRemove={() => setSearch({ seg: undefined })}>
+              {SEGMENT_FILTERS.find((f) => f.value === seg)?.label ?? seg}
+            </FilterChip>
+          )}
+          {search.q && <FilterChip onRemove={() => setQuery("")}>{`“${search.q}”`}</FilterChip>}
+          {fMateriaDebil !== "todas" && (
+            <FilterChip onRemove={() => setFMateriaDebil("todas")}>
+              {`Débil en ${MATERIAS_DEF.find((m) => m.slug === fMateriaDebil)?.name ?? fMateriaDebil}`}
+            </FilterChip>
+          )}
+          {fVisibilidad !== "todas" && (
+            <FilterChip onRemove={() => setFVisibilidad("todas")}>
+              {COMUNIDAD_LABEL[fVisibilidad]}
+            </FilterChip>
+          )}
+          {soloInactivos && (
+            <FilterChip onRemove={() => setSoloInactivos(false)}>Inactivos 7+ días</FilterChip>
+          )}
+          {proxCiaac && (
+            <FilterChip onRemove={() => setProxCiaac(false)}>CIAAC en 30 días</FilterChip>
+          )}
+          {filtersActive && (
+            <Button size="sm" variant="ghost" onClick={clearAll}>
+              Limpiar filtros
+            </Button>
+          )}
+        </div>
+
+        <div>
+          <DataTable
+            caption="Estudiantes"
+            columns={columns}
+            rows={visibles}
+            rowKey={(r) => r.u.id}
+            sort={{ key: orden, dir }}
+            onSort={onSort}
+            onRowClick={(r) => setOpenId(r.u.id)}
+            rowLabel={(r) => `Vista rápida de ${r.u.nombre || r.u.email}`}
+            selectedKey={openId}
+            dense={density === "compacto"}
+            minWidth={960}
+            empty={{
+              icon: rows.length === 0 ? "users" : "search",
+              title: rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados",
+              text:
+                rows.length === 0
+                  ? "Cuando alguien se registre aparecerá aquí."
+                  : "Prueba con otra búsqueda o limpia los filtros.",
+              action: filtersActive ? (
+                <Button size="sm" onClick={clearAll}>
+                  Limpiar filtros
+                </Button>
+              ) : undefined,
+            }}
+            renderCard={(r) => (
+              <>
+                <div className="adm-card-row-head">
+                  <span className="adm-cell-main">
+                    <Avatar name={r.u.nombre || r.u.email} size={34} />
+                    <span style={{ minWidth: 0 }}>
+                      <span className="adm-cell-title">{r.u.nombre || "Sin nombre"}</span>
+                      <span
+                        className="adm-cell-sub"
+                        style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                      >
+                        {r.u.email}
+                      </span>
+                    </span>
+                  </span>
+                  <Icon n="chevR" size={16} color="#8fa3c2" />
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 12,
-                    flexWrap: "wrap",
-                    fontSize: ".72rem",
-                    color: "#B8C5DA",
-                    marginTop: 8,
-                  }}
-                >
-                  <span style={{ color: daysLeftColor(r.k) }}>{daysLeftText(r.k)}</span>
+                <div className="adm-card-row-meta">
+                  <SegmentBadge k={r.k} />
+                  <DaysLeft k={r.k} />
                   <span>Actividad: {timeAgo(r.u.lastAccess)}</span>
                   <span>Registro: {fmtDate(r.u.createdAt)}</span>
                 </div>
-              </button>
-            ))}
-          </div>
-        )}
+              </>
+            )}
+          />
+          <Pager
+            page={pageSafe}
+            totalPages={totalPages}
+            onPage={setPage}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+            noun="estudiantes"
+          />
+        </div>
       </div>
-
-      <Pager page={pageSafe} totalPages={totalPages} onPage={setPage} />
 
       <QuickView
         row={open}
@@ -747,35 +668,19 @@ function AdminEstudiantesPage() {
   );
 }
 
-const checkLabel = {
-  display: "flex",
-  alignItems: "center",
-  gap: 6,
-  fontSize: ".8rem",
-  color: "#FFFFFF",
-  fontWeight: 600,
-  cursor: "pointer",
-} as const;
-const checkBox = { accentColor: "#C7A052", width: 15, height: 15 } as const;
-
-function ProgressBar({ pct }: { pct: number }) {
+/** "Vence en 5 días" con el tono de urgencia. */
+function DaysLeft({ k }: { k: StudentClassification }) {
+  const tone = daysLeftTone(k.daysLeft);
+  const color =
+    tone === "danger"
+      ? "var(--adm-danger)"
+      : tone === "warning"
+        ? "var(--adm-warning)"
+        : tone === "gold"
+          ? "var(--adm-gold-2)"
+          : "var(--adm-text-3)";
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-      <div
-        style={{
-          width: 56,
-          height: 6,
-          background: "rgba(255,255,255,.08)",
-          borderRadius: 10,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{ height: "100%", borderRadius: 10, background: "#C7A052", width: `${pct}%` }}
-        />
-      </div>
-      <span style={{ fontSize: ".74rem", fontWeight: 700 }}>{pct}%</span>
-    </div>
+    <span style={{ color, fontWeight: tone === "neutral" ? 500 : 700 }}>{daysLeftText(k)}</span>
   );
 }
 
@@ -808,25 +713,27 @@ function QuickView({
   const readiness = estimatedReadiness(u.id);
   const sub = subs.subs ? (subs.subs.get(u.id) ?? null) : undefined;
   const actual = planIdDe(u);
+  const streak = getStreak(u.id);
 
   return (
     <Drawer
       open
       onClose={onClose}
+      label={`Vista rápida de ${u.nombre || u.email}`}
       title={
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              fontFamily: "'Instrument Serif', serif",
-              fontSize: "1.3rem",
-              color: "#FFFFFF",
-              lineHeight: 1.15,
-            }}
-          >
-            {u.nombre || "Sin nombre"}
-          </div>
-          <div style={{ fontSize: ".74rem", color: "#93A4BF", overflowWrap: "anywhere" }}>
-            {u.email}
+        <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0 }}>
+          <Avatar name={u.nombre || u.email} size={46} ring />
+          <div style={{ minWidth: 0 }}>
+            <p className="adm-eyebrow">Vista rápida</p>
+            <div
+              className="adm-display"
+              style={{ fontSize: 25, lineHeight: 1.08, overflowWrap: "anywhere" }}
+            >
+              {u.nombre || "Sin nombre"}
+            </div>
+            <div className="adm-muted" style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>
+              {u.email}
+            </div>
           </div>
         </div>
       }
@@ -834,82 +741,98 @@ function QuickView({
         <Link
           to="/admin/perfil"
           search={{ id: u.id }}
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: 6,
-            padding: 10,
-            background: "#C7A052",
-            color: "#0B1220",
-            borderRadius: 8,
-            fontWeight: 700,
-            fontSize: ".84rem",
-            textDecoration: "none",
-          }}
+          className={buttonClass("primary", "md", "is-block")}
         >
-          Abrir perfil completo →
+          Abrir perfil completo <Icon n="chevR" size={15} />
         </Link>
       }
     >
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
         <SegmentBadge k={k} />
-        {u.deactivatedAt && <Badge text="Baja solicitada" color="#93A4BF" />}
+        <Pill size="sm" tone={daysLeftTone(k.daysLeft)}>
+          {daysLeftText(k)}
+        </Pill>
+        {u.deactivatedAt && (
+          <Pill size="sm" tone="neutral">
+            Baja solicitada
+          </Pill>
+        )}
       </div>
-      <WarningsNotice k={k} />
 
-      <Section title="Identidad">
-        <div style={fieldGridStyle}>
-          <Field label="Registro">{fmtDate(u.createdAt)}</Field>
-          <Field label="Último acceso">{timeAgo(u.lastAccess)}</Field>
-          <Field label="WhatsApp">{u.whatsapp || "—"}</Field>
-          <Field label="Escuela">{u.escuela || "—"}</Field>
+      <KpiGrid compact>
+        <KpiTile compact tone="info" label="Cuestionarios" value={quizzes} />
+        <KpiTile
+          compact
+          tone="gold"
+          label="Simuladores"
+          value={sims.length}
+          unit={bestSim !== null ? `mejor ${bestSim}%` : undefined}
+        />
+        <KpiTile
+          compact
+          tone="success"
+          label="Preparación"
+          value={readiness !== null ? `${readiness}%` : "—"}
+        />
+        <KpiTile
+          compact
+          tone="warning"
+          label="Racha"
+          value={streak}
+          unit={streak === 1 ? "día" : "días"}
+        />
+      </KpiGrid>
+
+      {k.warnings.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <WarningsNotice k={k} />
         </div>
-      </Section>
+      )}
 
-      <Section title="Plan y acceso">
-        <PlanAccessFields u={u} k={k} />
-      </Section>
-
-      <Section title="Stripe">
-        <StripeFields sub={sub} subs={subs} />
-      </Section>
-
-      <Section title="Actividad">
-        <div style={fieldGridStyle}>
-          <Field label="Cuestionarios">{quizzes}</Field>
-          <Field label="Simuladores">
-            {sims.length}
-            {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
-          </Field>
-          <Field label="Preparación">{readiness !== null ? `${readiness}%` : "—"}</Field>
-          <Field label="Racha">{getStreak(u.id)} días</Field>
-          <Field label="Comunidad">
-            {com ? (
-              <span
-                className="cm-root"
-                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-              >
-                <Insignia callsign={com.callsign} size={18} />
-                <Callsign texto={com.callsign} />
-                <span style={{ color: "#93A4BF", fontSize: ".72rem" }}>
-                  {com.privacidad === "nombre" ? "público" : "anónimo"} · {fpFormat(com.total)} FP
+      <DrawerSection title="Identidad">
+        <DescriptionList
+          min={150}
+          items={[
+            { label: "Registro", value: fmtDate(u.createdAt) },
+            { label: "Último acceso", value: timeAgo(u.lastAccess) },
+            { label: "WhatsApp", value: u.whatsapp || "—" },
+            { label: "Escuela", value: u.escuela || "—" },
+            {
+              label: "Comunidad",
+              value: com ? (
+                <span
+                  className="cm-root"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+                >
+                  <Insignia callsign={com.callsign} size={18} />
+                  <Callsign texto={com.callsign} />
+                  <span className="adm-muted" style={{ fontSize: 12 }}>
+                    {com.privacidad === "nombre" ? "público" : "anónimo"} · {fpFormat(com.total)} FP
+                  </span>
                 </span>
-              </span>
-            ) : (
-              "Sin perfil de Comunidad"
-            )}
-          </Field>
-        </div>
-      </Section>
+              ) : (
+                "Sin perfil de Comunidad"
+              ),
+            },
+          ]}
+        />
+      </DrawerSection>
 
-      <Section title="Cambiar plan">
+      <DrawerSection title="Plan y acceso">
+        <PlanAccessFields u={u} k={k} />
+      </DrawerSection>
+
+      <DrawerSection title="Stripe">
+        <StripeFields sub={sub} subs={subs} />
+      </DrawerSection>
+
+      <DrawerSection title="Cambiar plan">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <select
+          <SelectInput
             value={plan}
             onChange={(e) => setPlan(e.target.value as PlanId)}
             aria-label="Nuevo plan"
-            style={{ ...inputStyle, flex: "1 1 160px", width: "auto" }}
+            style={{ flex: "1 1 180px", width: "auto" }}
           >
             {PLANES.map((p) => (
               <option key={p.id} value={p.id}>
@@ -917,20 +840,15 @@ function QuickView({
                 {p.id === actual ? " (actual)" : ""}
               </option>
             ))}
-          </select>
-          <button
-            type="button"
-            disabled={plan === actual}
-            onClick={() => setConfirm(true)}
-            style={{ ...smallBtnStyle, opacity: plan === actual ? 0.5 : 1 }}
-          >
+          </SelectInput>
+          <Button variant="primary" disabled={plan === actual} onClick={() => setConfirm(true)}>
             Aplicar
-          </button>
+          </Button>
         </div>
-        <p style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 6 }}>
+        <p className="adm-hint" style={{ marginTop: 8 }}>
           No toca Stripe: cambia el acceso guardado en el perfil y queda en el historial.
         </p>
-      </Section>
+      </DrawerSection>
 
       <ConfirmDialog
         open={confirm}
@@ -954,31 +872,5 @@ function QuickView({
         }}
       />
     </Drawer>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section
-      style={{
-        marginBottom: 16,
-        paddingBottom: 14,
-        borderBottom: "1px solid rgba(147,164,191,.1)",
-      }}
-    >
-      <h3
-        style={{
-          fontSize: ".7rem",
-          fontWeight: 800,
-          color: "#C7A052",
-          textTransform: "uppercase",
-          letterSpacing: ".6px",
-          marginBottom: 10,
-        }}
-      >
-        {title}
-      </h3>
-      {children}
-    </section>
   );
 }

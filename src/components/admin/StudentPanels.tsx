@@ -67,13 +67,15 @@ export function PlanAccessFields({ u, k }: { u: User; k: StudentClassification }
       <Field label="Plan">
         {planLabel(u)}
         {planLabel(u) !== u.planNombre && (
-          <span style={{ display: "block", fontSize: ".7rem", color: "#93A4BF" }}>
+          <span style={{ display: "block", fontSize: ".7rem", color: "var(--adm-text-3)" }}>
             Guardado: {u.planNombre}
           </span>
         )}
       </Field>
       <Field label="Acceso hoy">
-        <span style={{ color: k.isPro ? "#2ecc71" : "#B8C5DA", fontWeight: 700 }}>
+        <span
+          style={{ color: k.isPro ? "var(--adm-success)" : "var(--adm-text-2)", fontWeight: 700 }}
+        >
           {k.isPro ? "Pro" : "Básica (sin Pro)"}
         </span>
       </Field>
@@ -87,7 +89,7 @@ export function PlanAccessFields({ u, k }: { u: User; k: StudentClassification }
       <Field label="Inscripción">
         <span title={insc.detail}>
           {insc.label}
-          <span style={{ display: "block", fontSize: ".7rem", color: "#93A4BF" }}>
+          <span style={{ display: "block", fontSize: ".7rem", color: "var(--adm-text-3)" }}>
             {insc.detail}
           </span>
         </span>
@@ -99,7 +101,7 @@ export function PlanAccessFields({ u, k }: { u: User; k: StudentClassification }
               <span key={c.code} style={{ display: "block" }}>
                 {c.code}
                 {c.legacy ? " (código anterior)" : ""}
-                <span style={{ color: "#93A4BF", fontSize: ".72rem" }}>
+                <span style={{ color: "var(--adm-text-3)", fontSize: ".72rem" }}>
                   {" "}
                   · {c.redeemedAt ? fmtDate(c.redeemedAt) : "sin fecha"}
                   {c.days ? ` · ${c.days} días` : ""}
@@ -121,18 +123,22 @@ export function StripeFields({
   subs: AdminSubscriptions;
 }) {
   if (subs.state === "demo")
-    return <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>Sin datos de Stripe en modo demo.</p>;
+    return (
+      <p style={{ fontSize: ".8rem", color: "var(--adm-text-3)" }}>
+        Sin datos de Stripe en modo demo.
+      </p>
+    );
   if (subs.state === "loading")
-    return <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>Consultando Stripe…</p>;
+    return <p style={{ fontSize: ".8rem", color: "var(--adm-text-3)" }}>Consultando Stripe…</p>;
   if (subs.state === "error")
     return (
-      <p style={{ fontSize: ".8rem", color: "#ff8a7d" }}>
+      <p style={{ fontSize: ".8rem", color: "var(--adm-danger)" }}>
         Sin datos: no se pudo leer Stripe ({subs.error}).
       </p>
     );
   if (!sub)
     return (
-      <p style={{ fontSize: ".8rem", color: "#93A4BF" }}>
+      <p style={{ fontSize: ".8rem", color: "var(--adm-text-3)" }}>
         Sin suscripción en Stripe ({subs.environment}).
       </p>
     );
@@ -148,7 +154,9 @@ export function StripeFields({
         {next ? (
           <>
             {fmtDate(next.date)} · {formatPrice(next.amount)}{" "}
-            <span style={{ fontSize: ".66rem", color: "#f3c26b", fontWeight: 700 }}>ESTIMADO</span>
+            <span style={{ fontSize: ".66rem", color: "var(--adm-warning)", fontWeight: 700 }}>
+              ESTIMADO
+            </span>
           </>
         ) : sub.cancelAtPeriodEnd ? (
           "No se renovará (cancelación programada)"

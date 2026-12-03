@@ -2,30 +2,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell, Flash, fmtDate, fmtDateTime, useFlash } from "@/components/admin/AdminShell";
 import {
-  AdminShell,
-  cardHeadStyle,
-  cardStyle,
-  Flash,
-  fmtDate,
-  fmtDateTime,
-  inputStyle,
-  useFlash,
-} from "@/components/admin/AdminShell";
-import {
+  Avatar,
+  Button,
+  buttonClass,
   ConfirmDialog,
-  dangerBtnStyle,
+  DataTable,
   EmptyState,
+  KpiTile,
   Notice,
-  PageIntro,
   Pager,
-  smallBtnStyle,
-  tableStyle,
-  tableWrapStyle,
-  tdStyle,
-  thStyle,
+  Panel,
+  Pill,
+  SearchInput,
+  SelectInput,
+  Timeline,
+  type Column,
 } from "@/components/admin/ui";
-import { daysLeftColor, daysLeftText, SegmentBadge } from "@/components/admin/StudentPanels";
+import { daysLeftText, SegmentBadge } from "@/components/admin/StudentPanels";
 import { subsNotice, useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
 import {
   ACCESS_STATUS_LABEL,
@@ -38,6 +33,7 @@ import {
   type StudentClassification,
   type StudentSegment,
 } from "@/lib/admin/student-status";
+import { daysLeftTone, shortDate, type AdminTone } from "@/lib/admin/admin-presentation";
 import {
   getAccessChanges,
   getUserById,
@@ -57,17 +53,64 @@ export const Route = createFileRoute("/admin/accesos")({
 const PAGE_SIZE = 25;
 type Pending = { kind: "cancel" | "pause"; u: User } | null;
 
+/** Ventanas de vencimiento (filtro de presentación sobre `daysLeft`). */
+type Window = "todos" | "semana" | "mes" | "vencidos" | "sin";
+const WINDOWS: {
+  value: Window;
+  label: string;
+  tone: AdminTone;
+  icon: Parameters<typeof KpiTile>[0]["icon"];
+  hint: string;
+}[] = [
+  {
+    value: "semana",
+    label: "Vencen en 7 días",
+    tone: "warning",
+    icon: "alert",
+    hint: "Atender primero",
+  },
+  { value: "mes", label: "Vencen en 30 días", tone: "gold", icon: "calendar", hint: "Próximo mes" },
+  { value: "vencidos", label: "Ya vencidos", tone: "danger", icon: "clock", hint: "Fecha pasada" },
+  {
+    value: "sin",
+    label: "Sin vencimiento",
+    tone: "neutral",
+    icon: "shield",
+    hint: "Básica o sin fecha",
+  },
+  { value: "todos", label: "Todos", tone: "info", icon: "users", hint: "Sin filtro de fecha" },
+];
+
+function inWindow(k: StudentClassification, w: Window): boolean {
+  const d = k.daysLeft;
+  switch (w) {
+    case "semana":
+      return d !== null && d >= 0 && d <= 7;
+    case "mes":
+      return d !== null && d >= 0 && d <= 30;
+    case "vencidos":
+      return d !== null && d < 0;
+    case "sin":
+      return d === null;
+    default:
+      return true;
+  }
+}
+
+type Row = { u: User; k: StudentClassification };
+
 function AdminAccesosPage() {
   const { flash, showFlash } = useFlash();
   const version = useStoreVersion();
   const subs = useAdminSubscriptions();
   const [fSeg, setFSeg] = useState<StudentSegment | "todos" | "pro">("todos");
+  const [win, setWin] = useState<Window>("todos");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [pending, setPending] = useState<Pending>(null);
   const changes = useStore(() => getAccessChanges().slice(0, 12));
 
-  const rows = useMemo(() => {
+  const rows: Row[] = useMemo(() => {
     const now = Date.now();
     return (
       getUsers()
@@ -99,11 +142,14 @@ function AdminAccesosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, subs.subs]);
 
-  const filtered = rows.filter(
+  // Plan y búsqueda primero; las ventanas cuentan sobre ese resultado.
+  const base = rows.filter(
     (r) =>
       (fSeg === "todos" || (fSeg === "pro" ? r.k.isPro : r.k.segment === fSeg)) &&
       matchesSearch(q, [r.u.nombre, r.u.email, r.u.whatsapp]),
   );
+  const windowCount = (w: Window) => base.filter((r) => inWindow(r.k, w)).length;
+  const filtered = base.filter((r) => inWindow(r.k, win));
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageSafe = Math.min(page, totalPages - 1);
   const visibles = filtered.slice(pageSafe * PAGE_SIZE, (pageSafe + 1) * PAGE_SIZE);
@@ -146,260 +192,345 @@ function AdminAccesosPage() {
     showFlash("Acceso cancelado", true);
   };
 
-  const actions = (u: User, k: StudentClassification, wrap = false) => (
-    <div style={{ display: "flex", gap: 5, flexWrap: wrap ? "wrap" : "nowrap" }}>
-      <button
-        type="button"
-        style={smallBtnStyle}
-        onClick={() => doExtend(u)}
-        title="Extender 30 días (Pro otorgado por admin)"
-      >
-        +30 días
-      </button>
-      {u.accessStatus === "cancelado" || u.accessStatus === "vencido" ? (
-        <button
-          type="button"
-          style={{ ...smallBtnStyle, color: "#7be3a6", borderColor: "rgba(46,204,113,.4)" }}
-          onClick={() => doActivate(u)}
+  const actions = (u: User, k: StudentClassification, wrap = false) => {
+    const name = u.nombre || u.email;
+    return (
+      <div className="adm-btn-row" style={{ flexWrap: wrap ? "wrap" : "nowrap", gap: 6 }}>
+        <Button
+          size="sm"
+          variant="primary"
+          icon="plus"
+          onClick={() => doExtend(u)}
+          title="Extender 30 días (Pro otorgado por admin)"
+          aria-label={`Extender 30 días a ${name}`}
         >
-          Activar
-        </button>
-      ) : u.accessStatus === "pausado" ? (
-        <button type="button" style={smallBtnStyle} onClick={() => doPauseToggle(u)}>
-          Reactivar
-        </button>
-      ) : (
-        <button
-          type="button"
-          style={dangerBtnStyle}
-          onClick={() => setPending({ kind: "pause", u })}
+          30 días
+        </Button>
+        {u.accessStatus === "cancelado" || u.accessStatus === "vencido" ? (
+          <Button
+            size="sm"
+            variant="success"
+            icon="play"
+            onClick={() => doActivate(u)}
+            aria-label={`Activar acceso de ${name}`}
+          >
+            Activar
+          </Button>
+        ) : u.accessStatus === "pausado" ? (
+          <Button
+            size="sm"
+            icon="play"
+            onClick={() => doPauseToggle(u)}
+            aria-label={`Reactivar acceso de ${name}`}
+          >
+            Reactivar
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="pause"
+            onClick={() => setPending({ kind: "pause", u })}
+            aria-label={`Pausar acceso de ${name}`}
+          >
+            Pausar
+          </Button>
+        )}
+        {u.accessStatus !== "cancelado" && (
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => setPending({ kind: "cancel", u })}
+            aria-label={`Cancelar acceso de ${name}`}
+          >
+            Cancelar
+          </Button>
+        )}
+        <Link
+          to="/admin/perfil"
+          search={{ id: u.id }}
+          className="adm-icon-btn is-sm"
+          title={`Perfil · ${SOURCE_LABEL[k.source]}`}
+          aria-label={`Abrir perfil de ${name}`}
         >
-          Pausar
-        </button>
-      )}
-      {u.accessStatus !== "cancelado" && (
-        <button
-          type="button"
-          style={dangerBtnStyle}
-          onClick={() => setPending({ kind: "cancel", u })}
-        >
-          Cancelar
-        </button>
-      )}
-      <Link
-        to="/admin/perfil"
-        search={{ id: u.id }}
-        style={{ ...smallBtnStyle, textDecoration: "none" }}
-        title={SOURCE_LABEL[k.source]}
-      >
-        Perfil →
-      </Link>
-    </div>
-  );
+          <Icon n="chevR" size={15} />
+        </Link>
+      </div>
+    );
+  };
+
+  const columns: Column<Row>[] = [
+    {
+      key: "estudiante",
+      header: "Estudiante",
+      cell: ({ u }) => (
+        <span className="adm-cell-main" style={{ maxWidth: 230 }}>
+          <Avatar name={u.nombre || u.email} size={30} />
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title">{u.nombre || "Sin nombre"}</span>
+            <span className="adm-cell-sub">{u.email}</span>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "acceso",
+      header: "Acceso",
+      cell: ({ k }) => (
+        <span style={{ display: "grid", gap: 4, justifyItems: "start" }}>
+          <SegmentBadge k={k} />
+          {k.warnings.length > 0 && (
+            <Pill size="sm" tone="warning" icon="alert" title={k.warnings.join("\n")}>
+              Revisar datos
+            </Pill>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "plan",
+      header: "Plan guardado",
+      cell: ({ u }) => (
+        <>
+          <span className="adm-cell-title" style={{ fontWeight: 600 }}>
+            {u.planNombre}
+          </span>
+          <span className="adm-cell-sub">
+            Estado: {ACCESS_STATUS_LABEL[u.accessStatus] ?? u.accessStatus}
+          </span>
+        </>
+      ),
+    },
+    {
+      key: "vencimiento",
+      header: "Vencimiento",
+      cell: ({ u, k }) => (
+        <span style={{ display: "grid", gap: 4, justifyItems: "start" }}>
+          {k.endsAt ? (
+            <>
+              <span className="adm-num" title={fmtDate(k.endsAt)}>
+                {shortDate(k.endsAt)}
+              </span>
+              <Pill
+                size="sm"
+                tone={daysLeftTone(k.daysLeft)}
+                dot={k.daysLeft !== null && k.daysLeft <= 7}
+              >
+                {daysLeftText(k)}
+              </Pill>
+            </>
+          ) : (
+            <span className="adm-muted">Sin vencimiento</span>
+          )}
+          <span className="adm-cell-sub" title={`Inicio: ${fmtDate(u.accessStart)}`}>
+            Desde {shortDate(u.accessStart)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "acciones",
+      header: "Acciones",
+      align: "right",
+      cell: ({ u, k }) => actions(u, k),
+    },
+  ];
 
   const notice = subsNotice(subs);
+  const filtersActive = q !== "" || fSeg !== "todos" || win !== "todos";
 
   return (
-    <AdminShell title="Accesos y membresías" active="accesos" maxWidth={1240}>
+    <AdminShell
+      title="Accesos y membresías"
+      active="accesos"
+      maxWidth={1320}
+      description="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Estas acciones cambian el acceso guardado en el perfil; no tocan Stripe."
+      actions={
+        <Link to="/admin/estudiantes" className={buttonClass("secondary")}>
+          <Icon n="users" size={16} /> Lista de estudiantes
+        </Link>
+      }
+    >
       <Flash flash={flash} />
-      <PageIntro text="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Estas acciones cambian el acceso guardado en el perfil; no tocan Stripe." />
-      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
+      <div className="adm-stack">
+        {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
 
-      <div
-        style={{
-          ...cardStyle,
-          padding: 14,
-          marginBottom: 12,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 10,
-          alignItems: "center",
-        }}
-      >
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(0);
-          }}
-          placeholder="Buscar por nombre, correo o WhatsApp"
-          aria-label="Buscar"
-          style={{ ...inputStyle, flex: "1 1 240px", width: "auto" }}
-        />
-        <select
-          value={fSeg}
-          onChange={(e) => {
-            setFSeg(e.target.value as StudentSegment | "todos" | "pro");
-            setPage(0);
-          }}
-          aria-label="Filtrar por plan y estado"
-          style={{ ...inputStyle, width: "auto", flex: "1 1 200px", maxWidth: 300 }}
-        >
-          {SEGMENT_FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
+        {/* Ventanas de vencimiento: también son filtros */}
+        <div className="adm-rail" role="group" aria-label="Filtrar por vencimiento">
+          {WINDOWS.map((w) => (
+            <KpiTile
+              key={w.value}
+              compact
+              icon={w.icon}
+              tone={w.tone}
+              label={w.label}
+              value={windowCount(w.value).toLocaleString("es-MX")}
+              hint={w.hint}
+              active={win === w.value}
+              onClick={() => {
+                setWin(w.value);
+                setPage(0);
+              }}
+            />
           ))}
-        </select>
-        <span style={{ fontSize: ".76rem", color: "#93A4BF" }} aria-live="polite">
-          {filtered.length} de {rows.length} estudiantes
-        </span>
-      </div>
-
-      <div className="adm-desktop-only" style={{ ...tableWrapStyle, marginBottom: 14 }}>
-        <table style={{ ...tableStyle, minWidth: 1000 }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>Estudiante</th>
-              <th style={thStyle}>Acceso</th>
-              <th style={thStyle}>Plan guardado</th>
-              <th style={thStyle}>Inicio</th>
-              <th style={thStyle}>Vencimiento</th>
-              <th style={thStyle}>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.length === 0 && (
-              <tr>
-                <td colSpan={6} style={tdStyle}>
-                  <EmptyState title="Sin resultados" text="No hay estudiantes con ese filtro." />
-                </td>
-              </tr>
-            )}
-            {visibles.map(({ u, k }) => (
-              <tr key={u.id}>
-                <td
-                  style={{
-                    ...tdStyle,
-                    maxWidth: 240,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  <div style={{ fontWeight: 700 }}>{u.nombre || "Sin nombre"}</div>
-                  <div style={{ fontSize: ".72rem", color: "#93A4BF" }}>{u.email}</div>
-                </td>
-                <td style={tdStyle}>
-                  <SegmentBadge k={k} />
-                  {k.warnings.length > 0 && (
-                    <div
-                      style={{ fontSize: ".68rem", color: "#f3c26b", marginTop: 3 }}
-                      title={k.warnings.join("\n")}
-                    >
-                      ⚠ Revisar datos
-                    </div>
-                  )}
-                </td>
-                <td style={tdStyle}>
-                  {u.planNombre}
-                  <div style={{ fontSize: ".7rem", color: "#93A4BF" }}>
-                    Estado: {ACCESS_STATUS_LABEL[u.accessStatus] ?? u.accessStatus}
-                  </div>
-                </td>
-                <td style={tdStyle}>{fmtDate(u.accessStart)}</td>
-                <td style={{ ...tdStyle, color: daysLeftColor(k) }}>
-                  {k.endsAt ? fmtDate(k.endsAt) : "Sin vencimiento"}
-                  {k.endsAt && <div style={{ fontSize: ".7rem" }}>{daysLeftText(k)}</div>}
-                </td>
-
-                <td style={tdStyle}>{actions(u, k)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="adm-mobile-only" style={{ marginBottom: 14 }}>
-        {visibles.length === 0 ? (
-          <div style={cardStyle}>
-            <EmptyState title="Sin resultados" />
-          </div>
-        ) : (
-          <div style={{ display: "grid", gap: 8 }}>
-            {visibles.map(({ u, k }) => (
-              <div key={u.id} style={{ ...cardStyle, padding: "12px 14px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    alignItems: "flex-start",
-                    marginBottom: 6,
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: ".86rem", color: "#FFFFFF" }}>
-                      {u.nombre || "Sin nombre"}
-                    </div>
-                    <div style={{ fontSize: ".72rem", color: "#93A4BF", overflowWrap: "anywhere" }}>
-                      {u.email}
-                    </div>
-                  </div>
-                  <SegmentBadge k={k} />
-                </div>
-                <div style={{ fontSize: ".74rem", color: daysLeftColor(k), marginBottom: 8 }}>
-                  {planLabel(u)} · {daysLeftText(k)}
-                </div>
-                {actions(u, k, true)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Pager page={pageSafe} totalPages={totalPages} onPage={setPage} />
-
-      <div style={{ ...cardStyle, marginTop: 14 }}>
-        <div style={cardHeadStyle}>
-          <Icon n="list" size={15} /> Historial de cambios recientes
         </div>
-        {changes.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>
-            Sin cambios de acceso registrados todavía.
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {changes.map((c, i) => (
-              <div
-                key={c.id}
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  padding: "8px 0",
-                  borderBottom:
-                    i < changes.length - 1 ? "1px solid rgba(147,164,191,.08)" : undefined,
-                  flexWrap: "wrap",
-                  alignItems: "baseline",
-                }}
-              >
-                <span style={{ fontSize: ".72rem", color: "#93A4BF", width: 150, flexShrink: 0 }}>
-                  {fmtDateTime(c.fecha)}
-                </span>
-                <span
-                  style={{
-                    fontSize: ".78rem",
-                    fontWeight: 700,
-                    color: "#FFFFFF",
-                    width: 170,
-                    flexShrink: 0,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {getUserById(c.userId)?.nombre ?? "Estudiante"}
-                </span>
-                <span style={{ fontSize: ".78rem", fontWeight: 700, color: "#B8C5DA" }}>
-                  {c.accion}
-                </span>
-                <span style={{ fontSize: ".76rem", color: "#93A4BF", flex: 1, minWidth: 160 }}>
-                  {c.detalle}
-                </span>
-              </div>
-            ))}
+
+        <div className="adm-filter-panel">
+          <div className="adm-toolbar">
+            <SearchInput
+              className="adm-grow"
+              value={q}
+              onChange={(v) => {
+                setQ(v);
+                setPage(0);
+              }}
+              placeholder="Buscar por nombre, correo o WhatsApp"
+              label="Buscar"
+            />
+            <SelectInput
+              value={fSeg}
+              onChange={(e) => {
+                setFSeg(e.target.value as StudentSegment | "todos" | "pro");
+                setPage(0);
+              }}
+              aria-label="Filtrar por plan y estado"
+              style={{ width: "auto", flex: "1 1 220px", maxWidth: 320 }}
+            >
+              {SEGMENT_FILTERS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </SelectInput>
           </div>
-        )}
+        </div>
+
+        <div className="adm-result-line">
+          <span aria-live="polite">
+            <strong>{filtered.length}</strong> de <strong>{rows.length}</strong> estudiantes
+          </span>
+          {filtersActive && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setQ("");
+                setFSeg("todos");
+                setWin("todos");
+                setPage(0);
+              }}
+            >
+              Limpiar filtros
+            </Button>
+          )}
+        </div>
+
+        <div>
+          <DataTable
+            caption="Accesos y membresías, ordenados por vencimiento"
+            columns={columns}
+            rows={visibles}
+            rowKey={(r) => r.u.id}
+            sort={{ key: "vencimiento", dir: "asc" }}
+            minWidth={940}
+            empty={{
+              icon: "shield",
+              title: "Sin resultados",
+              text:
+                win === "semana"
+                  ? "Nadie vence en los próximos 7 días."
+                  : "No hay estudiantes con ese filtro.",
+            }}
+            renderCard={({ u, k }) => (
+              <>
+                <div className="adm-card-row-head">
+                  <span className="adm-cell-main">
+                    <Avatar name={u.nombre || u.email} size={34} />
+                    <span style={{ minWidth: 0 }}>
+                      <span className="adm-cell-title">{u.nombre || "Sin nombre"}</span>
+                      <span
+                        className="adm-cell-sub"
+                        style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                      >
+                        {u.email}
+                      </span>
+                    </span>
+                  </span>
+                </div>
+                <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                  <SegmentBadge k={k} />
+                  <span>{planLabel(u)}</span>
+                  <Pill size="sm" tone={daysLeftTone(k.daysLeft)}>
+                    {daysLeftText(k)}
+                  </Pill>
+                  {k.warnings.length > 0 && (
+                    <Pill size="sm" tone="warning" icon="alert" title={k.warnings.join("\n")}>
+                      Revisar datos
+                    </Pill>
+                  )}
+                </div>
+                <div
+                  style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--adm-line)" }}
+                >
+                  {actions(u, k, true)}
+                </div>
+              </>
+            )}
+          />
+          <Pager
+            page={pageSafe}
+            totalPages={totalPages}
+            onPage={setPage}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+            noun="estudiantes"
+          />
+        </div>
+
+        <Panel
+          icon="list"
+          title="Historial de cambios recientes"
+          subtitle="Las últimas 12 acciones sobre accesos, de cualquier estudiante."
+        >
+          <Timeline
+            empty={
+              <EmptyState compact icon="list" title="Sin cambios de acceso registrados todavía" />
+            }
+            items={changes.map((c) => {
+              const who = getUserById(c.userId);
+              return {
+                id: c.id,
+                tone: /cancel|paus/i.test(c.accion)
+                  ? "danger"
+                  : /extend|garant|activ/i.test(c.accion)
+                    ? "success"
+                    : "gold",
+                title: (
+                  <>
+                    {c.accion}
+                    <span className="adm-muted" style={{ fontWeight: 500 }}>
+                      {" · "}
+                      {who ? (
+                        <Link
+                          to="/admin/perfil"
+                          search={{ id: c.userId }}
+                          className="adm-link"
+                          style={{ fontWeight: 600 }}
+                        >
+                          {who.nombre}
+                        </Link>
+                      ) : (
+                        "Estudiante"
+                      )}
+                    </span>
+                  </>
+                ),
+                body: c.detalle,
+                time: fmtDateTime(c.fecha),
+              };
+            })}
+          />
+        </Panel>
       </div>
 
       <ConfirmDialog
