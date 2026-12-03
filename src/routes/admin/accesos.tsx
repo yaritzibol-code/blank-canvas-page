@@ -146,8 +146,8 @@ function AdminAccesosPage() {
     showFlash("Acceso cancelado", true);
   };
 
-  const actions = (u: User, k: StudentClassification) => (
-    <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+  const actions = (u: User, k: StudentClassification, wrap = false) => (
+    <div style={{ display: "flex", gap: 5, flexWrap: wrap ? "wrap" : "nowrap" }}>
       <button
         type="button"
         style={smallBtnStyle}
@@ -256,14 +256,13 @@ function AdminAccesosPage() {
               <th style={thStyle}>Plan guardado</th>
               <th style={thStyle}>Inicio</th>
               <th style={thStyle}>Vencimiento</th>
-              <th style={thStyle}>Notas</th>
               <th style={thStyle}>Acciones</th>
             </tr>
           </thead>
           <tbody>
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={7} style={tdStyle}>
+                <td colSpan={6} style={tdStyle}>
                   <EmptyState title="Sin resultados" text="No hay estudiantes con ese filtro." />
                 </td>
               </tr>
@@ -303,17 +302,7 @@ function AdminAccesosPage() {
                   {k.endsAt ? fmtDate(k.endsAt) : "Sin vencimiento"}
                   {k.endsAt && <div style={{ fontSize: ".7rem" }}>{daysLeftText(k)}</div>}
                 </td>
-                <td
-                  style={{
-                    ...tdStyle,
-                    maxWidth: 160,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                  title={u.notasInternas}
-                >
-                  {u.notasInternas || "—"}
-                </td>
+
                 <td style={tdStyle}>{actions(u, k)}</td>
               </tr>
             ))}
@@ -352,7 +341,7 @@ function AdminAccesosPage() {
                 <div style={{ fontSize: ".74rem", color: daysLeftColor(k), marginBottom: 8 }}>
                   {planLabel(u)} · {daysLeftText(k)}
                 </div>
-                {actions(u, k)}
+                {actions(u, k, true)}
               </div>
             ))}
           </div>

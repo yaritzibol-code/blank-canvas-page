@@ -163,7 +163,7 @@ function AdminResumenPage() {
       </div>
 
       <h2 style={sectionTitle}>Planes y acceso</h2>
-      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
+      {notice && !demo && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
       <div style={statGridStyle}>
         <StatCard
           icon="star"

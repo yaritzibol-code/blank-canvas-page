@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { createRequire } = require("node:module");
+const fs = require("node:fs");
 const root = path.resolve(__dirname, "..");
 const esbuild = process.env.FP_TEST_ESBUILD
   ? require(process.env.FP_TEST_ESBUILD)
@@ -333,8 +334,88 @@ const esbuild = process.env.FP_TEST_ESBUILD
     last: null,
   });
 
+  /* ───────── Estado general (lista/alertas) con prueba vencida ───────── */
+  const an = await esbuild.build({
+    stdin: {
+      contents: `export { studentGeneralState } from "@/lib/store/analytics";`,
+      resolveDir: root,
+      loader: "ts",
+    },
+    tsconfig: path.join(root, "tsconfig.json"),
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "cjs",
+    external: ["react"],
+    logLevel: "silent",
+    plugins: [
+      {
+        // Del store solo se necesita historial vacío: la etiqueta depende del perfil.
+        name: "stub-store",
+        setup(build) {
+          build.onResolve({ filter: /^\.\/(domain|auth)$/ }, (args) =>
+            args.importer.endsWith(path.join("store", "analytics.ts"))
+              ? { path: args.path, namespace: "stub" }
+              : undefined,
+          );
+          build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+            contents: `
+              const none = () => [];
+              export const getActivity = none, getBitacora = none, getClases = none,
+                getClaseProgress = none, getFlashcards = none, getFlashSessions = none,
+                getFlashStates = none, getQuizAttempts = none, getReports = none,
+                getSimAttempts = none, getTemaProgress = none, getUsers = none;
+              export const getStreak = () => 0, getStudyDays = () => ({}), getTotalStudyHours = () => 0;
+            `,
+            loader: "ts",
+          }));
+        },
+      },
+    ],
+  });
+  const amod = { exports: {} };
+  new Function("module", "exports", "require", an.outputFiles[0].text)(
+    amod,
+    amod.exports,
+    createRequire(path.join(root, "package.json")),
+  );
+  const gs = (u) =>
+    amod.exports.studentGeneralState({
+      id: "x",
+      role: "student",
+      lastAccess: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      fechaCiaac: null,
+      deactivatedAt: null,
+      ...u,
+    });
+  const ayer = new Date(Date.now() - DAY).toISOString();
+  const manana = new Date(Date.now() + DAY).toISOString();
+  assert.equal(gs({ plan: "paga", accessStatus: "prueba", accessEnd: ayer }), "Prueba vencida");
+  assert.equal(gs({ plan: "paga", accessStatus: "prueba", accessEnd: manana }), "Acceso de prueba");
+  assert.equal(gs({ plan: "paga", accessStatus: "cancelado" }), "Acceso cancelado");
+  const shell = fs.readFileSync(path.join(root, "src/components/admin/AdminShell.tsx"), "utf8");
+  assert.match(shell, /case "Prueba vencida":/, "AdminShell colorea la etiqueta nueva");
+  assert.match(shell, /case "Acceso cancelado":/);
+
+  /* ───────── Las pantallas admin no leen el plan crudo como "Pro" ───────── */
+  for (const f of [
+    "src/routes/admin/estudiantes.tsx",
+    "src/routes/admin/accesos.tsx",
+    "src/routes/admin/usuarios-activos.tsx",
+    "src/routes/admin/notificaciones.tsx",
+    "src/routes/admin/perfil.tsx",
+  ]) {
+    const src = fs.readFileSync(path.join(root, f), "utf8");
+    // Única excepción: la etiqueta de respaldo cuando la cuenta no está cargada.
+    const hits = src
+      .split("\n")
+      .filter((l) => /\.plan\s*===\s*"paga"/.test(l) && !/sin verificar/.test(l));
+    assert.deepEqual(hits, [], `${f} decide "Pro" leyendo plan === "paga"`);
+  }
+
   console.log(
-    "PASS admin student status: Pro rule parity, sources, trials, counters (dedupe, admins, CDMX), search/sort, tool scores.",
+    "PASS admin student status: Pro rule parity, sources, trials, counters (dedupe, admins, CDMX), search/sort, tool scores, expired-trial general state, no raw plan reads in admin screens.",
   );
 })().catch((error) => {
   console.error(error);

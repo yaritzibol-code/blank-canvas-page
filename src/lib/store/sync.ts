@@ -615,6 +615,14 @@ const CAMPOS_DE_FACTURACION = [
 ] as const;
 
 /**
+ * Campos que sólo escribe el servidor (canje de cupones, webhook de Stripe,
+ * ofertas). Ni la propia cuenta ni la administración los editan desde la app,
+ * así que al subir el perfil de otra cuenta siempre se conserva el valor de la
+ * nube.
+ */
+const CAMPOS_SOLO_SERVIDOR = ["flashOffer", "ofertaPro", "cupones", "inscripcionPagada"] as const;
+
+/**
  * Sesión con la que se sube: se toma al pedir la subida, no al ejecutarla.
  * Así lo pendiente sale aunque la sesión se cierre mientras espera turno.
  */
@@ -643,11 +651,33 @@ async function pushProfiles(users: User[], ctx: PushCtx): Promise<{ error: unkno
     propioRemoto = (data?.data ?? null) as Record<string, unknown> | null;
   }
 
+  // Cuando la administración guarda el perfil de OTRA cuenta, el plan y las
+  // fechas sí son suyos de editar, pero los campos que sólo escribe el
+  // servidor (cupones canjeados, inscripción pagada, ofertas) se conservan
+  // de la nube: una copia local vieja los borraría.
+  const ajenos = candidatos.filter((u) => u.id !== uid).map((u) => u.id);
+  const remotosAjenos = new Map<string, Record<string, unknown>>();
+  if (ajenos.length > 0) {
+    const { data } = await s.from("profiles").select("id,data").in("id", ajenos);
+    for (const row of (data ?? []) as { id: string; data: unknown }[]) {
+      if (row.data && typeof row.data === "object") {
+        remotosAjenos.set(row.id, row.data as Record<string, unknown>);
+      }
+    }
+  }
+
   const rows = candidatos.map((u) => {
     const data = userToProfileData(u);
     if (u.id === uid && propioRemoto) {
       for (const campo of CAMPOS_DE_FACTURACION) {
         if (campo in propioRemoto) data[campo] = propioRemoto[campo];
+      }
+    } else {
+      const remoto = remotosAjenos.get(u.id);
+      if (remoto) {
+        for (const campo of CAMPOS_SOLO_SERVIDOR) {
+          if (campo in remoto) data[campo] = remoto[campo];
+        }
       }
     }
     return { id: u.id, email: u.email, role: u.role, data };

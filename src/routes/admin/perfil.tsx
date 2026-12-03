@@ -229,7 +229,7 @@ function StudentProfile({ student }: { student: User }) {
     }),
     [aonS, engS, compS],
   );
-  const bestSim = sims.length > 0 ? Math.max(...sims.map((s) => s.scorePct)) : null;
+  const bestSim = sims.length > 0 ? Math.round(Math.max(...sims.map((s) => s.scorePct))) : null;
 
   const [modal, setModal] = useState<ModalType>(null);
   const { flash, showFlash } = useFlash();

@@ -168,7 +168,7 @@ export const SOURCE_LABEL: Record<AccessSource, string> = {
   admin_grant: "Otorgado por la administración",
   cupon: "Cupón 14FLYFREE",
   prueba_admin: "Prueba asignada por la administración",
-  perfil: "Solo el perfil dice Pro (sin suscripción en Stripe)",
+  perfil: "Perfil marcado Pro, sin suscripción de Stripe verificada",
   ninguno: "Gratis (sin acceso Pro)",
 };
 

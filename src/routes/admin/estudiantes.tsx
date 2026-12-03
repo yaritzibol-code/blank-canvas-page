@@ -804,7 +804,7 @@ function QuickView({
   const { u, k, com } = row;
   const quizzes = getQuizAttempts(u.id).length;
   const sims = getSimAttempts(u.id);
-  const bestSim = sims.length > 0 ? Math.max(...sims.map((s) => s.scorePct)) : null;
+  const bestSim = sims.length > 0 ? Math.round(Math.max(...sims.map((s) => s.scorePct))) : null;
   const readiness = estimatedReadiness(u.id);
   const sub = subs.subs ? (subs.subs.get(u.id) ?? null) : undefined;
   const actual = planIdDe(u);
