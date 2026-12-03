@@ -1,40 +1,48 @@
-/** Panel Admin — Perfil de estudiante (PRD 9.4/9.5): todo lo importante a la vista y acciones agrupadas. */
+/** Panel Admin — Perfil de estudiante (PRD 9.4/9.5): encabezado claro, pestañas y acciones agrupadas. */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import {
   AdminShell,
-  Badge,
-  cancelBtnStyle,
-  cardHeadStyle,
+  activityVisual,
   cardStyle,
-  confirmBtnStyle,
   Flash,
   fmtDate,
   fmtDateTime,
-  inputStyle,
-  labelStyle,
-  Modal,
-  modalSubStyle,
-  modalTitleStyle,
-  scoreColor,
   timeAgo,
   useFlash,
-  activityVisual,
 } from "@/components/admin/AdminShell";
 import {
+  ActionGroup,
+  Avatar,
+  Button,
+  buttonClass,
+  ChoiceList,
   ConfirmDialog,
+  DescriptionList,
+  Dialog,
   EmptyState,
-  Field,
-  fieldGridStyle,
+  FormField,
+  KpiGrid,
+  KpiTile,
+  Kbd,
   LoadingLine,
+  Meter,
   Notice,
-  smallBtnStyle,
-  dangerBtnStyle,
+  Panel,
+  Pill,
+  SearchInput,
+  SelectInput,
+  SkeletonRows,
+  TabPanel,
+  Tabs,
+  TextArea,
+  TextInput,
+  Timeline,
+  type AdminTone,
 } from "@/components/admin/ui";
 import {
   applyPlanChange,
-  daysLeftColor,
   daysLeftText,
   PlanAccessFields,
   SegmentBadge,
@@ -50,6 +58,7 @@ import {
   matchesSearch,
   summarizeToolSessions,
 } from "@/lib/admin/student-status";
+import { daysLeftTone, scoreTone } from "@/lib/admin/admin-presentation";
 import { adminListBillingAudit, type BillingAuditRow } from "@/lib/admin.functions";
 import {
   cloudEnabled,
@@ -63,6 +72,7 @@ import {
   getUsers,
   isAuthSettled,
   logAccessChange,
+  planLabel,
   progresoPorRuta,
   type RutaPerf,
   recentActivity,
@@ -78,10 +88,17 @@ import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
 
+const TABS = ["resumen", "plan", "actividad", "auditoria", "notas", "historial"] as const;
+type ProfileTab = (typeof TABS)[number];
+
 export const Route = createFileRoute("/admin/perfil")({
   component: AdminPerfilPage,
-  validateSearch: (search: Record<string, unknown>): { id?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { id?: string; tab?: ProfileTab } => ({
     id: typeof search.id === "string" ? search.id : undefined,
+    tab:
+      typeof search.tab === "string" && (TABS as readonly string[]).includes(search.tab)
+        ? (search.tab as ProfileTab)
+        : undefined,
   }),
 });
 
@@ -121,23 +138,24 @@ function AdminPerfilPage() {
         backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
         maxWidth={900}
       >
-        <div style={cardStyle}>
+        <Panel>
           {!settled ? (
-            <LoadingLine text="Cargando perfil…" />
+            <SkeletonRows rows={3} />
           ) : (
             <EmptyState
               icon="user"
               title={
                 student ? "Esa cuenta es de administración" : "No encontramos a ese estudiante"
               }
-              text={
-                <Link to="/admin/estudiantes" style={{ color: "#E2C990" }}>
+              text="Puede que el enlace sea antiguo o que la cuenta se haya eliminado."
+              action={
+                <Link to="/admin/estudiantes" className={buttonClass("primary", "sm")}>
                   Volver a la lista de estudiantes
                 </Link>
               }
             />
           )}
-        </div>
+        </Panel>
       </AdminShell>
     );
   }
@@ -152,53 +170,72 @@ function StudentPicker() {
   const students = useStore(() => getUsers().filter((u) => u.role === "student"));
   const found = q.trim()
     ? students.filter((u) => matchesSearch(q, [u.nombre, u.email, u.whatsapp])).slice(0, 12)
-    : [];
+    : students
+        .slice()
+        .sort((a, b) => String(b.lastAccess ?? "").localeCompare(String(a.lastAccess ?? "")))
+        .slice(0, 8);
   return (
     <AdminShell
       title="Perfil de estudiante"
       active="estudiantes"
       backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
-      maxWidth={720}
+      description="Escribe un nombre, correo o WhatsApp y pulsa Enter para abrir el primer resultado."
+      maxWidth={760}
     >
-      <div style={cardStyle}>
-        <label style={labelStyle} htmlFor="perfil-buscar">
-          ¿A quién quieres ver?
-        </label>
-        <input
+      <Panel body="tight">
+        <SearchInput
           id="perfil-buscar"
-          type="search"
-          autoFocus
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && found[0])
-              void navigate({ to: "/admin/perfil", search: { id: found[0].id } });
-          }}
+          onChange={setQ}
+          autoFocus
+          label="¿A quién quieres ver?"
           placeholder="Nombre, correo o WhatsApp"
-          style={inputStyle}
+          onEnter={() => {
+            if (found[0]) void navigate({ to: "/admin/perfil", search: { id: found[0].id } });
+          }}
         />
-        <div style={{ marginTop: 10, display: "grid", gap: 4 }}>
-          {q.trim() && found.length === 0 && <EmptyState title="Sin resultados" />}
-          {found.map((u) => (
-            <Link
-              key={u.id}
-              to="/admin/perfil"
-              search={{ id: u.id }}
-              className="adm-row"
-              style={{
-                display: "block",
-                padding: "8px 10px",
-                borderRadius: 6,
-                color: "#FFFFFF",
-                textDecoration: "none",
-              }}
-            >
-              <strong style={{ fontSize: ".84rem" }}>{u.nombre || "Sin nombre"}</strong>
-              <span style={{ fontSize: ".74rem", color: "#93A4BF" }}> · {u.email}</span>
-            </Link>
-          ))}
-        </div>
-      </div>
+        <p className="adm-eyebrow is-quiet" style={{ margin: "16px 4px 6px" }}>
+          {q.trim() ? `${found.length} resultado(s)` : "Actividad más reciente"}
+        </p>
+        {found.length === 0 ? (
+          <EmptyState
+            compact
+            title="Sin resultados"
+            text="Prueba con otra parte del nombre o el correo."
+          />
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 2 }}>
+            {found.map((u, i) => (
+              <li key={u.id}>
+                <Link
+                  to="/admin/perfil"
+                  search={{ id: u.id }}
+                  className="adm-row"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "9px 10px",
+                    borderRadius: 8,
+                  }}
+                >
+                  <Avatar name={u.nombre || u.email} size={34} />
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span className="adm-cell-title">{u.nombre || "Sin nombre"}</span>
+                    <span className="adm-cell-sub">
+                      {u.email} · {planLabel(u)}
+                    </span>
+                  </span>
+                  <span className="adm-muted" style={{ fontSize: 12, flexShrink: 0 }}>
+                    {timeAgo(u.lastAccess)}
+                  </span>
+                  {i === 0 && q.trim() && <Kbd>Enter</Kbd>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </AdminShell>
   );
 }
@@ -206,6 +243,18 @@ function StudentPicker() {
 /* ───────────────────────── Perfil ───────────────────────── */
 
 function StudentProfile({ student }: { student: User }) {
+  const navigate = useNavigate({ from: "/admin/perfil" });
+  const { tab: tabParam } = Route.useSearch();
+  const tab: ProfileTab = tabParam ?? "resumen";
+  const setTab = (t: ProfileTab) =>
+    void navigate({
+      search: (prev: { id?: string; tab?: ProfileTab }) => ({
+        ...prev,
+        tab: t === "resumen" ? undefined : t,
+      }),
+      replace: true,
+    });
+
   const subs = useAdminSubscriptions();
   const community = useCommunityDirectory();
   const comunidad = community.rows.get(student.id) ?? null;
@@ -368,8 +417,11 @@ function StudentProfile({ student }: { student: User }) {
     showFlash("Acceso cancelado", true);
   };
 
+  const [resetting, setResetting] = useState(false);
   const doReset = async () => {
+    setResetting(true);
     const res = await resetPassword(student.email, "flightpath123");
+    setResetting(false);
     if (res.ok)
       logAccessChange(
         student.id,
@@ -391,6 +443,7 @@ function StudentProfile({ student }: { student: User }) {
     showFlash("Mensaje registrado (el envío se activará con el proveedor de WhatsApp)");
   };
 
+  const notesDirty = notes !== (student.notasInternas ?? "");
   const doSaveNotes = () => {
     updateUser(student.id, { notasInternas: notes });
     showFlash("Nota guardada correctamente");
@@ -398,20 +451,12 @@ function StudentProfile({ student }: { student: User }) {
 
   /* ───────── Render ───────── */
 
-  const initials =
-    student.nombre
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w.charAt(0).toUpperCase())
-      .join("") || "?";
-
-  const barColor = (avg: number | null) => {
-    if (avg === null) return "#93A4BF";
-    if (avg >= 80) return "#2ecc71";
-    if (avg >= 60) return "#f39c12";
-    if (avg >= 40) return "#C7A052";
-    return "#e74c3c";
+  const barTone = (avg: number | null): AdminTone => {
+    if (avg === null) return "neutral";
+    if (avg >= 80) return "success";
+    if (avg >= 60) return "warning";
+    if (avg >= 40) return "gold";
+    return "danger";
   };
   const close = () => setModal(null);
   const notice = subsNotice(subs);
@@ -420,228 +465,294 @@ function StudentProfile({ student }: { student: User }) {
       ? "Sin sesiones"
       : `${t.sessions} ${t.sessions === 1 ? "sesión" : "sesiones"} · mejor ${t.best ?? "—"}${t.bestExam !== null ? ` · examen ${t.bestExam}` : ""}`;
 
+  const conDatos = [...rutas.ciaac, ...rutas.lineaAerea].filter((m) => m.avg !== null);
+  const fuerte = conDatos.length
+    ? conDatos.reduce((a, b) => ((a.avg ?? 0) >= (b.avg ?? 0) ? a : b))
+    : null;
+  const debil = conDatos.length
+    ? conDatos.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b))
+    : null;
+
+  const activityItems = activity.map((a) => {
+    const vis = activityVisual(a.kind);
+    return {
+      id: a.id,
+      icon: vis.icon,
+      tone: vis.tone,
+      title: a.label,
+      meta: a.durationMin > 0 ? `${a.durationMin} min` : undefined,
+      aside:
+        a.score !== null ? (
+          <Pill size="sm" tone={scoreTone(a.score)}>
+            <span className="adm-num">{a.score}%</span>
+          </Pill>
+        ) : undefined,
+      time: timeAgo(a.date),
+    };
+  });
+
+  const comunidadPill = comunidad && (
+    <span
+      className="cm-root adm-pill"
+      title="Indicativo con el que aparece en Comunidad"
+      style={{ paddingLeft: 3 }}
+    >
+      <Insignia callsign={comunidad.callsign} size={18} />
+      <Callsign texto={comunidad.callsign} />
+      <span style={{ opacity: 0.7 }}>
+        · {comunidad.privacidad === "nombre" ? "público" : "anónimo"}
+      </span>
+    </span>
+  );
+
   return (
     <AdminShell
       title={student.nombre || student.email}
       active="estudiantes"
       backTo={{ label: "Estudiantes", to: "/admin/estudiantes" }}
-      maxWidth={1040}
+      maxWidth={1160}
+      hideHeader
     >
       <Flash flash={flash} />
 
-      {/* ───────── Modales ───────── */}
-      <Modal open={modal === "wa"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="chat" size={20} color="#25D366" /> Enviar WhatsApp
-        </h2>
-        <p style={modalSubStyle}>
-          El mensaje llegará al {student.whatsapp || "número registrado"} de {firstName}.
-        </p>
-        <label style={labelStyle} htmlFor="wa-msg">
-          Mensaje
-        </label>
-        <textarea
-          id="wa-msg"
-          value={waMsg}
-          onChange={(e) => setWaMsg(e.target.value)}
-          rows={4}
-          style={{ ...inputStyle, resize: "vertical", marginBottom: 14 }}
-        />
-        <ModalButtons onCancel={close} onConfirm={doWa} label="Enviar" icon="chat" />
-      </Modal>
+      {/* ───────── Diálogos ───────── */}
+      <Dialog
+        open={modal === "wa"}
+        onClose={close}
+        icon="chat"
+        tone="success"
+        title="Enviar WhatsApp"
+        description={`El mensaje llegará al ${student.whatsapp || "número registrado"} de ${firstName}.`}
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button variant="primary" icon="send" onClick={doWa} disabled={!waMsg.trim()}>
+              Enviar
+            </Button>
+          </>
+        }
+      >
+        <FormField label="Mensaje" htmlFor="wa-msg" hint={`${waMsg.length} caracteres`}>
+          <TextArea id="wa-msg" value={waMsg} onChange={(e) => setWaMsg(e.target.value)} rows={5} />
+        </FormField>
+      </Dialog>
 
-      <Modal open={modal === "extend"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="calendar" size={20} color="#C7A052" /> Extender acceso Pro
-        </h2>
-        <p style={modalSubStyle}>
-          {student.accessEnd && Date.parse(student.accessEnd) > Date.now() ? (
-            <>
-              Vence el <strong>{fmtDate(student.accessEnd)}</strong>; los días se suman a esa fecha.
-            </>
-          ) : (
-            <>
-              Sin vencimiento vigente: la extensión cuenta <strong>desde hoy</strong>.
-            </>
-          )}{" "}
-          Queda como Pro otorgado por la administración (no toca Stripe).
-        </p>
-        <label style={labelStyle} htmlFor="ext-days">
-          Días adicionales
-        </label>
-        <input
-          id="ext-days"
-          type="number"
-          value={extendDays}
-          onChange={(e) => setExtendDays(e.target.value)}
-          min="1"
-          style={{ ...inputStyle, marginBottom: 14 }}
-        />
-        <label style={labelStyle} htmlFor="ext-reason">
-          Motivo
-        </label>
-        <select
-          id="ext-reason"
-          value={extendReason}
-          onChange={(e) => setExtendReason(e.target.value)}
-          style={{ ...inputStyle, marginBottom: 14 }}
-        >
-          <option>Cortesía</option>
-          <option>Activación de garantía</option>
-          <option>Error técnico</option>
-          <option>Otro</option>
-        </select>
-        <ModalButtons
-          onCancel={close}
-          onConfirm={doExtend}
-          label="Extender acceso"
-          icon="calendar"
-        />
-      </Modal>
-
-      <Modal open={modal === "garantia"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="shield" size={20} color="#f39c12" /> Activar garantía de mejora
-        </h2>
-        <p style={modalSubStyle}>
-          Si {firstName} completó su ruta pero no llegó al 80% en el simulador, recibe{" "}
-          <strong>{garantiaDays || "30"} días adicionales sin costo</strong>. Mejor simulador:{" "}
-          {bestSim !== null ? `${bestSim}%` : "sin simuladores"}.
-        </p>
-        <label style={labelStyle} htmlFor="gar-days">
-          Días de extensión
-        </label>
-        <input
-          id="gar-days"
-          type="number"
-          value={garantiaDays}
-          onChange={(e) => setGarantiaDays(e.target.value)}
-          min="1"
-          style={{ ...inputStyle, marginBottom: 14 }}
-        />
-        <ModalButtons
-          onCancel={close}
-          onConfirm={doGarantia}
-          label="Activar garantía"
-          icon="check"
-        />
-      </Modal>
-
-      <Modal open={modal === "change"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="refresh" size={20} color="#C7A052" /> Cambiar plan
-        </h2>
-        <p style={modalSubStyle}>
-          Plan actual: <strong>{student.planNombre}</strong>. El cambio no toca Stripe
-          {k.source === "stripe" ? " (tiene una suscripción vigente que seguirá cobrándose)" : ""}.
-        </p>
-        <div
-          style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}
-          role="radiogroup"
-          aria-label="Nuevo plan"
-        >
-          {PLANES.map((p) => {
-            const sel = newPlan === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={sel}
-                onClick={() => setNewPlan(p.id)}
-                style={{
-                  textAlign: "left",
-                  padding: "11px 13px",
-                  borderRadius: 10,
-                  cursor: "pointer",
-                  border: `2px solid ${sel ? "#C7A052" : "rgba(255,255,255,.08)"}`,
-                  background: sel ? "rgba(199,160,82,.12)" : "transparent",
-                  fontFamily: "'Manrope', sans-serif",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-                  <Icon
-                    n={p.tier === "paga" ? "star" : "user"}
-                    size={15}
-                    color={sel ? "#C7A052" : "#93A4BF"}
-                  />
-                  <span style={{ fontSize: ".88rem", fontWeight: 700, color: "#FFFFFF" }}>
-                    {p.nombre}
-                  </span>
-                  <span
-                    style={{
-                      marginLeft: "auto",
-                      fontSize: ".7rem",
-                      fontWeight: 700,
-                      color: "#93A4BF",
-                    }}
-                  >
-                    {p.dias === null ? "Sin vencimiento" : `${p.dias} días`}
-                  </span>
-                </div>
-                <div style={{ fontSize: ".76rem", color: "#93A4BF", lineHeight: 1.45 }}>
-                  {p.descripcion}
-                </div>
-              </button>
-            );
-          })}
+      <Dialog
+        open={modal === "extend"}
+        onClose={close}
+        icon="calendar"
+        title="Extender acceso Pro"
+        description={
+          <>
+            {student.accessEnd && Date.parse(student.accessEnd) > Date.now() ? (
+              <>
+                Vence el <strong>{fmtDate(student.accessEnd)}</strong>; los días se suman a esa
+                fecha.
+              </>
+            ) : (
+              <>
+                Sin vencimiento vigente: la extensión cuenta <strong>desde hoy</strong>.
+              </>
+            )}{" "}
+            Queda como Pro otorgado por la administración (no toca Stripe).
+          </>
+        }
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button variant="primary" icon="calendar" onClick={doExtend}>
+              Extender acceso
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: "grid", gap: 14 }}>
+          <FormField label="Días adicionales" htmlFor="ext-days">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <TextInput
+                id="ext-days"
+                type="number"
+                value={extendDays}
+                onChange={(e) => setExtendDays(e.target.value)}
+                min="1"
+                style={{ width: 110 }}
+              />
+              {["7", "15", "30", "90"].map((d) => (
+                <Button
+                  key={d}
+                  size="sm"
+                  variant={extendDays === d ? "primary" : "ghost"}
+                  onClick={() => setExtendDays(d)}
+                  aria-pressed={extendDays === d}
+                  style={{ minHeight: 38 }}
+                >
+                  {d} días
+                </Button>
+              ))}
+            </div>
+          </FormField>
+          <FormField label="Motivo" htmlFor="ext-reason">
+            <SelectInput
+              id="ext-reason"
+              value={extendReason}
+              onChange={(e) => setExtendReason(e.target.value)}
+            >
+              <option>Cortesía</option>
+              <option>Activación de garantía</option>
+              <option>Error técnico</option>
+              <option>Otro</option>
+            </SelectInput>
+          </FormField>
         </div>
-        <ModalButtons
-          onCancel={close}
-          onConfirm={doChangePlan}
-          label="Cambiar plan"
-          icon="refresh"
-        />
-      </Modal>
+      </Dialog>
 
-      <Modal open={modal === "fechas"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="calendar" size={20} color="#C7A052" /> Editar fechas de acceso
-        </h2>
-        <p style={modalSubStyle}>Deja el vencimiento vacío para acceso sin fecha límite.</p>
-        <label style={labelStyle} htmlFor="f-ini">
-          Fecha de inicio
-        </label>
-        <input
-          id="f-ini"
-          type="date"
-          value={editStart}
-          onChange={(e) => setEditStart(e.target.value)}
-          style={{ ...inputStyle, marginBottom: 14 }}
-        />
-        <label style={labelStyle} htmlFor="f-fin">
-          Fecha de vencimiento
-        </label>
-        <input
-          id="f-fin"
-          type="date"
-          value={editEnd}
-          onChange={(e) => setEditEnd(e.target.value)}
-          style={{ ...inputStyle, marginBottom: 14 }}
-        />
-        <ModalButtons
-          onCancel={close}
-          onConfirm={doEditDates}
-          label="Guardar fechas"
-          icon="check"
-        />
-      </Modal>
+      <Dialog
+        open={modal === "garantia"}
+        onClose={close}
+        icon="shield"
+        tone="warning"
+        title="Activar garantía de mejora"
+        description={
+          <>
+            Si {firstName} completó su ruta pero no llegó al 80% en el simulador, recibe{" "}
+            <strong>{garantiaDays || "30"} días adicionales sin costo</strong>. Mejor simulador:{" "}
+            <strong>{bestSim !== null ? `${bestSim}%` : "sin simuladores"}</strong>.
+          </>
+        }
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button variant="primary" icon="check" onClick={doGarantia}>
+              Activar garantía
+            </Button>
+          </>
+        }
+      >
+        <FormField label="Días de extensión" htmlFor="gar-days">
+          <TextInput
+            id="gar-days"
+            type="number"
+            value={garantiaDays}
+            onChange={(e) => setGarantiaDays(e.target.value)}
+            min="1"
+            style={{ maxWidth: 140 }}
+          />
+        </FormField>
+      </Dialog>
 
-      <Modal open={modal === "reset"} onClose={close}>
-        <h2 style={modalTitleStyle}>
-          <Icon n="lock" size={20} color="#C7A052" /> Resetear contraseña
-        </h2>
-        <p style={modalSubStyle}>
-          Se enviará un restablecimiento (o se asignará la contraseña temporal{" "}
-          <strong>flightpath123</strong>) a <strong>{student.email}</strong>.
-        </p>
-        <ModalButtons
-          onCancel={close}
-          onConfirm={() => void doReset()}
-          label="Resetear contraseña"
-          icon="lock"
+      <Dialog
+        open={modal === "change"}
+        onClose={close}
+        icon="refresh"
+        size="lg"
+        title="Cambiar plan"
+        description={
+          <>
+            Plan actual: <strong>{student.planNombre}</strong>. El cambio no toca Stripe
+            {k.source === "stripe" ? " (tiene una suscripción vigente que seguirá cobrándose)" : ""}
+            .
+          </>
+        }
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button variant="primary" icon="refresh" onClick={doChangePlan}>
+              Cambiar plan
+            </Button>
+          </>
+        }
+      >
+        <ChoiceList
+          label="Nuevo plan"
+          value={newPlan}
+          onChange={setNewPlan}
+          options={PLANES.map((p) => ({
+            value: p.id,
+            title: (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                <Icon
+                  n={p.tier === "paga" ? "star" : "user"}
+                  size={14}
+                  color={p.tier === "paga" ? "#e3c98a" : "#8fa3c2"}
+                />
+                {p.nombre}
+                {p.id === planIdDe(student) && (
+                  <Pill size="sm" tone="neutral">
+                    actual
+                  </Pill>
+                )}
+              </span>
+            ),
+            meta: p.dias === null ? "Sin vencimiento" : `${p.dias} días`,
+            description: p.descripcion,
+          }))}
         />
-      </Modal>
+      </Dialog>
+
+      <Dialog
+        open={modal === "fechas"}
+        onClose={close}
+        icon="calendar"
+        title="Editar fechas de acceso"
+        description="Deja el vencimiento vacío para acceso sin fecha límite."
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button variant="primary" icon="check" onClick={doEditDates}>
+              Guardar fechas
+            </Button>
+          </>
+        }
+      >
+        <div className="adm-grid-2" style={{ gap: 14 }}>
+          <FormField label="Fecha de inicio" htmlFor="f-ini">
+            <TextInput
+              id="f-ini"
+              type="date"
+              value={editStart}
+              onChange={(e) => setEditStart(e.target.value)}
+            />
+          </FormField>
+          <FormField
+            label="Fecha de vencimiento"
+            htmlFor="f-fin"
+            hint={editEnd ? undefined : "Sin vencimiento"}
+          >
+            <TextInput
+              id="f-fin"
+              type="date"
+              value={editEnd}
+              onChange={(e) => setEditEnd(e.target.value)}
+            />
+          </FormField>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={modal === "reset"}
+        onClose={close}
+        icon="lock"
+        title="Resetear contraseña"
+        description={
+          <>
+            Se enviará un restablecimiento (o se asignará la contraseña temporal{" "}
+            <strong>flightpath123</strong>) a <strong>{student.email}</strong>.
+          </>
+        }
+        footer={
+          <>
+            <Button onClick={close}>Cancelar</Button>
+            <Button
+              variant="primary"
+              icon="lock"
+              loading={resetting}
+              onClick={() => void doReset()}
+            >
+              Resetear contraseña
+            </Button>
+          </>
+        }
+      />
 
       <ConfirmDialog
         open={modal === "cancel"}
@@ -682,582 +793,566 @@ function StudentProfile({ student }: { student: User }) {
       />
 
       {/* ───────── Encabezado ───────── */}
-      <div
-        style={{
-          ...cardStyle,
-          display: "flex",
-          gap: 16,
-          alignItems: "center",
-          flexWrap: "wrap",
-          marginBottom: 14,
-          background: "linear-gradient(135deg,#0A1B33,#14233F)",
-        }}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            width: 60,
-            height: 60,
-            borderRadius: "50%",
-            background: "linear-gradient(135deg,#C7A052,#5A86CB)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "1.3rem",
-            fontWeight: 900,
-            color: "#fff",
-            flexShrink: 0,
-          }}
-        >
-          {initials}
-        </div>
-        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-          <h1
-            style={{
-              fontFamily: "'Instrument Serif', serif",
-              fontSize: "1.6rem",
-              color: "#FFFFFF",
-              fontWeight: 400,
-              lineHeight: 1.1,
-              margin: 0,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {student.nombre || "Sin nombre"}
-          </h1>
-          <div
-            style={{
-              fontSize: ".8rem",
-              color: "#B8C5DA",
-              margin: "3px 0 8px",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {student.email}
-            {student.whatsapp ? ` · ${student.whatsapp}` : ""}
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <SegmentBadge k={k} />
-            <Badge
-              text={`Estado: ${ACCESS_STATUS_LABEL[student.accessStatus] ?? student.accessStatus}`}
-              color="#93A4BF"
-            />
-            {student.deactivatedAt && <Badge text="Baja solicitada" color="#e74c3c" />}
-            {comunidad && (
-              <span
-                className="cm-root"
-                title="Indicativo con el que aparece en Comunidad"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  padding: "2px 9px 2px 3px",
-                  borderRadius: 20,
-                  background: "rgba(255,255,255,.08)",
-                  fontSize: ".7rem",
-                  fontWeight: 700,
-                  color: "#DCE4F0",
-                }}
-              >
-                <Insignia callsign={comunidad.callsign} size={18} />
-                <Callsign texto={comunidad.callsign} />
-                <span style={{ opacity: 0.7 }}>
-                  · {comunidad.privacidad === "nombre" ? "público" : "anónimo"}
-                </span>
-              </span>
-            )}
-          </div>
-        </div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(110px, 1fr))",
-            gap: "8px 18px",
-            flex: "1 1 260px",
-          }}
-        >
-          <Field label="Registro">{fmtDate(student.createdAt)}</Field>
-          <Field label="Último acceso">{timeAgo(student.lastAccess)}</Field>
-          <Field label="Vencimiento">
-            <span style={{ color: daysLeftColor(k) }}>{daysLeftText(k)}</span>
-          </Field>
-          <Field label="Racha">
-            {streak} {streak === 1 ? "día" : "días"}
-          </Field>
-        </div>
-      </div>
-
-      <WarningsNotice k={k} />
-      {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
-
-      {/* ───────── Plan / Facturación ───────── */}
-      <div style={twoCol}>
-        <Card icon="shield" title="Plan y acceso">
-          <PlanAccessFields u={student} k={k} />
-        </Card>
-        <Card icon="doc" title="Facturación">
-          <StripeFields sub={sub} subs={subs} />
-          <div style={{ ...cardHeadStyle, marginTop: 16, marginBottom: 8 }}>
-            Eventos recientes de facturación
-          </div>
-          {audit.state === "demo" && <p style={muted}>Sin datos en modo demo.</p>}
-          {audit.state === "loading" && <LoadingLine text="Consultando bitácora…" />}
-          {audit.state === "error" && (
-            <p style={{ ...muted, color: "#ff8a7d" }}>Sin datos: {audit.error}</p>
-          )}
-          {audit.state === "ok" && audit.rows.length === 0 && (
-            <p style={muted}>Sin eventos de facturación registrados.</p>
-          )}
-          {audit.state === "ok" &&
-            audit.rows.map((r) => (
-              <div
-                key={r.id}
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  padding: "6px 0",
-                  borderBottom: "1px solid rgba(147,164,191,.08)",
-                  fontSize: ".76rem",
-                  flexWrap: "wrap",
-                }}
-              >
-                <span style={{ color: r.ok ? "#2ecc71" : "#ff8a7d", fontWeight: 700 }}>
-                  {r.ok ? "✓" : "✕"}
-                </span>
-                <span style={{ color: "#FFFFFF", fontWeight: 600 }}>
-                  {BILLING_EVENT_LABEL[r.event] ?? r.event}
-                </span>
-                <span style={{ color: "#93A4BF" }}>
-                  {r.source} · {r.environment}
-                </span>
-                <span style={{ color: "#93A4BF", marginLeft: "auto" }}>
-                  {fmtDateTime(r.created_at)}
-                </span>
-                {r.message && (
-                  <span style={{ color: "#93A4BF", flexBasis: "100%" }}>{r.message}</span>
-                )}
+      <Link to="/admin/estudiantes" className="adm-page-back">
+        <Icon n="chevL" size={14} /> Estudiantes
+      </Link>
+      <Panel tone="highlight" body="none" as="header" style={{ marginBottom: 18 }}>
+        <div className="adm-hero">
+          <div className="adm-hero-id">
+            <Avatar name={student.nombre || student.email} size={72} ring />
+            <div style={{ minWidth: 0 }}>
+              <p className="adm-eyebrow">Perfil de estudiante</p>
+              <h1 className="adm-hero-name">{student.nombre || "Sin nombre"}</h1>
+              <p className="adm-hero-contact">
+                {student.email}
+                {student.whatsapp ? ` · ${student.whatsapp}` : ""}
+              </p>
+              <div className="adm-hero-pills">
+                <SegmentBadge k={k} />
+                <Pill tone="neutral" title="Estado guardado en el perfil">
+                  Estado: {ACCESS_STATUS_LABEL[student.accessStatus] ?? student.accessStatus}
+                </Pill>
+                {student.deactivatedAt && <Pill tone="danger">Baja solicitada</Pill>}
+                {comunidadPill}
               </div>
-            ))}
-        </Card>
-      </div>
-
-      {/* ───────── Acciones agrupadas ───────── */}
-      <Card icon="settings" title="Acciones de administración">
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
-            gap: 14,
-          }}
-        >
-          <ActionGroup title="Acceso Pro">
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("extend")}>
-              <Icon n="calendar" size={14} /> Extender
-            </button>
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("garantia")}>
-              <Icon n="shield" size={14} /> Garantía
-            </button>
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("change")}>
-              <Icon n="refresh" size={14} /> Cambiar plan
-            </button>
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("fechas")}>
-              <Icon n="pencil" size={14} /> Editar fechas
-            </button>
-          </ActionGroup>
-          <ActionGroup title="Contacto y cuenta">
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("wa")}>
-              <Icon n="chat" size={14} /> WhatsApp
-            </button>
-            <button type="button" style={smallBtnStyle} onClick={() => setModal("reset")}>
-              <Icon n="lock" size={14} /> Resetear contraseña
-            </button>
-          </ActionGroup>
-          <ActionGroup title="Zona de riesgo">
-            {isOff ? (
-              <button
-                type="button"
-                style={{ ...smallBtnStyle, color: "#7be3a6", borderColor: "rgba(46,204,113,.4)" }}
-                onClick={doActivate}
-              >
-                <Icon n="play" size={14} /> Activar acceso
-              </button>
-            ) : (
-              <button
-                type="button"
-                style={isPaused ? smallBtnStyle : dangerBtnStyle}
-                onClick={() => setModal("pause")}
-              >
-                <Icon n={isPaused ? "play" : "pause"} size={14} />{" "}
-                {isPaused ? "Reactivar" : "Pausar"}
-              </button>
-            )}
-            {student.accessStatus !== "cancelado" && (
-              <button type="button" style={dangerBtnStyle} onClick={() => setModal("cancel")}>
-                <Icon n="close" size={14} /> Cancelar acceso
-              </button>
-            )}
-          </ActionGroup>
+            </div>
+          </div>
+          <dl className="adm-hero-facts" style={{ margin: 0 }}>
+            <HeroFact label="Registro">{fmtDate(student.createdAt)}</HeroFact>
+            <HeroFact label="Último acceso">{timeAgo(student.lastAccess)}</HeroFact>
+            <HeroFact label="Vencimiento" tone={daysLeftTone(k.daysLeft)}>
+              {daysLeftText(k)}
+            </HeroFact>
+            <HeroFact label="Racha">
+              {streak} {streak === 1 ? "día" : "días"}
+            </HeroFact>
+          </dl>
+          <div className="adm-hero-actions">
+            <Button variant="primary" icon="calendar" onClick={() => setModal("extend")}>
+              Extender acceso
+            </Button>
+            <Button icon="refresh" onClick={() => setModal("change")}>
+              Cambiar plan
+            </Button>
+            <Button icon="chat" onClick={() => setModal("wa")}>
+              WhatsApp
+            </Button>
+            <Button
+              variant="ghost"
+              icon="settings"
+              onClick={() => setTab("plan")}
+              style={{ marginLeft: "auto" }}
+            >
+              Todas las acciones
+            </Button>
+          </div>
         </div>
-      </Card>
+      </Panel>
+
+      {(k.warnings.length > 0 || notice) && (
+        <div className="adm-stack" style={{ gap: 10, marginBottom: 18 }}>
+          <WarningsNotice k={k} />
+          {notice && <Notice tone={subs.state === "error" ? "error" : "info"}>{notice}</Notice>}
+        </div>
+      )}
+
+      <Tabs
+        idBase="perfil"
+        label="Secciones del perfil"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "resumen", label: "Resumen", icon: "gauge" },
+          { id: "plan", label: "Plan y facturación", icon: "shield" },
+          { id: "actividad", label: "Actividad", icon: "stats" },
+          { id: "auditoria", label: "Auditoría", icon: "doc" },
+          { id: "notas", label: "Notas", icon: "pencil", count: student.notasInternas ? 1 : null },
+          { id: "historial", label: "Historial", icon: "list", count: changes.length },
+        ]}
+      />
+
+      {/* ───────── Resumen ───────── */}
+      <TabPanel idBase="perfil" id="resumen" active={tab === "resumen"}>
+        <div className="adm-stack">
+          <KpiGrid compact>
+            <KpiTile
+              compact
+              icon="target"
+              tone="gold"
+              label="Preparación estimada"
+              value={stats.readiness !== null ? `${stats.readiness}%` : "—"}
+              hint="Corte CIAAC · 80%"
+            />
+            <KpiTile
+              compact
+              icon="graduation"
+              tone="info"
+              label="Avance del curso"
+              value={`${stats.courseProgress}%`}
+            />
+            <KpiTile
+              compact
+              icon="checkCircle"
+              tone={scoreTone(stats.avgScore)}
+              label="Promedio de aciertos"
+              value={stats.avgScore !== null ? `${stats.avgScore}%` : "—"}
+            />
+            <KpiTile
+              compact
+              icon="sim"
+              tone="violet"
+              label="Simuladores"
+              value={stats.simCount}
+              unit={bestSim !== null ? `mejor ${bestSim}%` : undefined}
+            />
+            <KpiTile
+              compact
+              icon="clock"
+              tone="neutral"
+              label="Tiempo de estudio"
+              value={stats.studyHours}
+              unit="h"
+            />
+          </KpiGrid>
+
+          <div className="adm-split">
+            <Panel
+              icon="book"
+              title="Progreso por materia"
+              subtitle="Promedio de aciertos en cada ruta."
+              actions={
+                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {fuerte && (
+                    <Pill size="sm" tone="success" icon="arrowUp">
+                      {fuerte.name} {fuerte.avg}%
+                    </Pill>
+                  )}
+                  {debil && fuerte && debil.key !== fuerte.key && (
+                    <Pill size="sm" tone="danger" icon="arrowDown">
+                      {debil.name} {debil.avg}%
+                    </Pill>
+                  )}
+                </span>
+              }
+            >
+              {(
+                [
+                  { titulo: "CIAAC · materias", items: rutas.ciaac },
+                  { titulo: "Línea Aérea · manuales", items: rutas.lineaAerea },
+                ] as { titulo: string; items: RutaPerf[] }[]
+              ).map((grupo) => (
+                <div key={grupo.titulo} style={{ marginBottom: 18 }}>
+                  <p className="adm-eyebrow is-quiet" style={{ marginBottom: 10 }}>
+                    {grupo.titulo}
+                  </p>
+                  {grupo.items.length === 0 ? (
+                    <p className="adm-muted" style={{ fontSize: 13 }}>
+                      Sin datos.
+                    </p>
+                  ) : (
+                    <ul
+                      style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 9 }}
+                    >
+                      {grupo.items.map((m) => (
+                        <li
+                          key={m.key}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "minmax(0, 1fr) minmax(120px, 46%)",
+                            gap: 12,
+                            alignItems: "center",
+                          }}
+                        >
+                          <span
+                            className="adm-truncate"
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                              color: "var(--adm-text)",
+                              fontSize: 13,
+                            }}
+                          >
+                            <Icon n={m.icon as FPIconName} size={14} color="#8fa3c2" />
+                            <span className="adm-truncate">{m.name}</span>
+                          </span>
+                          <Meter
+                            value={m.avg}
+                            tone={barTone(m.avg)}
+                            label={`Aciertos en ${m.name}`}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </Panel>
+
+            <div className="adm-stack">
+              <Panel icon="user" title="Información personal">
+                <DescriptionList
+                  min={140}
+                  items={[
+                    { label: "WhatsApp", value: student.whatsapp || "—" },
+                    { label: "Escuela", value: student.escuela || "—" },
+                    { label: "Perfil CIAAC", value: student.perfilCiaac || "—" },
+                    {
+                      label: "Fecha de examen",
+                      value: student.fechaCiaac ? fmtDate(student.fechaCiaac) : "—",
+                    },
+                  ]}
+                />
+              </Panel>
+              <Panel
+                icon="clock"
+                title="Actividad reciente"
+                actions={
+                  <button
+                    type="button"
+                    className="adm-link"
+                    style={{ background: "none", border: 0, fontSize: 12, cursor: "pointer" }}
+                    onClick={() => setTab("actividad")}
+                  >
+                    Ver todo
+                  </button>
+                }
+              >
+                <Timeline items={activityItems.slice(0, 4)} />
+              </Panel>
+            </div>
+          </div>
+        </div>
+      </TabPanel>
+
+      {/* ───────── Plan y facturación ───────── */}
+      <TabPanel idBase="perfil" id="plan" active={tab === "plan"}>
+        <div className="adm-stack">
+          <Panel
+            icon="settings"
+            title="Acciones de administración"
+            subtitle="Cambian el acceso guardado en el perfil y quedan en el historial. No tocan Stripe."
+          >
+            <div className="adm-action-groups">
+              <ActionGroup
+                title="Acceso Pro"
+                description="Dar o ajustar días de Pro otorgado por la administración."
+              >
+                <Button size="sm" icon="calendar" onClick={() => setModal("extend")}>
+                  Extender
+                </Button>
+                <Button size="sm" icon="shield" onClick={() => setModal("garantia")}>
+                  Garantía
+                </Button>
+                <Button size="sm" icon="refresh" onClick={() => setModal("change")}>
+                  Cambiar plan
+                </Button>
+                <Button size="sm" icon="pencil" onClick={() => setModal("fechas")}>
+                  Editar fechas
+                </Button>
+              </ActionGroup>
+              <ActionGroup
+                title="Contacto y cuenta"
+                description="Escribirle o ayudarle a recuperar su acceso."
+              >
+                <Button size="sm" icon="chat" onClick={() => setModal("wa")}>
+                  WhatsApp
+                </Button>
+                <Button size="sm" icon="lock" onClick={() => setModal("reset")}>
+                  Resetear contraseña
+                </Button>
+              </ActionGroup>
+              <ActionGroup
+                danger
+                title="Zona de riesgo"
+                description="Quitan Pro de inmediato. Siempre piden confirmación."
+              >
+                {isOff ? (
+                  <Button size="sm" variant="success" icon="play" onClick={doActivate}>
+                    Activar acceso
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant={isPaused ? "secondary" : "danger"}
+                    icon={isPaused ? "play" : "pause"}
+                    onClick={() => setModal("pause")}
+                  >
+                    {isPaused ? "Reactivar" : "Pausar"}
+                  </Button>
+                )}
+                {student.accessStatus !== "cancelado" && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon="close"
+                    onClick={() => setModal("cancel")}
+                  >
+                    Cancelar acceso
+                  </Button>
+                )}
+              </ActionGroup>
+            </div>
+          </Panel>
+
+          <div className="adm-grid-2">
+            <Panel icon="shield" title="Plan y acceso">
+              <PlanAccessFields u={student} k={k} />
+            </Panel>
+            <Panel icon="doc" title="Facturación" subtitle="Stripe y bitácora de cobros.">
+              <StripeFields sub={sub} subs={subs} />
+              <p className="adm-eyebrow is-quiet" style={{ margin: "20px 0 6px" }}>
+                Eventos recientes de facturación
+              </p>
+              {audit.state === "demo" && (
+                <EmptyState compact icon="doc" title="Sin datos en modo demo" />
+              )}
+              {audit.state === "loading" && <LoadingLine text="Consultando bitácora…" />}
+              {audit.state === "error" && <Notice tone="error">Sin datos: {audit.error}</Notice>}
+              {audit.state === "ok" && (
+                <Timeline
+                  empty={
+                    <EmptyState compact icon="doc" title="Sin eventos de facturación registrados" />
+                  }
+                  items={audit.rows.map((r) => ({
+                    id: String(r.id),
+                    tone: r.ok ? "success" : "danger",
+                    icon: r.ok ? "check" : "alert",
+                    title: BILLING_EVENT_LABEL[r.event] ?? r.event,
+                    meta: `${r.source} · ${r.environment}`,
+                    body: r.message || undefined,
+                    time: fmtDateTime(r.created_at),
+                  }))}
+                />
+              )}
+            </Panel>
+          </div>
+        </div>
+      </TabPanel>
 
       {/* ───────── Actividad ───────── */}
-      <Card icon="stats" title="Actividad y desempeño">
-        <div style={fieldGridStyle}>
-          <Field label="Cuestionarios">{stats.quizCount}</Field>
-          <Field label="Simuladores">
-            {stats.simCount}
-            {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
-          </Field>
-          <Field label="Promedio de aciertos">
-            {stats.avgScore !== null ? `${stats.avgScore}%` : "—"}
-          </Field>
-          <Field label="Preguntas respondidas">{stats.answered}</Field>
-          <Field label="Preparación estimada">
-            {stats.readiness !== null ? `${stats.readiness}%` : "—"}
-          </Field>
-          <Field label="Avance del curso">{stats.courseProgress}%</Field>
-          <Field label="AON">{toolText(tools.aon)}</Field>
-          <Field label="Inglés">{toolText(tools.ingles)}</Field>
-          <Field label="COMPASS">{toolText(tools.compass)}</Field>
-          <Field label="Tiempo de estudio">{stats.studyHours} h</Field>
-          <Field label="Learning Paths">{stats.temasDone} completados</Field>
-          <Field label="Clases / flashcards">
-            {stats.clasesVistas} clases · {stats.flashDominadas} dominadas
-          </Field>
-          <Field label="FlightPoints">
-            {community.state === "demo"
-              ? "Sin datos (demo)"
-              : comunidad
-                ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} · ${comunidad.logros} logros`
-                : community.state === "loading"
-                  ? "Cargando…"
-                  : "—"}
-          </Field>
-          <Field label="Comunidad">
-            {community.state === "demo"
-              ? "Sin datos (demo)"
-              : comunidad
-                ? `${comunidad.callsign} · ${comunidad.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}${comunidad.privacidadElegida ? "" : " (aún no elige)"}`
-                : community.state === "loading"
-                  ? "Cargando…"
-                  : "Sin perfil de Comunidad"}
-          </Field>
+      <TabPanel idBase="perfil" id="actividad" active={tab === "actividad"}>
+        <div className="adm-stack">
+          <Panel icon="stats" title="Actividad y desempeño">
+            <DescriptionList
+              min={180}
+              items={[
+                {
+                  label: "Cuestionarios",
+                  value: <span className="adm-num">{stats.quizCount}</span>,
+                },
+                {
+                  label: "Simuladores",
+                  value: (
+                    <>
+                      <span className="adm-num">{stats.simCount}</span>
+                      {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
+                    </>
+                  ),
+                },
+                {
+                  label: "Promedio de aciertos",
+                  value: stats.avgScore !== null ? `${stats.avgScore}%` : "—",
+                },
+                {
+                  label: "Preguntas respondidas",
+                  value: <span className="adm-num">{stats.answered.toLocaleString("es-MX")}</span>,
+                },
+                {
+                  label: "Preparación estimada",
+                  value: stats.readiness !== null ? `${stats.readiness}%` : "—",
+                },
+                { label: "Avance del curso", value: `${stats.courseProgress}%` },
+                { label: "Tiempo de estudio", value: `${stats.studyHours} h` },
+                { label: "Learning Paths", value: `${stats.temasDone} completados` },
+                {
+                  label: "Clases / flashcards",
+                  value: `${stats.clasesVistas} clases · ${stats.flashDominadas} dominadas`,
+                },
+                {
+                  label: "FlightPoints",
+                  value:
+                    community.state === "demo"
+                      ? "Sin datos (demo)"
+                      : comunidad
+                        ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} · ${comunidad.logros} logros`
+                        : community.state === "loading"
+                          ? "Cargando…"
+                          : "—",
+                },
+                {
+                  label: "Comunidad",
+                  value:
+                    community.state === "demo"
+                      ? "Sin datos (demo)"
+                      : comunidad
+                        ? `${comunidad.callsign} · ${comunidad.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}${comunidad.privacidadElegida ? "" : " (aún no elige)"}`
+                        : community.state === "loading"
+                          ? "Cargando…"
+                          : "Sin perfil de Comunidad",
+                },
+              ]}
+            />
+          </Panel>
+
+          <div className="adm-grid-3">
+            <ToolCard
+              icon="brain"
+              title="AON"
+              text={toolText(tools.aon)}
+              sessions={tools.aon.sessions}
+            />
+            <ToolCard
+              icon="radio"
+              title="Inglés"
+              text={toolText(tools.ingles)}
+              sessions={tools.ingles.sessions}
+            />
+            <ToolCard
+              icon="compass"
+              title="COMPASS"
+              text={toolText(tools.compass)}
+              sessions={tools.compass.sessions}
+            />
+          </div>
+
+          <div className="adm-split">
+            <Panel icon="clock" title="Actividad reciente" subtitle="Últimos 6 eventos.">
+              <Timeline items={activityItems} />
+            </Panel>
+            <CompassLogCard userId={student.id} style={{ ...cardStyle }} />
+          </div>
         </div>
-        {(() => {
-          const conDatos = [...rutas.ciaac, ...rutas.lineaAerea].filter((m) => m.avg !== null);
-          if (conDatos.length === 0) return null;
-          const fuerte = conDatos.reduce((a, b) => ((a.avg ?? 0) >= (b.avg ?? 0) ? a : b));
-          const debil = conDatos.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b));
-          return (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-              <Badge text={`Más fuerte: ${fuerte.name} (${fuerte.avg}%)`} color="#2ecc71" />
-              {debil.key !== fuerte.key && (
-                <Badge text={`Más débil: ${debil.name} (${debil.avg}%)`} color="#e74c3c" />
-              )}
-            </div>
-          );
-        })()}
-      </Card>
+      </TabPanel>
 
-      {/* ───────── Info + actividad reciente ───────── */}
-      <div style={twoCol}>
-        <Card icon="user" title="Información personal">
-          <div style={fieldGridStyle}>
-            <Field label="WhatsApp">{student.whatsapp || "—"}</Field>
-            <Field label="Escuela">{student.escuela || "—"}</Field>
-            <Field label="Perfil CIAAC">{student.perfilCiaac || "—"}</Field>
-            <Field label="Fecha de examen">
-              {student.fechaCiaac ? fmtDate(student.fechaCiaac) : "—"}
-            </Field>
-          </div>
-        </Card>
-        <Card icon="clock" title="Actividad reciente">
-          {activity.length === 0 ? (
-            <p style={muted}>Sin actividad registrada todavía.</p>
-          ) : (
-            activity.map((a, i) => {
-              const vis = activityVisual(a.kind);
-              return (
-                <div
-                  key={a.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "8px 0",
-                    borderBottom:
-                      i < activity.length - 1 ? "1px solid rgba(147,164,191,.08)" : undefined,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 8,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                      background: vis.bg,
-                    }}
-                  >
-                    <Icon n={vis.icon} size={15} color="#FFFFFF" />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: ".8rem",
-                        fontWeight: 600,
-                        color: "#FFFFFF",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {a.label}
-                    </div>
-                    <div style={{ fontSize: ".7rem", color: "#93A4BF" }}>
-                      {a.durationMin > 0 ? `${a.durationMin} min · ` : ""}
-                      {timeAgo(a.date)}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: ".86rem", fontWeight: 800, color: scoreColor(a.score) }}>
-                    {a.score !== null ? `${a.score}%` : "—"}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </Card>
-      </div>
+      {/* ───────── Auditoría ───────── */}
+      <TabPanel idBase="perfil" id="auditoria" active={tab === "auditoria"}>
+        <StudentAudit userId={student.id} />
+      </TabPanel>
 
-      {/* ───────── Progreso por materia ───────── */}
-      <Card icon="book" title="Progreso por materia">
-        {(
-          [
-            { titulo: "CIAAC · materias", items: rutas.ciaac },
-            { titulo: "Línea Aérea · manuales", items: rutas.lineaAerea },
-          ] as { titulo: string; items: RutaPerf[] }[]
-        ).map((grupo) => (
-          <div key={grupo.titulo} style={{ marginBottom: 14 }}>
-            <div
-              style={{
-                fontSize: ".7rem",
-                fontWeight: 800,
-                letterSpacing: ".06em",
-                textTransform: "uppercase",
-                color: "#93A4BF",
-                marginBottom: 8,
-              }}
-            >
-              {grupo.titulo}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-              {grupo.items.length === 0 ? (
-                <p style={muted}>Sin datos.</p>
-              ) : (
-                grupo.items.map((m) => (
-                  <div key={m.key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      style={{
-                        fontSize: ".75rem",
-                        color: "#FFFFFF",
-                        width: "min(170px, 42%)",
-                        flexShrink: 0,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                      }}
-                    >
-                      <Icon n={m.icon as FPIconName} size={14} color="#93A4BF" /> {m.name}
-                    </span>
-                    <div
-                      style={{
-                        flex: 1,
-                        height: 6,
-                        background: "rgba(255,255,255,.08)",
-                        borderRadius: 10,
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          height: "100%",
-                          borderRadius: 10,
-                          background: barColor(m.avg),
-                          width: `${m.avg ?? 0}%`,
-                        }}
-                      />
-                    </div>
-                    <span
-                      style={{
-                        fontSize: ".72rem",
-                        fontWeight: 700,
-                        width: 34,
-                        textAlign: "right",
-                        flexShrink: 0,
-                        color: barColor(m.avg),
-                      }}
-                    >
-                      {m.avg !== null ? `${m.avg}%` : "—"}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        ))}
-      </Card>
-
-      <CompassLogCard userId={student.id} style={{ ...cardStyle, marginBottom: 16 }} />
-      <StudentAudit userId={student.id} />
-
-      {/* ───────── Notas internas ───────── */}
-      <Card icon="pencil" title="Notas internas">
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          aria-label="Notas internas"
-          placeholder="Agrega notas sobre este estudiante..."
-          style={{ ...inputStyle, minHeight: 100, resize: "vertical", lineHeight: 1.6 }}
-        />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginTop: 8,
-            gap: 8,
-            flexWrap: "wrap",
-          }}
+      {/* ───────── Notas ───────── */}
+      <TabPanel idBase="perfil" id="notas" active={tab === "notas"}>
+        <Panel
+          icon="pencil"
+          title="Notas internas"
+          subtitle="Solo el equipo de administración ve estas notas."
+          footer={
+            <>
+              <span className="adm-hint" aria-live="polite">
+                {notesDirty ? (
+                  <>
+                    Cambios sin guardar · <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd> para guardar
+                  </>
+                ) : student.notasInternas ? (
+                  "Guardado"
+                ) : (
+                  "Sin notas todavía"
+                )}
+              </span>
+              <div className="adm-btn-row">
+                {notesDirty && (
+                  <Button variant="ghost" onClick={() => setNotes(student.notasInternas ?? "")}>
+                    Descartar
+                  </Button>
+                )}
+                <Button variant="primary" icon="check" onClick={doSaveNotes} disabled={!notesDirty}>
+                  Guardar nota
+                </Button>
+              </div>
+            </>
+          }
         >
-          <span style={{ fontSize: ".72rem", color: "#93A4BF" }}>
-            Solo el equipo de administración ve estas notas
-          </span>
-          <button
-            type="button"
-            onClick={doSaveNotes}
-            disabled={notes === (student.notasInternas ?? "")}
-            style={{
-              ...confirmBtnStyle,
-              flex: "none",
-              padding: "7px 16px",
-              opacity: notes === (student.notasInternas ?? "") ? 0.5 : 1,
+          <TextArea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && notesDirty) {
+                e.preventDefault();
+                doSaveNotes();
+              }
             }}
-          >
-            Guardar nota
-          </button>
-        </div>
-      </Card>
+            aria-label="Notas internas"
+            placeholder="Agrega notas sobre este estudiante..."
+            style={{ minHeight: 180 }}
+          />
+        </Panel>
+      </TabPanel>
 
       {/* ───────── Historial ───────── */}
-      <Card icon="list" title="Historial de cambios de acceso">
-        {changes.length === 0 ? (
-          <p style={muted}>Sin cambios registrados.</p>
-        ) : (
-          changes.map((c, i) => (
-            <div
-              key={c.id}
-              style={{
-                display: "flex",
-                gap: 10,
-                padding: "7px 0",
-                borderBottom:
-                  i < changes.length - 1 ? "1px solid rgba(147,164,191,.08)" : undefined,
-                flexWrap: "wrap",
-                alignItems: "baseline",
-              }}
-            >
-              <span style={{ fontSize: ".72rem", color: "#93A4BF", width: 160, flexShrink: 0 }}>
-                {fmtDateTime(c.fecha)}
-              </span>
-              <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#FFFFFF" }}>
-                {c.accion}
-              </span>
-              <span style={{ fontSize: ".78rem", color: "#93A4BF", flex: 1, minWidth: 160 }}>
-                {c.detalle}
-              </span>
-            </div>
-          ))
-        )}
-      </Card>
+      <TabPanel idBase="perfil" id="historial" active={tab === "historial"}>
+        <Panel
+          icon="list"
+          title="Historial de cambios de acceso"
+          subtitle="Cada acción de la administración sobre este perfil."
+        >
+          <Timeline
+            empty={<EmptyState compact icon="list" title="Sin cambios registrados" />}
+            items={changes.map((c) => ({
+              id: c.id,
+              tone: /cancel|paus/i.test(c.accion)
+                ? "danger"
+                : /extend|garant|activ/i.test(c.accion)
+                  ? "success"
+                  : "gold",
+              title: c.accion,
+              body: c.detalle,
+              time: fmtDateTime(c.fecha),
+            }))}
+          />
+        </Panel>
+      </TabPanel>
     </AdminShell>
   );
 }
 
 /* ───────────────────────── Piezas locales ───────────────────────── */
 
-const twoCol: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
-  gap: 14,
-  marginBottom: 0,
-};
-const muted: CSSProperties = { fontSize: ".8rem", color: "#93A4BF" };
-
-function Card({ icon, title, children }: { icon: FPIconName; title: string; children: ReactNode }) {
+function HeroFact({
+  label,
+  tone,
+  children,
+}: {
+  label: string;
+  tone?: AdminTone;
+  children: ReactNode;
+}) {
+  const color =
+    tone === "danger"
+      ? "var(--adm-danger)"
+      : tone === "warning"
+        ? "var(--adm-warning)"
+        : tone === "gold"
+          ? "var(--adm-gold-2)"
+          : undefined;
   return (
-    <section style={{ ...cardStyle, marginBottom: 14, minWidth: 0 }}>
-      <h2 style={cardHeadStyle}>
-        <Icon n={icon} size={15} /> {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function ActionGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div>
-      <div
-        style={{
-          fontSize: ".68rem",
-          fontWeight: 800,
-          color: "#C7A052",
-          textTransform: "uppercase",
-          letterSpacing: ".5px",
-          marginBottom: 8,
-        }}
-      >
-        {title}
-      </div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{children}</div>
+    <div style={{ minWidth: 0 }}>
+      <dt className="adm-dl-label">{label}</dt>
+      <dd className="adm-hero-fact" style={{ margin: 0, color }}>
+        {children}
+      </dd>
     </div>
   );
 }
 
-function ModalButtons({
-  onCancel,
-  onConfirm,
-  label,
+function ToolCard({
   icon,
+  title,
+  text,
+  sessions,
 }: {
-  onCancel: () => void;
-  onConfirm: () => void;
-  label: string;
   icon: FPIconName;
+  title: string;
+  text: string;
+  sessions: number;
 }) {
   return (
-    <div style={{ display: "flex", gap: 10 }}>
-      <button type="button" onClick={onCancel} style={cancelBtnStyle}>
-        Cancelar
-      </button>
-      <button
-        type="button"
-        onClick={onConfirm}
-        style={{
-          ...confirmBtnStyle,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-        }}
-      >
-        <Icon n={icon} size={16} /> {label}
-      </button>
-    </div>
+    <Panel
+      icon={icon}
+      iconTone={sessions > 0 ? "gold" : "neutral"}
+      title={title}
+      subtitle={text}
+      body="none"
+      style={{ paddingBottom: 16 }}
+    />
   );
 }

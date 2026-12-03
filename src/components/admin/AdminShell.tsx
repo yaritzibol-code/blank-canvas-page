@@ -1,14 +1,21 @@
 /**
- * AdminShell — layout compartido del Panel Admin (sidebar + topbar).
- * Extraído de admin/perfil.tsx: mismo lenguaje visual para todas las
- * páginas del panel. Incluye el guard de rol admin.
+ * AdminShell — marco compartido del Panel Admin: sidebar agrupada (colapsable
+ * en escritorio, cajón en móvil), barra superior con búsqueda global y la
+ * identidad de la administradora, y el encabezado de página. Incluye el guard
+ * de rol admin. Estilos: ./admin.css (design system `adm-`).
  */
+import "./admin.css";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { logout, useRequireAuth } from "@/lib/store";
 import { useLiveData } from "@/hooks/use-live-data";
 import { LiveIndicator } from "@/components/shared/LiveIndicator";
+import type { AdminTone } from "@/lib/admin/admin-presentation";
+import { AdminQuickSearch, type QuickSearchSection } from "./AdminQuickSearch";
+import { Avatar, IconButton, PageHeader, Pill, useDialogBehavior, useLocalPref } from "./ui";
+
+export { Flash, Modal, useFlash, type FlashMsg } from "./ui";
 
 export type AdminNavKey =
   | "resumen"
@@ -39,11 +46,11 @@ interface NavItem {
   action?: "logout";
 }
 
-const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
+export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Panel",
     items: [
-      { icon: "chart", label: "Resumen", key: "resumen", path: "/admin" },
+      { icon: "gauge", label: "Resumen", key: "resumen", path: "/admin" },
       { icon: "users", label: "Estudiantes", key: "estudiantes", path: "/admin/estudiantes" },
       { icon: "shield", label: "Accesos y membresías", key: "accesos", path: "/admin/accesos" },
       { icon: "stats", label: "Analítica general", key: "analitica", path: "/admin/analitica" },
@@ -54,31 +61,31 @@ const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { icon: "chart", label: "Panel de control", key: "operaciones", path: "/admin/operaciones" },
       {
-        icon: "users",
+        icon: "user",
         label: "Usuarios activos",
         key: "usuarios_activos",
         path: "/admin/usuarios-activos",
       },
       {
-        icon: "stats",
+        icon: "bolt",
         label: "Activity Ratio",
         key: "activity_ratio",
         path: "/admin/activity-ratio",
       },
       {
-        icon: "help",
+        icon: "refresh",
         label: "Eventos de Stripe",
         key: "operaciones_stripe",
         path: "/admin/operaciones/stripe",
       },
       {
-        icon: "shield",
+        icon: "scale",
         label: "Disputas y evidencias",
         key: "operaciones_disputas",
         path: "/admin/operaciones/disputas",
       },
       {
-        icon: "chat",
+        icon: "brain",
         label: "Yaris & IA",
         key: "operaciones_yaris",
         path: "/admin/operaciones/yaris",
@@ -139,511 +146,393 @@ const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+/** Secciones navegables para la búsqueda global (sin acciones ni la vista de estudiante). */
+const QUICK_SECTIONS: QuickSearchSection[] = ADMIN_NAV.flatMap((g) =>
+  g.items
+    .filter((i) => i.path && i.path.startsWith("/admin"))
+    .map((i) => ({
+      label: i.label,
+      path: i.path as string,
+      icon: i.icon,
+      group: g.label,
+      reload: i.path === "/admin/revision-learning-paths",
+    })),
+);
+
+function groupOf(key: AdminNavKey): string | undefined {
+  return ADMIN_NAV.find((g) => g.items.some((i) => i.key === key))?.label;
+}
+
 export function AdminShell({
   title,
   active,
   backTo,
   actions,
-  maxWidth = 1100,
+  maxWidth = 1180,
+  eyebrow,
+  description,
+  hideHeader = false,
   children,
 }: {
+  /** Título de la página (encabezado serif y barra superior). */
   title: string;
   active: AdminNavKey;
+  /** Enlace de regreso sobre el título (p. ej. a la lista). */
   backTo?: { label: string; to: string };
+  /** Acciones de la página: se muestran a la derecha del encabezado. */
   actions?: ReactNode;
   maxWidth?: number;
+  /** Eyebrow del encabezado; por defecto, el grupo de la navegación. */
+  eyebrow?: ReactNode;
+  /** Una o dos frases bajo el título: qué es esta pantalla y para qué sirve. */
+  description?: ReactNode;
+  /** La página pinta su propio encabezado (p. ej. el perfil). */
+  hideHeader?: boolean;
   children: ReactNode;
 }) {
   const { user, ready } = useRequireAuth("admin");
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const live = useLiveData(ready);
+  const [collapsed, setCollapsed] = useLocalPref<boolean>("fp-admin-sidebar-collapsed", false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [searchSheet, setSearchSheet] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
 
-  if (!ready) return <div style={{ minHeight: "100vh", background: "#050F22" }} />;
+  // El cajón móvil se comporta como diálogo: Escape, foco atrapado y devuelto.
+  useDialogBehavior(navOpen, sidebarRef, () => setNavOpen(false));
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      if (mq.matches) {
+        setNavOpen(false);
+        setSearchSheet(false);
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  if (!ready) return <div className="adm-root" style={{ background: "#030a18" }} />;
 
   const adminName = user?.nombre?.trim() || "Administradora";
   const firstName = adminName.split(" ")[0];
-  const initial = firstName.charAt(0).toUpperCase() || "A";
+  const group = groupOf(active);
 
   const handleLogout = () => {
     logout();
     navigate({ to: "/login" });
   };
-
-  const itemBase = (isActive: boolean): CSSProperties => ({
-    display: "flex",
-    alignItems: "center",
-    gap: 9,
-    padding: "9px 16px",
-    color: isActive ? "#FFFFFF" : "rgba(213,222,236,.72)",
-    textDecoration: "none",
-    fontSize: ".82rem",
-    fontWeight: 500,
-    borderLeft: `3px solid ${isActive ? "#C7A052" : "transparent"}`,
-    background: isActive ? "rgba(199,160,82,.14)" : "transparent",
-    transition: "all .2s",
-  });
+  const closeNav = () => setNavOpen(false);
 
   return (
     <div
       className="adm-root"
-      style={{
-        fontFamily: "'Manrope', sans-serif",
-        display: "flex",
-        minHeight: "100vh",
-        background: "#050F22",
-        // Texto claro por defecto: sin esto lo que no fija su color heredaba el
-        // azul marino del body y quedaba invisible sobre las tarjetas oscuras.
-        color: "#DCE4F0",
-      }}
+      data-collapsed={collapsed ? "true" : "false"}
+      data-nav-open={navOpen ? "true" : "false"}
     >
-      <style>{ADMIN_GLOBAL_CSS}</style>
-      {/* Mobile overlay */}
-      {sidebarOpen && (
-        <div
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 199 }}
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      <a className="adm-skip" href="#adm-main">
+        Saltar al contenido
+      </a>
+      {navOpen && <div className="adm-overlay adm-only-mobile-overlay" onClick={closeNav} />}
 
-      {/* Sidebar */}
+      {/* ───────── Sidebar ───────── */}
       <aside
-        style={{
-          width: 220,
-          background: "#081A35",
-          position: "fixed",
-          top: 0,
-          left: 0,
-          bottom: 0,
-          flexDirection: "column",
-          zIndex: 200,
-          display: sidebarOpen ? "flex" : undefined,
-        }}
-        className="hidden md:flex"
+        ref={sidebarRef}
+        className="adm-sidebar"
+        aria-label="Navegación del panel"
+        role={navOpen ? "dialog" : undefined}
+        aria-modal={navOpen ? true : undefined}
       >
-        {/* Logo */}
-        <div
-          style={{
-            padding: "18px 16px",
-            borderBottom: "1px solid rgba(255,255,255,.08)",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <img
-            src="/img/flightpath-logo.png"
-            alt="Logo de FlightPath"
-            width={30}
-            height={30}
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 7,
-              objectFit: "cover",
-              flexShrink: 0,
-              display: "block",
-            }}
-          />
-          <span
-            style={{
-              fontFamily: "'Instrument Serif', serif",
-              fontSize: "1.1rem",
-              color: "white",
-              fontWeight: 700,
-            }}
-          >
-            Flight<span style={{ color: "#C7A052" }}>Path</span>
+        <div className="adm-brand">
+          <img src="/img/flightpath-logo.png" alt="" width={32} height={32} />
+          <span className="adm-brand-name">
+            Flight<em>Path</em>
           </span>
-          <span
-            style={{
-              background: "rgba(199,160,82,.14)",
-              color: "#E2C990",
-              fontSize: ".6rem",
-              fontWeight: 700,
-              padding: "2px 7px",
-              borderRadius: 6,
-              border: "1px solid rgba(199,160,82,.28)",
-              textTransform: "uppercase",
-              letterSpacing: ".5px",
-              marginLeft: "auto",
-            }}
-          >
-            Admin
-          </span>
+          <span className="adm-brand-tag">Admin</span>
+          {navOpen && (
+            <IconButton
+              icon="close"
+              label="Cerrar menú"
+              size="sm"
+              ghost
+              onClick={closeNav}
+              style={{ marginLeft: 6 }}
+            />
+          )}
         </div>
 
-        {/* Nav */}
-        <nav style={{ flex: 1, padding: "10px 0", overflowY: "auto" }}>
+        <nav className="adm-nav" aria-label="Panel de administración">
           {ADMIN_NAV.map((sec) => (
-            <div key={sec.label}>
-              <div
-                style={{
-                  padding: "8px 16px",
-                  fontSize: ".6rem",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "1.5px",
-                  color: "rgba(255,255,255,.3)",
-                  marginTop: 6,
-                }}
-              >
-                {sec.label}
-              </div>
-              {sec.items.map((item) =>
-                item.action === "logout" ? (
-                  <button
-                    key={item.label}
-                    onClick={handleLogout}
-                    style={{
-                      ...itemBase(false),
-                      width: "100%",
-                      border: "none",
-                      borderLeft: "3px solid transparent",
-                      cursor: "pointer",
-                       fontFamily: "'Manrope', sans-serif",
-                       background: "transparent",
-                      textAlign: "left",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 18,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Icon n={item.icon} size={16} />
-                    </span>
-                    {item.label}
-                  </button>
-                ) : (
-                  <Link
-                    key={item.label}
-                    to={item.path as "/dashboard"}
-                    reloadDocument={item.path === "/admin/revision-learning-paths"}
-                    style={itemBase(!!item.key && item.key === active)}
-                  >
-                    <span
-                      style={{
-                        width: 18,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Icon n={item.icon} size={16} />
-                    </span>
-                    {item.label}
-                  </Link>
-                ),
-              )}
+            <div key={sec.label} className="adm-nav-group">
+              <p className="adm-nav-label">{sec.label}</p>
+              <ul>
+                {sec.items.map((item) => (
+                  <li key={item.label}>
+                    {item.action === "logout" ? (
+                      <button
+                        type="button"
+                        className="adm-nav-item is-danger"
+                        onClick={handleLogout}
+                        title={collapsed ? item.label : undefined}
+                      >
+                        <span className="adm-nav-icon" aria-hidden="true">
+                          <Icon n="arrow" size={17} style={{ transform: "rotate(180deg)" }} />
+                        </span>
+                        <span className="adm-nav-text">{item.label}</span>
+                      </button>
+                    ) : (
+                      <Link
+                        to={item.path as "/dashboard"}
+                        reloadDocument={item.path === "/admin/revision-learning-paths"}
+                        activeOptions={{ exact: true, includeSearch: false }}
+                        className="adm-nav-item"
+                        aria-current={item.key && item.key === active ? "page" : undefined}
+                        title={collapsed ? item.label : undefined}
+                        onClick={closeNav}
+                      >
+                        <span className="adm-nav-icon" aria-hidden="true">
+                          <Icon n={item.icon} size={17} />
+                        </span>
+                        <span className="adm-nav-text">{item.label}</span>
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </nav>
 
-        {/* Footer */}
-        <div
-          style={{
-            padding: "12px 16px",
-            borderTop: "1px solid rgba(255,255,255,.08)",
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-          }}
-        >
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              background: "#C7A052",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#FFFFFF",
-              fontSize: ".75rem",
-              fontWeight: 700,
-              flexShrink: 0,
-            }}
-          >
-            {initial}
+        <div className="adm-sidebar-foot">
+          <Avatar name={adminName} size={32} variant="gold" />
+          <div className="adm-sidebar-who">
+            <strong>{firstName}</strong>
+            <small>Administradora</small>
           </div>
-          <div>
-            <div style={{ fontSize: ".8rem", fontWeight: 700, color: "white" }}>{firstName}</div>
-            <div style={{ fontSize: ".66rem", color: "#C7A052" }}>Administradora</div>
-          </div>
+          <IconButton
+            icon={collapsed ? "chevR" : "chevL"}
+            label={collapsed ? "Expandir menú lateral" : "Contraer menú lateral"}
+            size="sm"
+            ghost
+            className="adm-only-desktop"
+            aria-pressed={collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          />
         </div>
       </aside>
 
-      {/* Main */}
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          minHeight: "100vh",
-          minWidth: 0,
-        }}
-        className="md:ml-[220px]"
-      >
-        {/* Topbar */}
-        <div
-          style={{
-            height: 58,
-            background: "rgba(5,15,34,.92)",
-            borderBottom: "1px solid rgba(199,160,82,.22)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0 24px",
-            position: "sticky",
-            top: 0,
-            zIndex: 100,
-            gap: 10,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            {/* Sin `display` en línea: anularía `md:hidden` y el botón saldría en escritorio. */}
-            <button
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Abrir menú"
-              style={{
-                flexDirection: "column",
-                gap: 4,
-                cursor: "pointer",
-                background: "none",
-                border: "none",
-                padding: 3,
-              }}
-              className="flex md:hidden"
-            >
-              <span
-                style={{
-                  display: "block",
-                  width: 20,
-                  height: 2,
-                  background: "#DCE4F0",
-                  borderRadius: 2,
-                }}
-              />
-              <span
-                style={{
-                  display: "block",
-                  width: 20,
-                  height: 2,
-                  background: "#DCE4F0",
-                  borderRadius: 2,
-                }}
-              />
-              <span
-                style={{
-                  display: "block",
-                  width: 20,
-                  height: 2,
-                  background: "#DCE4F0",
-                  borderRadius: 2,
-                }}
-              />
-            </button>
-            {backTo && (
-              <Link
-                to={backTo.to as "/dashboard"}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 5,
-                  color: "#93A4BF",
-                  fontSize: ".8rem",
-                  textDecoration: "none",
-                  padding: "5px 10px",
-                  borderRadius: 6,
-                  border: "1px solid rgba(199,160,82,.22)",
-                  transition: "all .2s",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                ← {backTo.label}
-              </Link>
+      {/* ───────── Columna principal ───────── */}
+      <div className="adm-main-col">
+        <header className="adm-topbar">
+          <IconButton
+            icon="list"
+            label="Abrir menú"
+            className="adm-only-mobile"
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen(true)}
+          />
+          <div className="adm-crumbs">
+            {group && (
+              <>
+                <span className="adm-crumbs-group">{group}</span>
+                <span className="adm-crumbs-sep" aria-hidden="true">
+                  <Icon n="chevR" size={12} />
+                </span>
+              </>
             )}
-            <span
-              style={{
-                fontFamily: "'Instrument Serif', serif",
-                fontSize: "1.45rem",
-                fontWeight: 400,
-                color: "#FFFFFF",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {title}
-            </span>
+            <span className="adm-crumbs-page">{title}</span>
           </div>
-          <div
-            className="adm-topbar-actions"
-            style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
-          >
-            <LiveIndicator state={live} />
-            {actions}
-          </div>
-        </div>
 
-        {/* Content */}
-        <div style={{ padding: "clamp(18px, 2.2vw, 32px)", maxWidth, width: "100%", margin: "0 auto" }}>{children}</div>
+          <AdminQuickSearch sections={QUICK_SECTIONS} onRequestSheet={() => setSearchSheet(true)} />
+          {searchSheet && (
+            <AdminQuickSearch
+              sections={QUICK_SECTIONS}
+              sheet
+              onClose={() => setSearchSheet(false)}
+            />
+          )}
+
+          <div className="adm-topbar-end adm-topbar-actions">
+            <IconButton
+              icon="search"
+              label="Buscar estudiante o sección"
+              className="adm-only-mobile"
+              onClick={() => setSearchSheet(true)}
+            />
+            <LiveIndicator state={live} compact />
+            <div className="adm-identity" title={user?.email}>
+              <span className="adm-identity-text">
+                <strong>{firstName}</strong>
+                <small>Admin</small>
+              </span>
+              <Avatar name={adminName} size={30} variant="gold" />
+            </div>
+          </div>
+        </header>
+
+        <main id="adm-main" className="adm-main" tabIndex={-1}>
+          <div className="adm-page" style={{ maxWidth }}>
+            {!hideHeader && (
+              <PageHeader
+                back={backTo}
+                eyebrow={eyebrow ?? group}
+                title={title}
+                description={description}
+                actions={actions}
+              />
+            )}
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );
 }
 
-/* ───────────────────────── Estilos compartidos del panel ───────────────────────── */
+/* ───────────────────────── Estilos heredados del panel ─────────────────────────
+   Se conservan para las páginas que aún no usan los componentes de ./ui; ya
+   leen los tokens del design system (con respaldo si se usan fuera del panel). */
 
-/**
- * CSS global del panel: foco visible para teclado, filas clicables y las
- * clases para alternar tabla (escritorio) ↔ tarjetas (móvil) sin scroll
- * horizontal de página.
- */
-const ADMIN_GLOBAL_CSS = `
-.adm-root :focus-visible { outline: 2px solid #E2C990; outline-offset: 2px; }
-.adm-row { cursor: pointer; transition: background .15s; }
-.adm-row:hover, .adm-row:focus-visible { background: rgba(199,160,82,.07); }
-.adm-mobile-only { display: none; }
-@media (max-width: 760px) {
-  .adm-desktop-only { display: none !important; }
-  .adm-mobile-only { display: block; }
-  .adm-topbar-actions .adm-hide-sm { display: none; }
-}
-`;
-
+/** @deprecated Usa `<TextInput>` / `<SelectInput>` / `<TextArea>` de ./ui. */
 export const inputStyle: CSSProperties = {
   width: "100%",
-  padding: "9px 13px",
-  border: "1px solid rgba(199,160,82,.22)",
+  minHeight: 38,
+  padding: "8px 12px",
+  border: "1px solid var(--adm-line-2, rgba(255,255,255,.16))",
   borderRadius: 8,
-  fontSize: ".86rem",
-  fontFamily: "'Manrope', sans-serif",
+  fontSize: "13.5px",
+  fontFamily: "var(--adm-font, Manrope, sans-serif)",
   outline: "none",
-  color: "#FFFFFF",
-  background: "#0A1B33",
+  color: "var(--adm-text, #f4f6fa)",
+  background: "var(--adm-surface-sunken, rgba(2,7,15,.5))",
   // Controles nativos (lista del select, calendario) en modo oscuro.
   colorScheme: "dark",
 };
 
+/** @deprecated Usa `<FormField>`. */
 export const labelStyle: CSSProperties = {
-  fontSize: ".75rem",
+  fontSize: "12px",
   fontWeight: 700,
-  color: "#FFFFFF",
-  marginBottom: 5,
+  color: "var(--adm-text, #f4f6fa)",
+  marginBottom: 6,
   display: "block",
 };
 
+/** @deprecated Usa `<Button>`. */
 export const cancelBtnStyle: CSSProperties = {
   flex: 1,
-  padding: 10,
-  background: "#0A1B33",
-  color: "#93A4BF",
-  border: "2px solid rgba(199,160,82,.28)",
+  minHeight: 38,
+  padding: "0 14px",
+  background: "rgba(255,255,255,.04)",
+  color: "var(--adm-text, #f4f6fa)",
+  border: "1px solid var(--adm-line-2, rgba(255,255,255,.16))",
   borderRadius: 8,
-  fontSize: ".84rem",
+  fontSize: "13px",
   fontWeight: 700,
   cursor: "pointer",
-  fontFamily: "'Manrope', sans-serif",
+  fontFamily: "var(--adm-font, Manrope, sans-serif)",
 };
 
+/** @deprecated Usa `<Button variant="primary">`. */
 export const confirmBtnStyle: CSSProperties = {
   flex: 2,
-  padding: 10,
-  background: "#C7A052",
-  color: "#0B1220",
+  minHeight: 38,
+  padding: "0 14px",
+  background: "linear-gradient(180deg, #e3c98a, #c7a052)",
+  color: "#081a35",
   border: "none",
   borderRadius: 8,
-  fontSize: ".84rem",
+  fontSize: "13px",
   fontWeight: 700,
   cursor: "pointer",
-  fontFamily: "'Manrope', sans-serif",
+  fontFamily: "var(--adm-font, Manrope, sans-serif)",
 };
 
+/** @deprecated Usa `<Button variant="primary">`. */
 export const primaryBtnStyle: CSSProperties = {
-  padding: "8px 16px",
-  background: "#C7A052",
-  color: "#0B1220",
+  minHeight: 38,
+  padding: "0 15px",
+  background: "linear-gradient(180deg, #e3c98a, #c7a052)",
+  color: "#081a35",
   border: "none",
   borderRadius: 8,
-  fontSize: ".8rem",
+  fontSize: "13px",
   fontWeight: 700,
   cursor: "pointer",
-  fontFamily: "'Manrope', sans-serif",
+  fontFamily: "var(--adm-font, Manrope, sans-serif)",
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
+  gap: 7,
 };
 
+/** @deprecated Usa `<Button>`. */
 export const secondaryBtnStyle: CSSProperties = {
-  padding: "8px 16px",
-  background: "#0A1B33",
-  color: "#B8C5DA",
-  border: "2px solid rgba(199,160,82,.28)",
+  minHeight: 38,
+  padding: "0 15px",
+  background: "rgba(255,255,255,.04)",
+  color: "var(--adm-text, #f4f6fa)",
+  border: "1px solid var(--adm-line-2, rgba(255,255,255,.16))",
   borderRadius: 8,
-  fontSize: ".8rem",
+  fontSize: "13px",
   fontWeight: 700,
   cursor: "pointer",
-  fontFamily: "'Manrope', sans-serif",
+  fontFamily: "var(--adm-font, Manrope, sans-serif)",
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
+  gap: 7,
 };
 
+/** @deprecated Usa `<Panel>`. */
 export const cardStyle: CSSProperties = {
-  background: "#0A1B33",
-  borderRadius: 8,
+  background: "linear-gradient(180deg, rgba(10,30,60,.78), rgba(5,15,34,.74))",
+  borderRadius: 10,
   padding: "18px 20px",
-  border: "1px solid rgba(199,160,82,.22)",
-  boxShadow: "0 12px 32px -28px rgba(8,26,53,.45)",
+  border: "1px solid var(--adm-line, rgba(255,255,255,.085))",
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,.04), 0 18px 40px -30px rgba(0,0,0,.9)",
+  minWidth: 0,
 };
 
+/** @deprecated Usa `<Panel title icon>`. */
 export const cardHeadStyle: CSSProperties = {
-  fontSize: ".74rem",
-  fontWeight: 700,
-  color: "#93A4BF",
+  fontFamily: "var(--adm-mono, 'JetBrains Mono', monospace)",
+  fontSize: "10px",
+  fontWeight: 600,
+  color: "var(--adm-gold, #c7a052)",
   textTransform: "uppercase",
-  letterSpacing: ".5px",
+  letterSpacing: ".18em",
   marginBottom: 14,
   display: "flex",
   alignItems: "center",
-  gap: 6,
+  gap: 8,
 };
 
+/** @deprecated Usa `<Dialog title>`. */
 export const modalTitleStyle: CSSProperties = {
-  fontFamily: "'Bricolage Grotesque', sans-serif",
-  fontSize: "1.2rem",
+  fontFamily: "var(--adm-serif, 'Instrument Serif', serif)",
+  fontWeight: 400,
+  fontSize: "25px",
+  lineHeight: 1.12,
   marginBottom: 6,
   display: "flex",
   alignItems: "center",
-  gap: 8,
+  gap: 10,
   color: "#FFFFFF",
 };
 
+/** @deprecated Usa `<Dialog description>`. */
 export const modalSubStyle: CSSProperties = {
-  fontSize: ".84rem",
-  color: "#93A4BF",
+  fontSize: "13.5px",
+  color: "var(--adm-text-2, #b8c5da)",
   marginBottom: 18,
-  lineHeight: 1.5,
+  lineHeight: 1.55,
 };
 
 /* ───────────────────────── Componentes compartidos ───────────────────────── */
 
-/** Luminancia relativa de un color #rrggbb (null si no es hex). */
-function luminancia(hex: string): number | null {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return null;
-  const canal = (i: number) => {
-    const v = parseInt(m[1].slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * canal(0) + 0.7152 * canal(2) + 0.0722 * canal(4);
-}
-
+/**
+ * Badge heredado: recibe un color arbitrario y lo pinta como `Pill` de la
+ * paleta semántica (los colores conocidos se traducen; los demás se respetan).
+ */
 export function Badge({
   text,
   color,
@@ -652,126 +541,15 @@ export function Badge({
 }: {
   text: string;
   color: string;
+  /** Ignorado desde el rediseño: el fondo sale del tono. */
   bg?: string;
   title?: string;
 }) {
-  // Los tonos muy oscuros (vino, azul marino) no se leen sobre el panel
-  // oscuro: el texto se aclara hacia blanco conservando el matiz.
-  const lum = luminancia(color);
-  const texto = lum !== null && lum < 0.12 ? `color-mix(in srgb, ${color} 35%, #ffffff)` : color;
+  void bg;
   return (
-    <span
-      title={title}
-      style={{
-        padding: "3px 10px",
-        borderRadius: 20,
-        fontSize: ".7rem",
-        fontWeight: 700,
-        color: texto,
-        background: bg ?? `${color}1c`,
-        whiteSpace: "nowrap",
-        display: "inline-block",
-      }}
-    >
+    <Pill color={color} title={title}>
       {text}
-    </span>
-  );
-}
-
-export function Modal({
-  open,
-  onClose,
-  maxWidth = 440,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  maxWidth?: number;
-  children: ReactNode;
-}) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,.5)",
-        zIndex: 300,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "#0A1B33",
-          borderRadius: 16,
-          padding: 26,
-          maxWidth,
-          width: "100%",
-          maxHeight: "90vh",
-          overflowY: "auto",
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-export interface FlashMsg {
-  msg: string;
-  error?: boolean;
-}
-
-export function useFlash(): {
-  flash: FlashMsg | null;
-  showFlash: (msg: string, error?: boolean) => void;
-} {
-  const [flash, setFlash] = useState<FlashMsg | null>(null);
-  const showFlash = (msg: string, error = false) => {
-    setFlash({ msg, error });
-    setTimeout(() => setFlash(null), 3200);
-  };
-  return { flash, showFlash };
-}
-
-export function Flash({ flash }: { flash: FlashMsg | null }) {
-  if (!flash) return null;
-  return (
-    <div
-      style={{
-        position: "fixed",
-        top: 72,
-        right: 24,
-        background: flash.error ? "#e74c3c" : "#2ecc71",
-        color: "white",
-        padding: "10px 18px",
-        borderRadius: 10,
-        fontWeight: 700,
-        fontSize: ".85rem",
-        zIndex: 400,
-        boxShadow: "0 4px 16px rgba(0,0,0,.2)",
-        maxWidth: 380,
-      }}
-    >
-      {flash.msg}
-    </div>
+    </Pill>
   );
 }
 
@@ -890,36 +668,36 @@ export function scoreColor(score: number | null | undefined): string {
   return "#e74c3c";
 }
 
-/** Icono y fondo para eventos de actividad (kind de ActivityEvent). */
-export function activityVisual(kind: string): { icon: FPIconName; bg: string } {
+/** Icono, fondo y tono para eventos de actividad (kind de ActivityEvent). */
+export function activityVisual(kind: string): { icon: FPIconName; bg: string; tone: AdminTone } {
   switch (kind) {
     case "quiz":
-      return { icon: "help", bg: "rgba(61,93,145,.08)" };
+      return { icon: "help", bg: "rgba(61,93,145,.08)", tone: "info" };
     case "simulador":
-      return { icon: "sim", bg: "rgba(108,8,32,.08)" };
+      return { icon: "sim", bg: "rgba(108,8,32,.08)", tone: "gold" };
     case "flashcards":
-      return { icon: "cards", bg: "rgba(90,134,203,.1)" };
+      return { icon: "cards", bg: "rgba(90,134,203,.1)", tone: "violet" };
     case "clase":
-      return { icon: "play", bg: "rgba(90,134,203,.1)" };
+      return { icon: "play", bg: "rgba(90,134,203,.1)", tone: "info" };
     case "tema":
-      return { icon: "book", bg: "rgba(61,93,145,.08)" };
+      return { icon: "book", bg: "rgba(61,93,145,.08)", tone: "success" };
     case "bitacora":
-      return { icon: "doc", bg: "rgba(243,156,18,.1)" };
+      return { icon: "doc", bg: "rgba(243,156,18,.1)", tone: "warning" };
     case "biblioteca":
-      return { icon: "library", bg: "rgba(61,93,145,.08)" };
+      return { icon: "library", bg: "rgba(61,93,145,.08)", tone: "info" };
     case "compass":
-      return { icon: "compass", bg: "rgba(108,8,32,.08)" };
+      return { icon: "compass", bg: "rgba(108,8,32,.08)", tone: "gold" };
     case "aon":
-      return { icon: "brain", bg: "rgba(108,8,32,.08)" };
+      return { icon: "brain", bg: "rgba(108,8,32,.08)", tone: "violet" };
     case "ingles":
     case "rtari":
-      return { icon: "radio", bg: "rgba(61,93,145,.08)" };
+      return { icon: "radio", bg: "rgba(61,93,145,.08)", tone: "info" };
     case "pathy_session":
     case "yaris":
-      return { icon: "chat", bg: "rgba(108,8,32,.08)" };
+      return { icon: "chat", bg: "rgba(108,8,32,.08)", tone: "gold" };
     case "login":
-      return { icon: "user", bg: "rgba(141,161,190,.12)" };
+      return { icon: "user", bg: "rgba(141,161,190,.12)", tone: "neutral" };
     default:
-      return { icon: "bolt", bg: "rgba(61,93,145,.08)" };
+      return { icon: "bolt", bg: "rgba(61,93,145,.08)", tone: "neutral" };
   }
 }
