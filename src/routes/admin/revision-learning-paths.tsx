@@ -4,6 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { AdminReviewLearningPath } from "@/components/lp/AdminReviewLearningPath";
 import { AdminReviewWorkspace } from "@/components/lp/AdminReviewWorkspace";
 import type { ReviewPayload } from "@/lib/lp/admin-review-types";
+import { Icon } from "@/components/ui/fp-icon";
+import "@/components/admin/admin.css";
+import "@/components/admin/ui-extra-review.css";
 
 export const Route = createFileRoute("/admin/revision-learning-paths")({
   validateSearch: (search: Record<string, unknown>): { lp?: string } => ({
@@ -23,6 +26,8 @@ function AdminLearningPathReviewPage() {
   const navigate = useNavigate();
   const [result, setResult] = useState<{ lp?: string; payload: ReviewPayload } | null>(null);
   const [error, setError] = useState("");
+  /** Sin conexión a la base (modo demo): la revisión no puede verificar el acceso. */
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,21 +72,27 @@ function AdminLearningPathReviewPage() {
     };
     void load();
     // Authentication changes revoke the mounted review immediately; each load rechecks the server.
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        generation++;
-        controller?.abort();
-        setResult(null);
-        setError("Inicia sesión con una cuenta administradora para revisar Learning Paths.");
-      } else if (event !== "INITIAL_SESSION") {
-        setResult(null);
-        void load();
-      }
-    });
+    let listener: ReturnType<typeof supabase.auth.onAuthStateChange>["data"] | undefined;
+    try {
+      listener = supabase.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT") {
+          generation++;
+          controller?.abort();
+          setResult(null);
+          setError("Inicia sesión con una cuenta administradora para revisar Learning Paths.");
+        } else if (event !== "INITIAL_SESSION") {
+          setResult(null);
+          void load();
+        }
+      });
+    } catch {
+      // Sin cliente de Supabase (modo demo): se muestra un estado explicado en vez de romper la página.
+      setOffline(true);
+    }
     return () => {
       cancelled = true;
       controller?.abort();
-      listener.subscription.unsubscribe();
+      listener?.subscription.unsubscribe();
     };
   }, [lp]);
 
@@ -89,41 +100,60 @@ function AdminLearningPathReviewPage() {
   const select = (id?: string) =>
     void navigate({ to: "/admin/revision-learning-paths", search: id ? { lp: id } : {} });
   return (
-    <div style={{ minHeight: "100vh", background: "#071b31", color: "#f8f0df" }}>
-      <header
-        style={{
-          padding: "16px 24px",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 16,
-          borderBottom: "1px solid #d4af6b",
-        }}
-      >
-        <strong>Revisión de administrador · Sin guardar avance</strong>
-        <span>Las respuestas son temporales. Los bloqueos de alumnos no cambian.</span>
-        <a href="/admin" style={{ marginLeft: "auto", color: "#f2d6a0" }}>
+    <div className="adm-root adm-lpr">
+      <header className="adm-lpr-bar">
+        <div className="adm-lpr-brand">
+          <span className="adm-lpr-mark" aria-hidden="true">
+            <Icon n="eye" size={18} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <strong>Revisión de administrador · Sin guardar avance</strong>
+            <span className="adm-lpr-sub">
+              Las respuestas son temporales. Los bloqueos de alumnos no cambian.
+            </span>
+          </span>
+        </div>
+        <a href="/admin" className="adm-btn adm-btn-secondary is-sm">
+          <Icon n="chevL" size={14} />
           Salir al panel
         </a>
       </header>
-      {error ? (
-        <div style={{ padding: 24 }}>
-          <p role="alert">{error}</p>
-          <a href="/login" style={{ color: "#f2d6a0" }}>
-            Iniciar sesión
-          </a>
-          {lp && (
-            <button type="button" onClick={() => select()}>
-              Volver al selector
-            </button>
-          )}
+      {offline ? (
+        <div className="adm-lpr-state" style={{ display: "grid", gap: 14 }}>
+          <p className="adm-eyebrow">Modo demo</p>
+          <p role="alert" className="adm-lpr-alert is-warn">
+            La revisión de Learning Paths verifica tu acceso en el servidor y necesita la conexión
+            con la base de datos, que no está disponible en esta demostración.
+          </p>
+        </div>
+      ) : error ? (
+        <div className="adm-lpr-state" style={{ display: "grid", gap: 14 }}>
+          <p className="adm-eyebrow">Acceso restringido</p>
+          <p role="alert" className="adm-lpr-alert">
+            {error}
+          </p>
+          <div className="adm-btn-row">
+            <a href="/login" className="adm-btn adm-btn-primary">
+              Iniciar sesión
+            </a>
+            {lp && (
+              <button type="button" className="adm-btn adm-btn-secondary" onClick={() => select()}>
+                Volver al selector
+              </button>
+            )}
+          </div>
         </div>
       ) : !payload ? (
-        <p role="status" style={{ padding: 24 }}>
-          Verificando acceso de administrador…
-        </p>
+        <div className="adm-lpr-state">
+          <p role="status" className="adm-loading">
+            <span className="adm-spinner" aria-hidden="true" />
+            Verificando acceso de administrador…
+          </p>
+        </div>
       ) : payload.selected ? (
-        <AdminReviewLearningPath selected={payload.selected} onExit={() => select()} />
+        <div className="adm-lpr-native">
+          <AdminReviewLearningPath selected={payload.selected} onExit={() => select()} />
+        </div>
       ) : (
         <AdminReviewWorkspace
           publishedItems={payload.items}

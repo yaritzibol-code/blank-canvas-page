@@ -504,3 +504,9 @@
   display: grid;
   gap: 8px;
 }
+
+/* Panel de filtros cuya columna no crece con el contenido: un control
+   segmentado ancho hace scroll dentro de sí en lugar de ensanchar el panel. */
+.adm-filter-panel.adm-x-fit {
+  grid-template-columns: minmax(0, 1fr);
+}

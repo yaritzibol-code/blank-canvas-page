@@ -770,7 +770,7 @@ function AdminBancoPage() {
           ))}
         </div>
 
-        <div className="adm-filter-panel">
+        <div className="adm-filter-panel adm-x-fit">
           <div className="adm-toolbar">
             <SearchInput
               className="adm-grow"

@@ -300,9 +300,16 @@ function AdminWhatsappPage() {
         <span style={{ display: "grid", gap: 2 }}>
           <span className="adm-strong">
             <span className="adm-num">{row.activos}</span> activos
+            <span className="adm-muted" style={{ fontWeight: 500 }}>
+              {" "}
+              · <span className="adm-num">{row.pausados}</span> en pausa
+            </span>
           </span>
-          <span className="adm-cell-sub">
-            <span className="adm-num">{row.pausados}</span> pausados
+          <span
+            className="adm-cell-sub"
+            title={row.ultimoEnvio ? fmtDateTime(row.ultimoEnvio) : undefined}
+          >
+            Último envío: {row.ultimoEnvio ? timeAgo(row.ultimoEnvio) : "nunca"}
           </span>
         </span>
       ),
@@ -318,16 +325,6 @@ function AdminWhatsappPage() {
           </span>
         ) : (
           <span className="adm-muted">Sin horario</span>
-        ),
-    },
-    {
-      key: "ultimo",
-      header: "Último envío",
-      cell: (row) =>
-        row.ultimoEnvio ? (
-          <span title={fmtDateTime(row.ultimoEnvio)}>{timeAgo(row.ultimoEnvio)}</span>
-        ) : (
-          <span className="adm-muted">Nunca</span>
         ),
     },
     {
@@ -450,7 +447,7 @@ function AdminWhatsappPage() {
           onRowClick={(r) => setAbierto(r.u.id)}
           rowLabel={(r) => `Ver recordatorios de ${r.u.nombre || r.u.email}`}
           selectedKey={abierto}
-          minWidth={980}
+          minWidth={900}
           empty={
             rows.length === 0
               ? {

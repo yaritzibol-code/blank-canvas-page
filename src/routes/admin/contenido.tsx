@@ -380,7 +380,7 @@ function AdminContenidoPage() {
       key: "clase",
       header: "Clase",
       cell: (c) => (
-        <span className="adm-cell-main" style={{ maxWidth: 420 }}>
+        <span className="adm-cell-main" style={{ maxWidth: 340 }}>
           <span
             className={`adm-ct-thumb${c.videoUrl ? " is-on" : ""}`}
             title={c.videoUrl ? "Con video" : "Sin video"}
@@ -410,6 +410,7 @@ function AdminContenidoPage() {
     {
       key: "video",
       header: "Video",
+      width: 120,
       cell: (c) =>
         c.videoUrl ? (
           <Pill size="sm" tone="success" icon="check">
@@ -421,13 +422,19 @@ function AdminContenidoPage() {
           </Pill>
         ),
     },
-    { key: "estado", header: "Estado", cell: (c) => <StatusPill status={c.status} /> },
+    {
+      key: "estado",
+      header: "Estado",
+      width: 120,
+      cell: (c) => <StatusPill status={c.status} />,
+    },
     {
       key: "acciones",
       header: "Acciones",
       srHeader: true,
       align: "right",
       stopRowClick: true,
+      width: 124,
       cell: (c) => (
         <RowActions
           name={`la clase ${c.titulo}`}
@@ -451,7 +458,7 @@ function AdminContenidoPage() {
       key: "material",
       header: "Material",
       cell: (m) => (
-        <span className="adm-cell-main" style={{ maxWidth: 380 }}>
+        <span className="adm-cell-main" style={{ maxWidth: 320 }}>
           <span className="adm-ct-thumb is-on" aria-hidden="true">
             <Icon n="doc" size={16} />
           </span>
@@ -506,6 +513,7 @@ function AdminContenidoPage() {
       srHeader: true,
       align: "right",
       stopRowClick: true,
+      width: 124,
       cell: (m) => (
         <RowActions
           name={`el material ${m.titulo}`}
@@ -585,10 +593,10 @@ function AdminContenidoPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "clases", label: "Clases grabadas", icon: "play", count: clases.length },
+            { id: "clases", label: "Clases", icon: "play", count: clases.length },
             {
               id: "materiales",
-              label: "Materiales de biblioteca",
+              label: "Materiales",
               icon: "library",
               count: materiales.length,
             },
@@ -602,7 +610,7 @@ function AdminContenidoPage() {
               Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el
               estudiante básico solo ve la primera de cada materia.
             </Notice>
-            <div className="adm-filter-panel">
+            <div className="adm-filter-panel adm-x-fit">
               <div className="adm-toolbar">
                 <SearchInput
                   className="adm-grow"
@@ -712,7 +720,7 @@ function AdminContenidoPage() {
               Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son
               visibles con la suscripción básica.
             </Notice>
-            <div className="adm-filter-panel">
+            <div className="adm-filter-panel adm-x-fit">
               <div className="adm-toolbar">
                 <SearchInput
                   className="adm-grow"
