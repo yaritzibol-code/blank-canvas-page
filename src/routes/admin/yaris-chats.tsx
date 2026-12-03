@@ -305,7 +305,7 @@ function YarisChatsPage() {
                 icon="chat"
                 tone="gold"
                 label="Intercambios"
-                value={cargando ? "…" : rows.length.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : rows.length.toLocaleString("es-MX")}
                 hint={`En ${PERIOD_TEXT[period]}`}
               />
               <KpiTile
@@ -313,14 +313,14 @@ function YarisChatsPage() {
                 icon="users"
                 tone="info"
                 label="Estudiantes"
-                value={cargando ? "…" : estudiantes.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : estudiantes.toLocaleString("es-MX")}
               />
               <KpiTile
                 compact
                 icon="alert"
                 tone={errores > 0 ? "danger" : "success"}
                 label="Con error"
-                value={cargando ? "…" : errores.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : errores.toLocaleString("es-MX")}
                 hint={errores > 0 ? "Llamadas al modelo fallidas" : "Sin fallas"}
               />
               <KpiTile
@@ -328,7 +328,7 @@ function YarisChatsPage() {
                 icon="bolt"
                 tone="neutral"
                 label="Tokens"
-                value={cargando ? "…" : tokens.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : tokens.toLocaleString("es-MX")}
                 hint="Entrada + salida"
               />
             </KpiGrid>

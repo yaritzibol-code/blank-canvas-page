@@ -417,6 +417,7 @@ function AdminSoportePage() {
 
             <DrawerSection title="Reporte">
               <div className="adm-stack" style={{ gap: 12 }}>
+                <blockquote className="adm-cm-quote">{sel.mensaje}</blockquote>
                 <DescriptionList
                   items={[
                     {
@@ -439,7 +440,6 @@ function AdminSoportePage() {
                     },
                   ]}
                 />
-                <blockquote className="adm-cm-quote">{sel.mensaje}</blockquote>
                 {sel.pregunta && (
                   <div className="adm-stack" style={{ gap: 6 }}>
                     <span className="adm-eyebrow is-quiet">Pregunta reportada</span>

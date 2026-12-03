@@ -84,7 +84,7 @@ function AdminLearningPathReviewPage() {
           setResult(null);
           void load();
         }
-      });
+      }).data;
     } catch {
       // Sin cliente de Supabase (modo demo): se muestra un estado explicado en vez de romper la página.
       setOffline(true);

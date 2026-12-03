@@ -4,15 +4,6 @@
    tokens `--adm-*` de admin.css; sin backdrop-filter ni transform permanentes.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* `styles.css` pone overflow-x:hidden en html/body: body se vuelve un scroll
-   container y anula todo position:sticky del panel (barra superior, vista
-   previa, barra de guardar). `clip` evita igual el scroll horizontal sin crear
-   scroll container (mismo arreglo que redesign.css hace para .lp-screen). */
-html:has(.adm-root),
-body:has(.adm-root) {
-  overflow-x: clip;
-}
-
 /* ───────────── Pasos del compositor ───────────── */
 .adm-cm-steps {
   display: grid;

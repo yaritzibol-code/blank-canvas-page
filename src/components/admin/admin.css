@@ -6,6 +6,15 @@
    Guía de uso: docs/admin-design-system.md
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* `styles.css` pone `overflow-x: hidden` en html/body, lo que convierte a body
+   en contenedor de scroll y rompe `position: sticky` (barra superior, vista
+   previa, barras de guardar). `clip` sigue evitando el scroll horizontal sin
+   crear contenedor de scroll; mismo arreglo que redesign.css para .lp-screen. */
+html:has(.adm-root),
+body:has(.adm-root) {
+  overflow-x: clip;
+}
+
 /* ───────────────────────── Tokens ───────────────────────── */
 .adm-root {
   /* superficies */
@@ -401,7 +410,8 @@
 .adm-root[data-collapsed="true"] .adm-sidebar {
   width: var(--adm-sidebar-w-collapsed);
 }
-.adm-root[data-collapsed="true"] :is(.adm-brand-name, .adm-brand-tag, .adm-nav-text, .adm-sidebar-who) {
+.adm-root[data-collapsed="true"]
+  :is(.adm-brand-name, .adm-brand-tag, .adm-nav-text, .adm-sidebar-who) {
   display: none;
 }
 .adm-root[data-collapsed="true"] .adm-brand {
@@ -535,7 +545,8 @@
   .adm-root[data-nav-open="true"] .adm-sidebar {
     transform: none;
   }
-  .adm-root[data-collapsed="true"] :is(.adm-brand-name, .adm-brand-tag, .adm-nav-text, .adm-sidebar-who) {
+  .adm-root[data-collapsed="true"]
+    :is(.adm-brand-name, .adm-brand-tag, .adm-nav-text, .adm-sidebar-who) {
     display: revert;
   }
   .adm-root[data-collapsed="true"] .adm-nav-label {
@@ -1035,7 +1046,11 @@ a.adm-kpi:hover {
 .adm-kpi.is-active {
   border-color: color-mix(in srgb, var(--tone) 60%, transparent);
   background:
-    radial-gradient(260px 120px at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 75%),
+    radial-gradient(
+      260px 120px at 0% 0%,
+      color-mix(in srgb, var(--tone) 16%, transparent),
+      transparent 75%
+    ),
     linear-gradient(180deg, rgba(14, 38, 72, 0.9), rgba(5, 15, 34, 0.8));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent),
@@ -2231,8 +2246,7 @@ button.adm-card-row:hover {
   border: 1px solid var(--adm-line-2);
   border-radius: var(--adm-radius-lg);
   background:
-    radial-gradient(500px 180px at 0% 0%, rgba(22, 61, 112, 0.5), transparent 70%),
-    #061430;
+    radial-gradient(500px 180px at 0% 0%, rgba(22, 61, 112, 0.5), transparent 70%), #061430;
   box-shadow: var(--adm-shadow-lift);
   color: var(--adm-text-2);
   outline: none;
@@ -2330,8 +2344,7 @@ button.adm-card-row:hover {
   flex-direction: column;
   border-left: 1px solid var(--adm-line-gold);
   background:
-    radial-gradient(520px 240px at 100% 0%, rgba(22, 61, 112, 0.55), transparent 70%),
-    #051229;
+    radial-gradient(520px 240px at 100% 0%, rgba(22, 61, 112, 0.55), transparent 70%), #051229;
   box-shadow: -30px 0 60px -20px rgba(0, 0, 0, 0.75);
   outline: none;
   animation: adm-slide 0.24s var(--adm-ease);

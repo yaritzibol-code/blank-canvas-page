@@ -58,6 +58,7 @@ export function QuestionEditModal({
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [askDiscard, setAskDiscard] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const snapshotRef = useRef(snapshot);
   const loadedAs = useRef("");
   const panel = useRef<HTMLDivElement | null>(null);
@@ -89,13 +90,23 @@ export function QuestionEditModal({
     setMissing(false);
     setRow(null);
     setAskDiscard(false);
+    setLoadError(null);
     void (async () => {
-      const { data } = await supabase
-        .from("content")
-        .select("data")
-        .eq("collection", "questions")
-        .eq("id", questionId)
-        .maybeSingle();
+      let data: { data?: unknown } | null = null;
+      try {
+        ({ data } = await supabase
+          .from("content")
+          .select("data")
+          .eq("collection", "questions")
+          .eq("id", questionId)
+          .maybeSingle());
+      } catch (e) {
+        // Sin conexión (p. ej. modo demo): se explica en lugar de quedarse cargando.
+        if (!vivo) return;
+        setLoadError(e instanceof Error ? e.message : "No se pudo leer la pregunta.");
+        setCargando(false);
+        return;
+      }
       if (!vivo) return;
       const q = (data?.data ?? null) as CloudQuestion | null;
       let loaded: CloudQuestion | null = null;
@@ -258,7 +269,16 @@ export function QuestionEditModal({
                 <Icon n="alert" size={16} />
               </span>
               <div className="adm-notice-body">
-                Esta pregunta ya no existe en el banco y el reporte no incluye una copia.
+                {loadError ? (
+                  <>
+                    <strong className="adm-notice-title">
+                      No se pudo leer la pregunta del banco
+                    </strong>
+                    {loadError}
+                  </>
+                ) : (
+                  "Esta pregunta ya no existe en el banco y el reporte no incluye una copia."
+                )}
               </div>
             </div>
           )}

@@ -415,7 +415,8 @@ export function AttemptDrawer({
         r && (
           <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
             <span className="adm-eyebrow">
-              {r.kind === "sim" ? "Simulador" : "Cuestionario"} · {fechaHora(r.date)}
+              {r.kind === "sim" ? "Intento de simulador" : "Intento de cuestionario"} ·{" "}
+              {fechaHora(r.date)}
             </span>
             <span className="adm-truncate" style={{ display: "block" }}>
               {attemptTitle(r)}

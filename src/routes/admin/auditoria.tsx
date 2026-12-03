@@ -264,7 +264,7 @@ function AuditoriaPage() {
                 icon="doc"
                 tone="gold"
                 label="Intentos"
-                value={cargando ? "…" : filtered.length.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : filtered.length.toLocaleString("es-MX")}
                 hint={`En ${PERIOD_TEXT[period]}`}
               />
               <KpiTile
@@ -272,7 +272,7 @@ function AuditoriaPage() {
                 icon="users"
                 tone="info"
                 label="Estudiantes"
-                value={cargando ? "…" : estudiantes.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : estudiantes.toLocaleString("es-MX")}
                 hint="Con al menos un intento"
               />
               <KpiTile
@@ -280,7 +280,7 @@ function AuditoriaPage() {
                 icon="list"
                 tone="neutral"
                 label="Respuestas auditables"
-                value={cargando ? "…" : todas.length.toLocaleString("es-MX")}
+                value={demo ? "—" : cargando ? "…" : todas.length.toLocaleString("es-MX")}
               />
               <KpiTile
                 compact
