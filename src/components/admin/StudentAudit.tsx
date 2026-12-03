@@ -8,187 +8,58 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  adminAttemptQuestions,
   adminAttemptsAudit,
   adminYarisLogs,
   adminYarisUsage,
-  type AuditAnswer,
   type AuditAttempt,
-  type AuditQuestion,
   type YarisLogRow,
   type YarisUsageSummary,
 } from "@/lib/audit.functions";
-import { cardStyle, inputStyle } from "@/components/admin/AdminShell";
-import { MATERIAS_DEF } from "@/lib/store";
-import { LINEA_AEREA_QUIZZES, capLabel } from "@/lib/store/linea-aerea-meta";
 import { adminRtariGrabaciones, type AdminRtariGrabacion } from "@/lib/admin.functions";
-import { sanitizeHtml, yarisToHtml } from "@/lib/yaris-format";
-
-const MUTED = "#93A4BF";
-const INK = "#FFFFFF";
-const DISPLAY = "'Bricolage Grotesque', sans-serif";
-
-const TONOS: Record<string, string> = { formal: "Formal", normal: "Normal", amiga: "Amiga Yaris" };
-
-const materiaName = (slug: string | null | undefined) =>
-  !slug ? "Sin materia" : (MATERIAS_DEF.find((m) => m.slug === slug)?.name ?? slug);
-const fuenteName = (code: string) =>
-  LINEA_AEREA_QUIZZES.find((q) => q.code === code)?.titulo ?? code;
-
-function fecha(iso: string): string {
-  return new Date(iso).toLocaleString("es-MX", {
-    day: "2-digit", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit",
-  });
-}
-
-function pctColor(p: number): string {
-  if (p >= 80) return "#2ecc71";
-  if (p >= 60) return "#f39c12";
-  return "#c0392b";
-}
-
-interface Bucket { key: string; label: string; sub?: string; correct: number; total: number }
-
-function agrupar(answers: AuditAnswer[], track: "ciaac" | "la"): Bucket[] {
-  const map = new Map<string, Bucket>();
-  for (const a of answers) {
-    const esLA = Boolean(a.fuente);
-    const suTrack = esLA ? "la" : "ciaac";
-    if (suTrack !== track) continue;
-    const conFuente = esLA;
-    const key = conFuente ? `${a.fuente}·${a.capitulo ?? 0}` : (a.materia || "sin-materia");
-    const label = conFuente ? fuenteName(a.fuente!) : materiaName(a.materia);
-    const sub = conFuente
-      ? `${capLabel(a.fuente)} ${a.capitulo ?? "—"}${a.capituloTitulo ? ` — ${a.capituloTitulo}` : ""}`
-      : undefined;
-    const cur = map.get(key) ?? { key, label, ...(sub ? { sub } : {}), correct: 0, total: 0 };
-    cur.total++;
-    if (a.selectedIndex === a.correctIndex) cur.correct++;
-    map.set(key, cur);
-  }
-  return Array.from(map.values()).sort((a, b) => b.total - a.total);
-}
-
-function BucketList({ buckets }: { buckets: Bucket[] }) {
-  if (buckets.length === 0) return null;
-  return (
-    <div style={{ display: "grid", gap: 6 }}>
-      {buckets.map((b) => {
-        const pct = b.total > 0 ? Math.round((b.correct * 100) / b.total) : 0;
-        return (
-          <div key={b.key} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: ".78rem" }}>
-            <span style={{ flex: 1, color: INK }}>
-              <strong>{b.label}</strong>
-              {b.sub && <span style={{ color: MUTED }}> · {b.sub}</span>}
-            </span>
-            <div style={{ width: 90, height: 6, background: "rgba(255,255,255,.06)", borderRadius: 10, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: `${pct}%`, background: pctColor(pct), borderRadius: 10 }} />
-            </div>
-            <span style={{ width: 78, textAlign: "right", color: MUTED }}>
-              {b.correct}/{b.total} · <strong style={{ color: pctColor(pct) }}>{pct}%</strong>
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Detalle({ attempt }: { attempt: AuditAttempt }) {
-  const [questions, setQuestions] = useState<Record<string, AuditQuestion> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let vivo = true;
-    void (async () => {
-      const res = await adminAttemptQuestions({ data: { ids: attempt.answers.map((a) => a.questionId) } });
-      if (!vivo) return;
-      if ("error" in res) setError(res.error);
-      else setQuestions(Object.fromEntries(res.questions.map((q) => [q.id, q])));
-    })();
-    return () => { vivo = false; };
-  }, [attempt.id, attempt.answers]);
-
-  const ciaac = agrupar(attempt.answers, "ciaac");
-  const la = agrupar(attempt.answers, "la");
-
-  return (
-    <div style={{ background: "rgba(255,255,255,.05)", borderRadius: 12, padding: 14, marginTop: 10, display: "grid", gap: 14 }}>
-      {ciaac.length > 0 && (
-        <section>
-          <h4 style={{ fontFamily: DISPLAY, fontSize: ".8rem", color: INK, marginBottom: 7 }}>CIAAC — por materia</h4>
-          <BucketList buckets={ciaac} />
-        </section>
-      )}
-      {la.length > 0 && (
-        <section>
-          <h4 style={{ fontFamily: DISPLAY, fontSize: ".8rem", color: INK, marginBottom: 7 }}>Línea Aérea — por manual y capítulo</h4>
-          <BucketList buckets={la} />
-        </section>
-      )}
-
-      <section>
-        <h4 style={{ fontFamily: DISPLAY, fontSize: ".8rem", color: INK, marginBottom: 7 }}>
-          Respuestas ({attempt.answers.length})
-        </h4>
-        {error && <p style={{ fontSize: ".78rem", color: "#c0392b" }}>{error}</p>}
-        {!questions && !error && <p style={{ fontSize: ".78rem", color: MUTED }}>Cargando reactivos…</p>}
-        <div style={{ display: "grid", gap: 8 }}>
-          {attempt.answers.map((a, i) => {
-            const q = questions?.[a.questionId];
-            const ok = a.selectedIndex === a.correctIndex;
-            const blank = a.selectedIndex < 0;
-            return (
-              <div key={`${a.questionId}-${i}`} style={{ background: "#0A1B33", border: "1px solid rgba(199,160,82,.18)", borderRadius: 10, padding: "10px 12px" }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "baseline", marginBottom: 4, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: ".7rem", fontWeight: 800, color: blank ? "#93A4BF" : ok ? "#2ecc71" : "#c0392b" }}>
-                    {blank ? "EN BLANCO" : ok ? "CORRECTA" : "INCORRECTA"}
-                  </span>
-                  <span style={{ fontSize: ".7rem", color: MUTED }}>
-                    {a.fuente
-                      ? `${fuenteName(a.fuente)} · ${capLabel(a.fuente)} ${a.capitulo ?? "—"}${a.capituloTitulo ? ` — ${a.capituloTitulo}` : ""}`
-                      : materiaName(a.materia)}
-                  </span>
-                  <span style={{ fontSize: ".68rem", color: "#93A4BF", marginLeft: "auto" }}>{a.questionId}</span>
-                </div>
-                <div style={{ fontSize: ".82rem", color: INK, marginBottom: 6 }}>{q?.text ?? "—"}</div>
-                {q && q.options.length > 0 && (
-                  <div style={{ display: "grid", gap: 3 }}>
-                    {q.options.map((opt, oi) => {
-                      const elegida = oi === a.selectedIndex;
-                      const correcta = oi === a.correctIndex;
-                      return (
-                        <div
-                          key={oi}
-                          style={{
-                            fontSize: ".76rem",
-                            padding: "4px 8px",
-                            borderRadius: 7,
-                            color: correcta ? "#1e8449" : elegida ? "#c0392b" : MUTED,
-                            background: correcta ? "rgba(46,204,113,.1)" : elegida ? "rgba(192,57,43,.08)" : "transparent",
-                            fontWeight: correcta || elegida ? 700 : 500,
-                          }}
-                        >
-                          {String.fromCharCode(65 + oi)}. {opt}
-                          {elegida && " ← respondió"}
-                          {correcta && " ✓"}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    </div>
-  );
-}
+import { cloudEnabled } from "@/lib/store/cloud";
+import {
+  DataTable,
+  EmptyState,
+  ErrorState,
+  KpiGrid,
+  KpiTile,
+  Notice,
+  Panel,
+  Pill,
+  Segmented,
+  SkeletonRows,
+  TabPanel,
+  Tabs,
+  type Column,
+} from "./ui";
+import {
+  agrupar,
+  attemptTitle,
+  AttemptDrawer,
+  BucketBars,
+  fechaCompacta,
+  fechaHora,
+  PERIOD_OPTIONS,
+  PERIOD_TEXT,
+  ScoreCell,
+  TrackPill,
+  useDemoMode,
+  YarisTags,
+  YarisThread,
+  type PeriodValue,
+} from "./ui-extra-audit";
 
 /* ─────────────────────────── Cuestionarios ─────────────────────────── */
 
-function Cuestionarios({ userId, days }: { userId: string; days: number }) {
+function Cuestionarios({
+  userId,
+  days,
+  period,
+}: {
+  userId: string;
+  days: number;
+  period: PeriodValue;
+}) {
   const [rows, setRows] = useState<AuditAttempt[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -197,71 +68,127 @@ function Cuestionarios({ userId, days }: { userId: string; days: number }) {
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
-    const res = await adminAttemptsAudit({ data: { days, userId, limit: 300 } });
-    if ("error" in res) setError(res.error);
-    else setRows(res.rows);
+    if (!cloudEnabled()) {
+      setRows([]);
+      setCargando(false);
+      return;
+    }
+    try {
+      const res = await adminAttemptsAudit({ data: { days, userId, limit: 300 } });
+      if ("error" in res) setError(res.error);
+      else setRows(res.rows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudieron leer los intentos.");
+    }
     setCargando(false);
   }, [days, userId]);
 
-  useEffect(() => { void cargar(); }, [cargar]);
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
 
   const todas = rows.flatMap((r) => r.answers);
   const ciaac = agrupar(todas, "ciaac");
   const la = agrupar(todas, "la");
+  const selected = abierto ? (rows.find((r) => r.id === abierto) ?? null) : null;
 
-  if (cargando) return <p style={{ fontSize: ".82rem", color: MUTED }}>Cargando intentos…</p>;
-  if (error) return <p style={{ fontSize: ".82rem", color: "#c0392b" }}>{error}</p>;
-  if (rows.length === 0) {
-    return <p style={{ fontSize: ".82rem", color: MUTED }}>Sin cuestionarios ni simuladores en este periodo.</p>;
-  }
+  if (error)
+    return (
+      <ErrorState
+        title="No se pudieron leer los intentos"
+        detail={error}
+        onRetry={() => void cargar()}
+      />
+    );
+  if (cargando) return <SkeletonRows rows={4} />;
+  if (rows.length === 0)
+    return (
+      <EmptyState
+        icon="doc"
+        title="Sin cuestionarios ni simuladores"
+        text={`No respondió ninguno en ${PERIOD_TEXT[period]}.`}
+      />
+    );
+
+  const columns: Column<AuditAttempt>[] = [
+    {
+      key: "intento",
+      header: "Intento",
+      cell: (r) => (
+        <span style={{ display: "block", maxWidth: 300 }}>
+          <span className="adm-cell-title" style={{ fontWeight: 600 }} title={attemptTitle(r)}>
+            {attemptTitle(r)}
+          </span>
+          <span className="adm-cell-sub">{r.answers.length} respuestas</span>
+        </span>
+      ),
+    },
+    { key: "ruta", header: "Ruta", cell: (r) => <TrackPill track={r.track} /> },
+    {
+      key: "fecha",
+      header: "Fecha",
+      cell: (r) => (
+        <span className="adm-num" title={fechaHora(r.date)}>
+          {fechaCompacta(r.date)}
+        </span>
+      ),
+    },
+    {
+      key: "resultado",
+      header: "Resultado",
+      width: 170,
+      cell: (r) => <ScoreCell correct={r.correct} total={r.total} pct={r.pct} />,
+    },
+  ];
 
   return (
-    <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 14 }}>
-        <div style={{ background: "rgba(255,255,255,.05)", borderRadius: 12, padding: 12 }}>
-          <h4 style={{ fontFamily: DISPLAY, fontSize: ".82rem", color: INK, marginBottom: 8 }}>CIAAC — por materia</h4>
-          {ciaac.length === 0
-            ? <p style={{ fontSize: ".78rem", color: MUTED }}>Sin respuestas de CIAAC.</p>
-            : <BucketList buckets={ciaac} />}
-        </div>
-        <div style={{ background: "rgba(255,255,255,.05)", borderRadius: 12, padding: 12 }}>
-          <h4 style={{ fontFamily: DISPLAY, fontSize: ".82rem", color: INK, marginBottom: 8 }}>Línea Aérea — por manual y capítulo</h4>
-          {la.length === 0
-            ? <p style={{ fontSize: ".78rem", color: MUTED }}>Sin respuestas de Línea Aérea.</p>
-            : <BucketList buckets={la} />}
-        </div>
+    <div className="adm-stack">
+      <div className="adm-grid-2">
+        <Panel tone="flat" icon="book" iconTone="gold" title="CIAAC · por materia">
+          <BucketBars buckets={ciaac} empty="Sin respuestas de CIAAC" />
+        </Panel>
+        <Panel tone="flat" icon="plane" iconTone="violet" title="Línea Aérea · por capítulo">
+          <BucketBars buckets={la} empty="Sin respuestas de Línea Aérea" />
+        </Panel>
       </div>
-
-      <div style={{ fontSize: ".76rem", color: MUTED, marginBottom: 8 }}>
-        {rows.length} intentos · {todas.length} respuestas auditables
+      <div className="adm-result-line">
+        <span>
+          <strong>{rows.length}</strong> intentos · <strong>{todas.length}</strong> respuestas
+          auditables
+        </span>
       </div>
-
-      <div style={{ display: "grid", gap: 10 }}>
-        {rows.map((r) => (
-          <div key={r.id} style={{ border: "1px solid rgba(199,160,82,.18)", borderRadius: 12, padding: 12 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-              <span style={{ fontSize: ".72rem", fontWeight: 800, padding: "3px 9px", borderRadius: 20, background: r.track === "la" ? "rgba(108,8,32,.1)" : "rgba(199,160,82,.14)", color: r.track === "la" ? "#6C0820" : "#C7A052" }}>
-                {r.track === "la" ? "Línea Aérea" : r.track === "mixto" ? "Mixto" : "CIAAC"}
+      <DataTable
+        caption="Intentos del estudiante"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        sort={{ key: "fecha", dir: "desc" }}
+        onRowClick={(r) => setAbierto(r.id)}
+        rowLabel={(r) => `Ver respuestas de ${attemptTitle(r)}`}
+        selectedKey={abierto}
+        minWidth={620}
+        maxHeight="60vh"
+        renderCard={(r) => (
+          <>
+            <div className="adm-card-row-head">
+              <span className="adm-cell-title" style={{ whiteSpace: "normal" }}>
+                {attemptTitle(r)}
               </span>
-              <span style={{ fontSize: ".8rem", color: INK, fontWeight: 700, flex: "1 1 160px" }}>
-                {r.kind === "sim" ? "Simulador" : r.titulo || "Cuestionario"}
+              <span className="adm-num" style={{ fontSize: 11.5 }}>
+                {fechaCompacta(r.date)}
               </span>
-              <span style={{ fontSize: ".75rem", color: MUTED }}>{fecha(r.date)}</span>
-              <span style={{ fontSize: ".8rem", fontWeight: 800, color: pctColor(r.pct) }}>
-                {r.correct}/{r.total} · {r.pct}%
-              </span>
-              <button
-                onClick={() => setAbierto(abierto === r.id ? null : r.id)}
-                style={{ padding: "7px 13px", background: "#0A1B33", color: "#B8C5DA", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".74rem", fontWeight: 800, cursor: "pointer", fontFamily: "'Manrope', sans-serif" }}
-              >
-                {abierto === r.id ? "Ocultar detalle" : "Ver preguntas"}
-              </button>
             </div>
-            {abierto === r.id && <Detalle attempt={r} />}
-          </div>
-        ))}
-      </div>
-    </>
+            <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+              <TrackPill track={r.track} />
+              <span style={{ flex: "1 1 140px" }}>
+                <ScoreCell correct={r.correct} total={r.total} pct={r.pct} />
+              </span>
+            </div>
+          </>
+        )}
+      />
+      <AttemptDrawer attempt={selected} onClose={() => setAbierto(null)} showStudent={false} />
+    </div>
   );
 }
 
@@ -273,163 +200,177 @@ function ResumenYaris({ userId, days }: { userId: string; days: number }) {
 
   useEffect(() => {
     let vivo = true;
-    void adminYarisUsage({ data: { userId, days } }).then((res) => {
-      if (vivo && !("error" in res)) setSum(res);
-    });
-    return () => { vivo = false; };
+    if (!cloudEnabled()) return;
+    void adminYarisUsage({ data: { userId, days } })
+      .then((res) => {
+        if (vivo && !("error" in res)) setSum(res);
+      })
+      .catch(() => {
+        /* el resumen es opcional: sin él se muestra solo la bitácora */
+      });
+    return () => {
+      vivo = false;
+    };
   }, [userId, days]);
 
   if (!sum) return null;
 
-  const chip = (label: string, valor: string | number) => (
-    <div key={label} style={{ border: "1px solid rgba(199,160,82,.18)", borderRadius: 10, padding: "8px 12px", minWidth: 120 }}>
-      <div style={{ fontSize: ".68rem", color: MUTED, fontWeight: 700 }}>{label}</div>
-      <div style={{ fontSize: ".95rem", color: INK, fontWeight: 800, fontFamily: DISPLAY }}>{valor}</div>
-    </div>
-  );
-
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-        {chip("Intercambios", sum.conversaciones)}
-        {chip("Llamadas al modelo", sum.llamadas)}
-        {chip("Modo socrático", sum.socratico)}
-        {chip("Tokens", sum.tokens.toLocaleString("es-MX"))}
-        {chip("Errores", sum.errores)}
-        {chip("Último uso", sum.ultimo ? fecha(sum.ultimo) : "—")}
-      </div>
+    <div className="adm-stack" style={{ gap: 10 }}>
+      <KpiGrid compact>
+        <KpiTile compact icon="chat" tone="gold" label="Intercambios" value={sum.conversaciones} />
+        <KpiTile compact icon="bolt" tone="info" label="Llamadas al modelo" value={sum.llamadas} />
+        <KpiTile
+          compact
+          icon="lightbulb"
+          tone="gold"
+          label="Modo socrático"
+          value={sum.socratico}
+        />
+        <KpiTile
+          compact
+          icon="stats"
+          tone="neutral"
+          label="Tokens"
+          value={sum.tokens.toLocaleString("es-MX")}
+        />
+        <KpiTile
+          compact
+          icon="alert"
+          tone={sum.errores > 0 ? "danger" : "success"}
+          label="Errores"
+          value={sum.errores}
+        />
+        <KpiTile
+          compact
+          icon="clock"
+          tone="neutral"
+          label="Último uso"
+          value={
+            <span style={{ fontSize: 15 }}>{sum.ultimo ? fechaCompacta(sum.ultimo) : "—"}</span>
+          }
+          title={sum.ultimo ? fechaHora(sum.ultimo) : undefined}
+        />
+      </KpiGrid>
       {sum.porSeccion.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+        <div className="adm-toolbar-row" style={{ gap: 6 }} aria-label="Uso por sección">
           {sum.porSeccion.map((s) => (
-            <span key={s.seccion} style={{ fontSize: ".72rem", fontWeight: 700, color: "#B8C5DA", background: "rgba(255,255,255,.05)", border: "1px solid rgba(199,160,82,.18)", borderRadius: 20, padding: "4px 10px" }}>
-              {s.seccion} · {s.total}
-            </span>
+            <Pill key={s.seccion} size="sm" tone="neutral">
+              {s.seccion} · <span className="adm-num">{s.total}</span>
+            </Pill>
           ))}
         </div>
       )}
       {sum.sinTranscripcion > 0 && (
-        <p style={{ fontSize: ".74rem", color: MUTED }}>
-          {sum.sinTranscripcion} usos de IA sin transcripción (anteriores a la bitácora o de análisis de Pathy).
+        <p className="adm-muted" style={{ fontSize: 12.5 }}>
+          {sum.sinTranscripcion} usos de IA sin transcripción (anteriores a la bitácora o de
+          análisis de Pathy).
         </p>
       )}
     </div>
   );
 }
 
-function Conversaciones({ userId, days }: { userId: string; days: number }) {
+function Conversaciones({
+  userId,
+  days,
+  period,
+}: {
+  userId: string;
+  days: number;
+  period: PeriodValue;
+}) {
   const [rows, setRows] = useState<YarisLogRow[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [abierto, setAbierto] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
-    const res = await adminYarisLogs({ data: { days, userId, limit: 200 } });
-    if ("error" in res) setError(res.error);
-    else setRows(res.rows);
+    if (!cloudEnabled()) {
+      setRows([]);
+      setCargando(false);
+      return;
+    }
+    try {
+      const res = await adminYarisLogs({ data: { days, userId, limit: 200 } });
+      if ("error" in res) setError(res.error);
+      else setRows(res.rows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo leer la bitácora.");
+    }
     setCargando(false);
   }, [days, userId]);
 
-  useEffect(() => { void cargar(); }, [cargar]);
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
 
-  if (error) return <p style={{ fontSize: ".82rem", color: "#c0392b" }}>{error}</p>;
+  if (error)
+    return (
+      <ErrorState
+        title="No se pudo leer la bitácora"
+        detail={error}
+        onRetry={() => void cargar()}
+      />
+    );
 
   return (
-    <>
+    <div className="adm-stack">
       <ResumenYaris userId={userId} days={days} />
-      {cargando && <p style={{ fontSize: ".82rem", color: MUTED }}>Cargando conversaciones…</p>}
-      {!cargando && rows.length === 0 && (
-        <p style={{ fontSize: ".82rem", color: MUTED }}>Sin conversaciones con Yaris en este periodo.</p>
-      )}
-      <div style={{ fontSize: ".76rem", color: MUTED, marginBottom: 8 }}>{rows.length} intercambios</div>
-      <div style={{ display: "grid", gap: 10 }}>
-        {rows.map((r) => (
-          <div key={r.id} style={{ border: "1px solid rgba(199,160,82,.18)", borderRadius: 12, padding: 12 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: ".72rem", color: MUTED }}>{materiaName(r.materia)}</span>
-              <span style={{ fontSize: ".72rem", fontWeight: 800, padding: "3px 9px", borderRadius: 20, background: "rgba(242,174,188,.22)", color: "#6C0820" }}>
-                {TONOS[r.tono ?? "normal"] ?? r.tono}
-              </span>
-              {r.pre_answer && <span style={{ fontSize: ".7rem", fontWeight: 700, color: "#B8C5DA" }}>modo socrático</span>}
-              {!r.success && <span style={{ fontSize: ".7rem", fontWeight: 800, color: "#c0392b" }}>error: {r.error_message}</span>}
-              <span style={{ fontSize: ".72rem", color: MUTED, marginLeft: "auto" }}>{fecha(r.created_at)}</span>
-              <span style={{ fontSize: ".7rem", color: "#93A4BF" }}>
-                {r.tokens_in + r.tokens_out} tokens · {Math.round(r.latency_ms / 100) / 10}s
-              </span>
-            </div>
-
-            <div style={{ background: "#6C0820", color: "white", borderRadius: "12px 12px 12px 4px", padding: "9px 13px", fontSize: ".83rem", lineHeight: 1.5, marginBottom: 8 }}>
-              {r.pregunta || "—"}
-            </div>
-            <div
-              style={{
-                background: "rgba(255,255,255,.05)", border: "1px solid rgba(199,160,82,.18)", borderRadius: "12px 12px 4px 12px",
-                padding: "9px 13px", fontSize: ".83rem", color: INK, lineHeight: 1.5,
-                maxHeight: abierto === r.id ? "none" : 150, overflow: "hidden",
-              }}
-              dangerouslySetInnerHTML={{ __html: sanitizeHtml(yarisToHtml(r.respuesta || "—")) }}
-            />
-            <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-              <button
-                onClick={() => setAbierto(abierto === r.id ? null : r.id)}
-                style={{ padding: "6px 12px", background: "#0A1B33", color: "#B8C5DA", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".73rem", fontWeight: 800, cursor: "pointer", fontFamily: "'Manrope', sans-serif" }}
-              >
-                {abierto === r.id ? "Ver menos" : "Ver completo"}
-              </button>
-              {r.question_text && (
-                <details style={{ fontSize: ".75rem", color: MUTED }}>
-                  <summary style={{ cursor: "pointer", fontWeight: 700, color: "#B8C5DA" }}>Reactivo en contexto</summary>
-                  <div style={{ marginTop: 6, maxWidth: 720, fontFamily: DISPLAY }}>{r.question_text}</div>
-                </details>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-/** Bloque de auditoría (cuestionarios + Yaris) para el perfil del estudiante. */
-export function StudentAudit({ userId }: { userId: string }) {
-  const [tab, setTab] = useState<"quiz" | "yaris" | "rtari">("quiz");
-  const [days, setDays] = useState(90);
-
-  const tabStyle = (on: boolean) => ({
-    padding: "7px 14px",
-    borderRadius: 20,
-    border: on ? "none" : "2px solid rgba(255,255,255,.10)",
-    background: on ? "#C7A052" : "transparent",
-    color: on ? "#0B1220" : "#C7A052",
-    fontSize: ".76rem",
-    fontWeight: 800,
-    cursor: "pointer",
-    fontFamily: "'Manrope', sans-serif",
-  });
-
-  return (
-    <div style={{ ...cardStyle, marginBottom: 20 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 14 }}>
-        <h3 style={{ fontFamily: DISPLAY, fontSize: ".95rem", color: INK, marginRight: "auto" }}>
-          Auditoría del estudiante
-        </h3>
-        <button onClick={() => setTab("quiz")} style={tabStyle(tab === "quiz")}>Cuestionarios</button>
-        <button onClick={() => setTab("yaris")} style={tabStyle(tab === "yaris")}>Conversaciones con Yaris</button>
-        <button onClick={() => setTab("rtari")} style={tabStyle(tab === "rtari")}>Entrevistas RTARI</button>
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ ...inputStyle, width: "auto", minWidth: 130 }}>
-          <option value={7}>Últimos 7 días</option>
-          <option value={30}>Últimos 30 días</option>
-          <option value={90}>Últimos 90 días</option>
-          <option value={365}>Último año</option>
-        </select>
-      </div>
-      {tab === "quiz" ? (
-        <Cuestionarios userId={userId} days={days} />
-      ) : tab === "yaris" ? (
-        <Conversaciones userId={userId} days={days} />
+      {cargando ? (
+        <SkeletonRows rows={3} />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon="chat"
+          title="Sin conversaciones con Yaris"
+          text={`No hay intercambios en ${PERIOD_TEXT[period]}.`}
+        />
       ) : (
-        <EntrevistasRtari userId={userId} />
+        <>
+          <div className="adm-result-line">
+            <span>
+              <strong>{rows.length}</strong> intercambios
+            </span>
+          </div>
+          <div className="adm-stack" style={{ gap: 12 }}>
+            {rows.map((r) => (
+              <Panel
+                key={r.id}
+                tone="flat"
+                as="article"
+                title={
+                  <span className="adm-num" style={{ fontSize: 13 }}>
+                    {fechaHora(r.created_at)}
+                  </span>
+                }
+                actions={
+                  <span className="adm-toolbar-row" style={{ gap: 5 }}>
+                    <YarisTags row={r} />
+                  </span>
+                }
+              >
+                <YarisThread row={r} clamp />
+                <div className="adm-card-row-meta" style={{ marginTop: 12 }}>
+                  <span className="adm-num">
+                    {(r.tokens_in + r.tokens_out).toLocaleString("es-MX")} tokens
+                  </span>
+                  <span className="adm-num">{Math.round(r.latency_ms / 100) / 10} s</span>
+                </div>
+                {r.question_text && (
+                  <details style={{ marginTop: 10 }}>
+                    <summary className="adm-link" style={{ cursor: "pointer", fontSize: 12.5 }}>
+                      Reactivo en contexto
+                    </summary>
+                    <div className="adm-yc-context" style={{ marginTop: 8 }}>
+                      {r.question_text}
+                    </div>
+                  </details>
+                )}
+              </Panel>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
@@ -451,61 +392,170 @@ function EntrevistasRtari({ userId }: { userId: string }) {
   useEffect(() => {
     let cancel = false;
     setCargando(true);
-    void adminRtariGrabaciones({ data: { userId } }).then((r) => {
-      if (cancel) return;
-      if ("error" in r) setError(r.error);
-      else {
-        setFilas(r);
-        setError(null);
-      }
+    if (!cloudEnabled()) {
+      setFilas([]);
       setCargando(false);
-    });
+      return;
+    }
+    void adminRtariGrabaciones({ data: { userId } })
+      .then((r) => {
+        if (cancel) return;
+        if ("error" in r) setError(r.error);
+        else {
+          setFilas(r);
+          setError(null);
+        }
+        setCargando(false);
+      })
+      .catch((e: unknown) => {
+        if (cancel) return;
+        setError(e instanceof Error ? e.message : "No se pudieron leer las entrevistas.");
+        setCargando(false);
+      });
     return () => {
       cancel = true;
     };
   }, [userId]);
 
-  if (cargando) return <p style={{ fontSize: ".85rem", color: "#93A4BF" }}>Cargando entrevistas…</p>;
-  if (error) return <p style={{ fontSize: ".85rem", color: "#e74c3c" }}>{error}</p>;
+  if (cargando) return <SkeletonRows rows={3} />;
+  if (error) return <ErrorState title="No se pudieron leer las entrevistas" detail={error} />;
   if (filas.length === 0)
-    return <p style={{ fontSize: ".85rem", color: "#93A4BF" }}>Este alumno no ha hecho entrevistas RTARI.</p>;
+    return (
+      <EmptyState
+        icon="audio"
+        title="Sin entrevistas RTARI"
+        text="Este alumno no ha hecho entrevistas de práctica."
+      />
+    );
 
   const minutos = filas.reduce((a, f) => a + f.duration_sec, 0) / 60;
   const costo = filas.reduce((a, f) => a + (f.cost_usd ?? 0), 0);
 
   return (
-    <div>
-      <p style={{ fontSize: ".8rem", color: "#93A4BF", marginTop: 0 }}>
-        {filas.length} entrevistas · {minutos.toFixed(1)} minutos hablados · costo real de voz{" "}
-        {costo > 0 ? `US$${costo.toFixed(2)}` : "sin registro"}
-      </p>
-      <div style={{ display: "grid", gap: 12 }}>
+    <div className="adm-stack">
+      <KpiGrid compact>
+        <KpiTile compact icon="audio" tone="gold" label="Entrevistas" value={filas.length} />
+        <KpiTile
+          compact
+          icon="timer"
+          tone="info"
+          label="Minutos hablados"
+          value={minutos.toFixed(1)}
+        />
+        <KpiTile
+          compact
+          icon="stats"
+          tone="neutral"
+          label="Costo real de voz"
+          value={costo > 0 ? `US$${costo.toFixed(2)}` : "—"}
+          hint={costo > 0 ? undefined : "Sin registro"}
+        />
+      </KpiGrid>
+      <div className="adm-stack" style={{ gap: 12 }}>
         {filas.map((f) => (
-          <div key={f.id} style={{ border: "2px solid rgba(199,160,82,.28)", borderRadius: 14, padding: 14 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: ".8rem", color: "#FFFFFF" }}>
-              <strong>{new Date(f.created_at).toLocaleString("es-MX")}</strong>
-              <span>· {mmss(f.duration_sec)}</span>
-              <span>· {f.preguntas} preguntas</span>
-              {f.nivel && <span>· {f.nivel}</span>}
-              {f.voice && <span>· voz {f.voice}</span>}
-              {f.nivel_global != null && <span>· OACI {f.nivel_global}</span>}
-              {f.cost_usd != null && <span>· US${f.cost_usd.toFixed(3)}</span>}
+          <Panel
+            key={f.id}
+            tone="flat"
+            as="article"
+            title={
+              <span className="adm-num" style={{ fontSize: 13 }}>
+                {new Date(f.created_at).toLocaleString("es-MX")}
+              </span>
+            }
+          >
+            <div className="adm-toolbar-row" style={{ gap: 6 }}>
+              <Pill size="sm" tone="neutral" icon="timer" mono>
+                {mmss(f.duration_sec)}
+              </Pill>
+              <Pill size="sm" tone="neutral">
+                {f.preguntas} preguntas
+              </Pill>
+              {f.nivel && (
+                <Pill size="sm" tone="info">
+                  {f.nivel}
+                </Pill>
+              )}
+              {f.voice && (
+                <Pill size="sm" tone="neutral">
+                  Voz {f.voice}
+                </Pill>
+              )}
+              {f.nivel_global != null && (
+                <Pill size="sm" tone="gold">
+                  OACI {f.nivel_global}
+                </Pill>
+              )}
+              {f.cost_usd != null && (
+                <Pill size="sm" tone="neutral" mono>
+                  US${f.cost_usd.toFixed(3)}
+                </Pill>
+              )}
             </div>
             {f.audio_url ? (
               <audio
                 controls
                 preload="none"
                 src={f.audio_url}
-                style={{ width: "100%", marginTop: 10 }}
+                className="adm-au-audio"
+                aria-label="Audio de la entrevista"
               />
             ) : (
-              <p style={{ fontSize: ".78rem", color: "#93A4BF", margin: "8px 0 0" }}>
+              <p className="adm-muted" style={{ fontSize: 12.5, marginTop: 10 }}>
                 Sin audio guardado para esta entrevista.
               </p>
             )}
-          </div>
+          </Panel>
         ))}
       </div>
     </div>
+  );
+}
+
+/** Bloque de auditoría (cuestionarios + Yaris + RTARI) para el perfil del estudiante. */
+export function StudentAudit({ userId }: { userId: string }) {
+  const demo = useDemoMode();
+  const [tab, setTab] = useState<"quiz" | "yaris" | "rtari">("quiz");
+  const [period, setPeriod] = useState<PeriodValue>("90");
+  const days = Number(period);
+
+  return (
+    <Panel
+      icon="doc"
+      title="Auditoría del estudiante"
+      subtitle="Cuestionarios respondidos, conversaciones con Yaris y entrevistas RTARI."
+      actions={
+        tab !== "rtari" && (
+          <Segmented label="Periodo" value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />
+        )
+      }
+    >
+      <div className="adm-stack">
+        {demo && (
+          <Notice tone="info" title="Modo demo">
+            La auditoría se lee de la base real; en esta demostración no hay datos que mostrar.
+          </Notice>
+        )}
+        <Tabs
+          idBase="student-audit"
+          label="Secciones de la auditoría"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "quiz", label: "Cuestionarios", icon: "doc" },
+            { id: "yaris", label: "Conversaciones con Yaris", icon: "chat" },
+            { id: "rtari", label: "Entrevistas RTARI", icon: "audio" },
+          ]}
+        />
+        <TabPanel idBase="student-audit" id="quiz" active={tab === "quiz"}>
+          <Cuestionarios userId={userId} days={days} period={period} />
+        </TabPanel>
+        <TabPanel idBase="student-audit" id="yaris" active={tab === "yaris"}>
+          <Conversaciones userId={userId} days={days} period={period} />
+        </TabPanel>
+        <TabPanel idBase="student-audit" id="rtari" active={tab === "rtari"}>
+          <EntrevistasRtari userId={userId} />
+        </TabPanel>
+      </div>
+    </Panel>
   );
 }

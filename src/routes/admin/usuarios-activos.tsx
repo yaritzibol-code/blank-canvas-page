@@ -1,18 +1,27 @@
 /** Panel Admin — Usuarios activos en tiempo real. */
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell } from "@/components/admin/AdminShell";
 import {
-  AdminShell,
-  Badge,
-  cardHeadStyle,
-  cardStyle,
-  inputStyle,
-} from "@/components/admin/AdminShell";
+  Avatar,
+  Button,
+  buttonClass,
+  DataTable,
+  EmptyState,
+  KpiTile,
+  Notice,
+  Panel,
+  Pill,
+  SearchInput,
+  type Column,
+} from "@/components/admin/ui";
+import { BarList } from "@/components/admin/ui-extra-ops";
 import { SegmentBadge } from "@/components/admin/StudentPanels";
 import { useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
 import { classifyStudent } from "@/lib/admin/student-status";
-import { getUserById, useStoreVersion } from "@/lib/store";
+import { tally } from "@/lib/admin/ops-presentation";
+import { cloudEnabled, getUserById, useStoreVersion } from "@/lib/store";
 import {
   observarPresencia,
   presenciaActual,
@@ -24,6 +33,9 @@ import { adminPresenciaReciente, type PresenciaRecienteRow } from "@/lib/admin.f
 
 export const Route = createFileRoute("/admin/usuarios-activos")({
   component: UsuariosActivosPage,
+  head: () => ({
+    meta: [{ title: "Usuarios activos | Panel admin FlightPath" }],
+  }),
 });
 
 function duracion(desdeIso: string, ahora: number): string {
@@ -34,14 +46,20 @@ function duracion(desdeIso: string, ahora: number): string {
   return `${h} h ${min % 60} min`;
 }
 
+/** Filtro del riel: los contadores son los filtros. */
+type Vista = "todos" | "activos" | "reposo" | "admin";
+
 function UsuariosActivosPage() {
+  const navigate = useNavigate();
   const [presencias, setPresencias] = useState<PresenciaUsuario[]>([]);
   const [conectado, setConectado] = useState(false);
-  const [incluirInactivos, setIncluirInactivos] = useState(true);
+  const [vista, setVista] = useState<Vista>("todos");
   const [busqueda, setBusqueda] = useState("");
   const [ahora, setAhora] = useState(() => Date.now());
   const [respaldo, setRespaldo] = useState<PresenciaRecienteRow[]>([]);
   const [usandoRespaldo, setUsandoRespaldo] = useState(false);
+  const [respaldoError, setRespaldoError] = useState<string | null>(null);
+  const demo = !cloudEnabled();
 
   // Reloj local: los "hace X min" se refrescan sin depender de eventos.
   useEffect(() => {
@@ -68,11 +86,22 @@ function UsuariosActivosPage() {
 
   // Respaldo: si el canal en vivo no reporta a nadie, se consultan las
   // sesiones con actividad reciente (`last_seen_at`) para no mostrar 0 falso.
+  // En la demo no hay base que consultar.
   useEffect(() => {
+    if (!cloudEnabled()) return;
     let cancel = false;
     const consultar = async () => {
-      const r = await adminPresenciaReciente({ data: { minutes: 15 } });
-      if (!cancel && !("error" in r)) setRespaldo(r);
+      try {
+        const r = await adminPresenciaReciente({ data: { minutes: 15 } });
+        if (cancel) return;
+        if ("error" in r) setRespaldoError(r.error);
+        else {
+          setRespaldo(r);
+          setRespaldoError(null);
+        }
+      } catch (e) {
+        if (!cancel) setRespaldoError(e instanceof Error ? e.message : "Sin conexión");
+      }
     };
     void consultar();
     const id = window.setInterval(() => void consultar(), 60_000);
@@ -103,18 +132,44 @@ function UsuariosActivosPage() {
     setUsandoRespaldo(presencias.length === 0 && respaldo.length > 0);
   }, [presencias, respaldo]);
 
-  const filtradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    return lista
-      .filter((p) => (incluirInactivos ? true : !p.inactivo))
-      .filter((p) => !q || p.nombre.toLowerCase().includes(q) || p.email.toLowerCase().includes(q));
-  }, [lista, incluirInactivos, busqueda]);
-
   // Las cuentas admin (el equipo revisando el panel) no son estudiantes: se
   // cuentan aparte para no inflar "en la plataforma ahora".
   const activos = lista.filter((p) => !p.inactivo && p.role !== "admin").length;
   const adminsDentro = lista.filter((p) => p.role === "admin").length;
   const enReposo = lista.filter((p) => p.inactivo && p.role !== "admin").length;
+  const pestanas = lista.reduce((n, p) => n + p.pestanas, 0);
+
+  const filtradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return lista
+      .filter((p) =>
+        vista === "activos"
+          ? !p.inactivo && p.role !== "admin"
+          : vista === "reposo"
+            ? p.inactivo && p.role !== "admin"
+            : vista === "admin"
+              ? p.role === "admin"
+              : true,
+      )
+      .filter((p) => !q || p.nombre.toLowerCase().includes(q) || p.email.toLowerCase().includes(q))
+      .sort(
+        (a, b) =>
+          Number(a.role === "admin") - Number(b.role === "admin") ||
+          Number(a.inactivo) - Number(b.inactivo) ||
+          a.nombre.localeCompare(b.nombre, "es"),
+      );
+  }, [lista, vista, busqueda]);
+
+  // Dónde está la gente ahora (solo estudiantes).
+  const pantallas = useMemo(
+    () =>
+      tally(
+        lista.filter((p) => p.role !== "admin"),
+        (p) => p.pantalla || "—",
+      ),
+    [lista],
+  );
+
   const version = useStoreVersion();
   const subs = useAdminSubscriptions();
   // Plan con la regla real (una prueba vencida ya no es Pro aunque el perfil
@@ -130,221 +185,280 @@ function UsuariosActivosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, subs.subs]);
 
-  return (
-    <AdminShell title="Usuarios activos" active="usuarios_activos">
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          gap: 12,
-          marginBottom: 18,
-        }}
-      >
-        <div style={{ ...cardStyle, padding: 18 }}>
-          <div
-            style={{
-              fontSize: ".72rem",
-              color: "#93A4BF",
-              textTransform: "uppercase",
-              letterSpacing: ".8px",
-              fontWeight: 700,
-            }}
-          >
-            Estudiantes activos ahora
-          </div>
-          <div
-            style={{
-              fontFamily: "'Bricolage Grotesque', sans-serif",
-              fontSize: "2.1rem",
-              fontWeight: 900,
-              color: "#2ecc71",
-              lineHeight: 1.1,
-              marginTop: 6,
-            }}
-          >
-            {activos}
-          </div>
-          <div style={{ fontSize: ".76rem", color: "#93A4BF", marginTop: 4 }}>
-            {enReposo} en reposo{adminsDentro > 0 ? ` · ${adminsDentro} admin` : ""} ·{" "}
-            {lista.reduce((n, p) => n + p.pestanas, 0)} pestañas
-          </div>
-        </div>
-        <div style={{ ...cardStyle, padding: 18 }}>
-          <div
-            style={{
-              fontSize: ".72rem",
-              color: "#93A4BF",
-              textTransform: "uppercase",
-              letterSpacing: ".8px",
-              fontWeight: 700,
-            }}
-          >
-            Conexión en vivo
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: 999,
-                background: conectado ? "#2ecc71" : "#f39c12",
-              }}
-            />
-            <span style={{ fontSize: ".85rem", fontWeight: 700, color: "#FFFFFF" }}>
-              {usandoRespaldo ? "Respaldo por actividad" : conectado ? "Escuchando" : "Conectando…"}
-            </span>
-          </div>
-          <div style={{ fontSize: ".76rem", color: "#93A4BF", marginTop: 6 }}>
-            {usandoRespaldo
-              ? "El canal en vivo no reportó a nadie; se muestran las sesiones con señal en los últimos 15 minutos."
-              : "La lista se actualiza sola, sin recargar."}
-          </div>
-        </div>
-      </div>
+  const planBadge = (p: PresenciaUsuario) => {
+    if (p.role === "admin")
+      return (
+        <Pill size="sm" tone="gold" icon="shield">
+          Admin
+        </Pill>
+      );
+    const k = clasificar(p.userId);
+    if (k) return <SegmentBadge k={k} />;
+    const etiqueta = p.plan === "paga" ? "Plan Pro (sin verificar)" : "Básica";
+    return (
+      <Pill size="sm" tone="neutral">
+        {etiqueta}
+      </Pill>
+    );
+  };
 
-      <div style={cardStyle}>
-        <div style={cardHeadStyle}>
-          <Icon n="users" size={15} color="#C7A052" />
-          <h3 style={{ fontSize: ".88rem", fontWeight: 800, color: "#FFFFFF" }}>
-            Quién está dentro
-          </h3>
-        </div>
+  const estado = (p: PresenciaUsuario) => (
+    <Pill size="sm" dot tone={p.inactivo ? "warning" : "success"}>
+      {p.inactivo ? "En reposo" : "Activa ahora"}
+    </Pill>
+  );
 
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-          <input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por nombre o correo…"
-            aria-label="Buscar persona conectada"
-            type="search"
-            style={{ ...inputStyle, flex: "1 1 220px", width: "auto", minHeight: 42 }}
+  const toggle = (v: Vista) => setVista((cur) => (cur === v ? "todos" : v));
+
+  const live: { tone: "success" | "warning" | "info" | "neutral"; text: string } = demo
+    ? { tone: "neutral", text: "Demo · sin canal en vivo" }
+    : usandoRespaldo
+      ? { tone: "info", text: "Respaldo por actividad" }
+      : conectado
+        ? { tone: "success", text: "En vivo" }
+        : { tone: "warning", text: "Conectando…" };
+
+  const columns: Column<PresenciaUsuario>[] = [
+    {
+      key: "persona",
+      header: "Persona",
+      cell: (p) => (
+        <span className="adm-cell-main">
+          <Avatar
+            name={p.nombre || p.email}
+            size={32}
+            variant={p.role === "admin" ? "gold" : "navy"}
           />
-          <button
-            type="button"
-            onClick={() => setIncluirInactivos((v) => !v)}
-            style={{
-              minHeight: 42,
-              padding: "0 14px",
-              borderRadius: 10,
-              border: "1.5px solid rgba(199,160,82,.22)",
-              background: incluirInactivos ? "transparent" : "#C7A052",
-              color: incluirInactivos ? "#C7A052" : "#0B1220",
-              fontSize: ".82rem",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            {incluirInactivos ? "Ver solo activos" : "Incluir en reposo"}
-          </button>
+          <span style={{ minWidth: 0 }}>
+            <span className="adm-cell-title">{p.nombre}</span>
+            <span className="adm-cell-sub">{p.email || "—"}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: "plan", header: "Plan", cell: planBadge },
+    {
+      key: "pantalla",
+      header: "Dónde está",
+      wrap: true,
+      cell: (p) => (
+        <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+          <span className="adm-strong" style={{ fontSize: 13 }}>
+            {p.pantalla}
+          </span>
+          <span className="adm-cell-sub" style={{ overflowWrap: "anywhere" }}>
+            {p.actividad ? p.actividad : <span className="adm-num">{p.ruta}</span>}
+          </span>
+        </span>
+      ),
+    },
+    { key: "estado", header: "Estado", cell: estado },
+    {
+      key: "desde",
+      header: "Conectada",
+      align: "right",
+      numeric: true,
+      cell: (p) => (
+        <span style={{ display: "grid", justifyItems: "end", gap: 2 }}>
+          <span>{duracion(p.desde, ahora)}</span>
+          {p.pestanas > 1 && <span className="adm-cell-sub">{p.pestanas} pestañas</span>}
+        </span>
+      ),
+    },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: (p) => (
+        <Link
+          to="/admin/perfil"
+          search={{ id: p.userId }}
+          className="adm-link"
+          style={{ fontSize: 12 }}
+        >
+          Perfil <Icon n="chevR" size={13} />
+        </Link>
+      ),
+    },
+  ];
+
+  return (
+    <AdminShell
+      title="Usuarios activos"
+      active="usuarios_activos"
+      maxWidth={1240}
+      description="Quién está dentro de FlightPath en este momento y en qué pantalla. La lista se actualiza sola; las cuentas admin se cuentan aparte."
+      actions={
+        <>
+          <Pill tone={live.tone} dot>
+            {live.text}
+          </Pill>
+          <Link to="/admin/activity-ratio" className={buttonClass("secondary")}>
+            Activity Ratio
+          </Link>
+        </>
+      }
+    >
+      <div className="adm-stack">
+        {demo && (
+          <Notice tone="info" title="Modo demo">
+            La presencia en vivo necesita la base real. Aquí solo aparecería esta misma pestaña si
+            el canal estuviera conectado.
+          </Notice>
+        )}
+        {!demo && usandoRespaldo && (
+          <Notice tone="info" title="Mostrando el respaldo por actividad">
+            El canal en vivo no reportó a nadie; se listan las sesiones con señal en los últimos 15
+            minutos.
+          </Notice>
+        )}
+        {!demo && respaldoError && presencias.length === 0 && (
+          <Notice tone="warn" title="No se pudo consultar el respaldo">
+            {respaldoError}
+          </Notice>
+        )}
+
+        <div className="adm-rail" role="group" aria-label="Filtrar por estado">
+          <KpiTile
+            compact
+            icon="bolt"
+            tone="success"
+            label="Estudiantes activos ahora"
+            value={activos}
+            hint="Interactuaron en los últimos 5 min"
+            active={vista === "activos"}
+            onClick={() => toggle("activos")}
+          />
+          <KpiTile
+            compact
+            icon="clock"
+            tone="warning"
+            label="En reposo"
+            value={enReposo}
+            hint="Pestaña abierta, sin interactuar"
+            active={vista === "reposo"}
+            onClick={() => toggle("reposo")}
+          />
+          <KpiTile
+            compact
+            icon="shield"
+            tone="gold"
+            label="Equipo admin"
+            value={adminsDentro}
+            hint="No cuentan como estudiantes"
+            active={vista === "admin"}
+            onClick={() => toggle("admin")}
+          />
+          <KpiTile
+            compact
+            icon="grid"
+            tone="neutral"
+            label="Pestañas abiertas"
+            value={pestanas}
+            hint={`${lista.length} persona(s) en total`}
+          />
         </div>
 
-        {filtradas.length === 0 ? (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF" }}>
-            Nadie conectado en este momento. En cuanto alguien entre a la plataforma aparecerá aquí.
-          </p>
-        ) : (
-          <div style={{ display: "grid", gap: 8 }}>
-            {filtradas.map((p) => (
-              <div
-                key={p.userId}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  padding: "10px 0",
-                  borderBottom: "1px solid rgba(61,93,145,.07)",
-                }}
-              >
-                <div
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 999,
-                    flexShrink: 0,
-                    background: p.inactivo ? "rgba(255,255,255,.10)" : "rgba(46,204,113,.15)",
-                    color: p.inactivo ? "#93A4BF" : "#1e8449",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 800,
-                    fontSize: ".9rem",
-                  }}
-                >
-                  {(p.nombre || p.email || "?").charAt(0).toUpperCase()}
-                </div>
-
-                <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: ".85rem", fontWeight: 700, color: "#FFFFFF" }}>
-                      {p.nombre}
-                    </span>
-                    {p.role === "admin" ? (
-                      <Badge text="Admin" color="#C7A052" />
-                    ) : (
-                      (() => {
-                        const k = clasificar(p.userId);
-                        return k ? (
-                          <SegmentBadge k={k} />
-                        ) : (
-                          <Badge
-                            text={p.plan === "paga" ? "Plan Pro (sin verificar)" : "Básica"}
-                            color="#93A4BF"
-                          />
-                        );
-                      })()
-                    )}
-                    {p.pestanas > 1 && <Badge text={`${p.pestanas} pestañas`} color="#93A4BF" />}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: ".72rem",
-                      color: "#93A4BF",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {p.email}
-                  </div>
-                </div>
-
-                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                  <div style={{ fontSize: ".8rem", fontWeight: 600, color: "#FFFFFF" }}>
-                    {p.pantalla}
-                  </div>
-                  <div style={{ fontSize: ".72rem", color: "#93A4BF" }}>
-                    {p.actividad ? p.actividad : p.ruta}
-                  </div>
-                </div>
-
-                <div style={{ textAlign: "right", flexShrink: 0 }}>
-                  <Badge
-                    text={p.inactivo ? "En reposo" : "Activa ahora"}
-                    color={p.inactivo ? "#f39c12" : "#2ecc71"}
-                  />
-                  <div style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 4 }}>
-                    conectada {duracion(p.desde, ahora)}
-                  </div>
-                </div>
-
-                <Link
-                  to="/admin/perfil"
-                  search={{ id: p.userId }}
-                  style={{
-                    fontSize: ".76rem",
-                    fontWeight: 700,
-                    color: "#B8C5DA",
-                    textDecoration: "none",
-                    flexShrink: 0,
-                  }}
-                >
-                  Abrir perfil →
-                </Link>
+        <div className="adm-stack">
+          <Panel
+            icon="users"
+            title="Quién está dentro"
+            subtitle="Primero quien está activo; toca una fila para abrir su perfil."
+          >
+            <div className="adm-stack" style={{ gap: 12 }}>
+              <div className="adm-toolbar">
+                <SearchInput
+                  className="adm-grow"
+                  value={busqueda}
+                  onChange={setBusqueda}
+                  placeholder="Buscar por nombre o correo"
+                  label="Buscar persona conectada"
+                />
+                {vista !== "todos" && (
+                  <Button size="sm" variant="ghost" icon="close" onClick={() => setVista("todos")}>
+                    Quitar filtro
+                  </Button>
+                )}
               </div>
-            ))}
-          </div>
-        )}
+              <p className="adm-result-line" aria-live="polite">
+                <span>
+                  <strong>{filtradas.length}</strong> de <strong>{lista.length}</strong> conectadas
+                </span>
+              </p>
+              <DataTable
+                caption="Personas conectadas ahora"
+                columns={columns}
+                rows={filtradas}
+                rowKey={(p) => p.userId}
+                minWidth={760}
+                onRowClick={(p) => void navigate({ to: "/admin/perfil", search: { id: p.userId } })}
+                rowLabel={(p) => `Abrir el perfil de ${p.nombre}`}
+                empty={
+                  lista.length === 0
+                    ? {
+                        icon: "users",
+                        title: "Nadie conectado en este momento",
+                        text: "En cuanto alguien entre a la plataforma aparecerá aquí, sin recargar.",
+                      }
+                    : {
+                        icon: "search",
+                        title: "Nadie coincide",
+                        text: "Prueba con otro nombre o quita el filtro.",
+                      }
+                }
+                renderCard={(p) => (
+                  <>
+                    <div className="adm-card-row-head">
+                      <span className="adm-cell-main">
+                        <Avatar
+                          name={p.nombre || p.email}
+                          size={34}
+                          variant={p.role === "admin" ? "gold" : "navy"}
+                        />
+                        <span style={{ minWidth: 0 }}>
+                          <span className="adm-cell-title">{p.nombre}</span>
+                          <span
+                            className="adm-cell-sub"
+                            style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                          >
+                            {p.email}
+                          </span>
+                        </span>
+                      </span>
+                      {estado(p)}
+                    </div>
+                    <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                      {planBadge(p)}
+                      <span>
+                        <Icon n="eye" size={12} /> {p.pantalla}
+                      </span>
+                      <span className="adm-num">{duracion(p.desde, ahora)}</span>
+                      {p.pestanas > 1 && <span>{p.pestanas} pestañas</span>}
+                    </div>
+                  </>
+                )}
+              />
+            </div>
+          </Panel>
+
+          <Panel icon="eye" title="Dónde están" subtitle="Estudiantes por pantalla, ahora mismo.">
+            {pantallas.length === 0 ? (
+              <EmptyState compact icon="eye" title="Sin estudiantes dentro" />
+            ) : (
+              <BarList
+                label="Estudiantes por pantalla"
+                tone="success"
+                rows={pantallas.slice(0, 10).map((s) => ({
+                  key: s.key,
+                  label: s.key,
+                  value: s.count,
+                }))}
+              />
+            )}
+          </Panel>
+        </div>
       </div>
     </AdminShell>
   );

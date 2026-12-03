@@ -1,0 +1,236 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Revisión de Learning Paths (`/admin/revision-learning-paths`).
+   Página aislada (se abre con recarga completa y sin AdminShell): usa los
+   tokens de `.adm-root` y estas clases `adm-lpr-*` para su marco y para el
+   catálogo de `AdminReviewWorkspace`. El visor nativo de lecciones conserva
+   su propio aspecto dentro de `.adm-lpr-native`.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.adm-root.adm-lpr {
+  display: block;
+  min-height: 100svh;
+}
+.adm-lpr-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--adm-line);
+  background: rgba(3, 10, 24, 0.92);
+}
+.adm-lpr-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.adm-lpr-mark {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--adm-gold-2);
+  background: var(--adm-gold-soft);
+  border: 1px solid var(--adm-line-gold);
+}
+.adm-lpr-brand strong {
+  display: block;
+  color: var(--adm-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.adm-lpr-brand span.adm-lpr-sub {
+  display: block;
+  color: var(--adm-text-3);
+  font-size: 12px;
+}
+.adm-lpr-state {
+  max-width: 640px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+.adm-lpr-alert {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--adm-danger) 35%, transparent);
+  border-left-width: 3px;
+  border-radius: var(--adm-radius);
+  background: color-mix(in srgb, var(--adm-danger) 9%, transparent);
+  color: var(--adm-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.adm-lpr-alert.is-warn {
+  border-color: color-mix(in srgb, var(--adm-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--adm-warning) 8%, transparent);
+}
+.adm-lpr-native {
+  color: #f8f0df;
+  font-size: 16px;
+  line-height: normal;
+  background: #071b31;
+}
+
+/* ───────── Catálogo (AdminReviewWorkspace) ───────── */
+.adm-lpr-main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+.adm-lpr-main > h1 {
+  margin-bottom: 18px;
+}
+.adm-lpr-main > h1:focus {
+  outline: none;
+}
+.adm-lpr-main p {
+  color: var(--adm-text-2);
+  line-height: 1.6;
+}
+.adm-lpr-import {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+.adm-lpr-import p {
+  font-size: 13px;
+}
+.adm-lpr-file {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  padding: 8px;
+  border: 1px dashed var(--adm-line-2);
+  border-radius: var(--adm-radius-sm);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-text-2);
+  font: inherit;
+  font-size: 13px;
+}
+.adm-lpr-file::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 14px;
+  border: 1px solid var(--adm-line-gold);
+  border-radius: 7px;
+  background: var(--adm-gold-soft);
+  color: var(--adm-gold-2);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.adm-lpr-intro {
+  display: grid;
+  gap: 8px;
+  max-width: 820px;
+  margin-bottom: 18px;
+  font-size: 13.5px;
+}
+.adm-lpr-search {
+  display: block;
+  width: 100%;
+  margin: 8px 0 22px;
+}
+.adm-lpr-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.adm-lpr-filter .adm-select {
+  width: auto;
+  flex: 0 1 340px;
+}
+.adm-lpr-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-lpr-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  background: var(--adm-surface);
+  color: var(--adm-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.adm-lpr-card:hover {
+  border-color: var(--adm-line-gold);
+  background: rgba(18, 46, 86, 0.6);
+}
+.adm-lpr-card small {
+  color: var(--adm-gold-2);
+  font-family: var(--adm-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.adm-lpr-card strong {
+  color: var(--adm-text);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.adm-lpr-status {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--adm-neutral)) 35%, transparent);
+  background: color-mix(in srgb, var(--tone, var(--adm-neutral)) 12%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--adm-neutral)) 80%, #fff);
+  font-size: 11px;
+  font-weight: 700;
+}
+.adm-lpr-status.is-published {
+  --tone: var(--adm-success);
+}
+.adm-lpr-status.is-candidate {
+  --tone: var(--adm-info);
+}
+.adm-lpr-status.is-source-pending {
+  --tone: var(--adm-warning);
+}
+.adm-lpr-status.is-incomplete {
+  --tone: var(--adm-danger);
+}
+.adm-lpr-entry {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+}
+.adm-lpr-entry ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--adm-text-2);
+}
+@media (max-width: 560px) {
+  .adm-lpr-bar {
+    padding: 10px 16px;
+  }
+  .adm-lpr-main {
+    padding: 20px 16px 40px;
+  }
+}

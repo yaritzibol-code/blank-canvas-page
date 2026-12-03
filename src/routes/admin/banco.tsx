@@ -1,25 +1,36 @@
 /** Panel Admin — Banco de preguntas (PRD 9.6): carga CSV, CRUD y estados. */
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
 import {
-  AdminShell,
-  Badge,
-  cancelBtnStyle,
-  cardStyle,
-  confirmBtnStyle,
-  CONTENT_STATUS_COLOR,
-  CONTENT_STATUS_LABEL,
-  Flash,
-  inputStyle,
-  labelStyle,
-  Modal,
-  modalSubStyle,
-  modalTitleStyle,
-  primaryBtnStyle,
-  secondaryBtnStyle,
-  useFlash,
-} from "@/components/admin/AdminShell";
+  Button,
+  ConfirmDialog,
+  DataTable,
+  Eyebrow,
+  FilterChip,
+  FormField,
+  IconButton,
+  KpiTile,
+  nextSort,
+  Notice,
+  Pager,
+  Pill,
+  SearchInput,
+  Segmented,
+  SelectInput,
+  TextArea,
+  TextInput,
+  type Column,
+  type SortState,
+} from "@/components/admin/ui";
+import {
+  CheckList,
+  QuestionPreview,
+  StatusPill,
+  WideDialog,
+} from "@/components/admin/ui-extra-content";
+import { shortDate } from "@/lib/admin/admin-presentation";
 import {
   createQuestion,
   deleteQuestion,
@@ -35,9 +46,19 @@ import {
   type QuestionStatus,
   useQuestionBank,
 } from "@/lib/store";
-import { LINEA_AEREA_QUIZZES, capLabel, capituloNombre, chaptersFor } from "@/lib/store/linea-aerea-meta";
+import {
+  LINEA_AEREA_QUIZZES,
+  capLabel,
+  capituloNombre,
+  chaptersFor,
+} from "@/lib/store/linea-aerea-meta";
 import { seccionesDe } from "@/lib/store/linea-aerea-temario";
-import { QuestionImageEditor, prepareQuestionImages, questionImageDrafts, type QuestionImageDraft } from "@/components/admin/QuestionImageEditor";
+import {
+  QuestionImageEditor,
+  prepareQuestionImages,
+  questionImageDrafts,
+  type QuestionImageDraft,
+} from "@/components/admin/QuestionImageEditor";
 
 /** Nombre legible del manual ("ATP", "Jeppesen", "Handbook"...). */
 function fuenteLabel(code?: string): string {
@@ -82,9 +103,34 @@ interface QForm {
 }
 
 const CSV_TEMPLATE =
-  'Pregunta,Opción A,Opción B,Opción C,Respuesta correcta,Explicación\n' +
+  "Pregunta,Opción A,Opción B,Opción C,Respuesta correcta,Explicación\n" +
   '"¿Qué fuerza se opone al avance del avión en vuelo?",Resistencia,Sustentación,Empuje,Resistencia,"La resistencia (drag) actúa en dirección opuesta al movimiento del avión en el aire."\n' +
   '"¿Qué instrumento indica la altitud de presión?",Altímetro,Variómetro,Anemómetro,Altímetro,"El altímetro compara la presión estática exterior con una presión de referencia para indicar altitud."\n';
+
+type EstadoFiltro = "todos" | QuestionStatus | "sin_clasificar";
+const PAGE_SIZE = 50;
+const SOURCE_LABEL: Record<BankQuestion["source"], string> = {
+  import: "Importada",
+  seed: "Semilla",
+  manual: "Manual",
+};
+const TIPO_LABEL: Record<string, string> = {
+  abiertas: "Preguntas abiertas",
+  opcion: "Opción múltiple",
+  con_imagen: "Con imagen",
+  sin_imagen: "Sin imagen",
+};
+const STATUS_OPTIONS: { value: QuestionStatus; label: string }[] = [
+  { value: "borrador", label: "Borrador" },
+  { value: "publicada", label: "Publicada" },
+  { value: "oculta", label: "Oculta" },
+];
+
+const conLamina = (x: BankQuestion) => Array.isArray(x.imagenes) && x.imagenes.length > 0;
+const esAbierta = (x: BankQuestion) => x.tipo === "abierta";
+const excerpt = (s: string, n = 120) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+const snapshotOf = (f: QForm | null, imgs: QuestionImageDraft[]) =>
+  JSON.stringify([f, imgs.map((d) => d.file ?? d.name)]);
 
 function AdminBancoPage() {
   const { q: searchQ } = Route.useSearch();
@@ -96,8 +142,11 @@ function AdminBancoPage() {
   const [fCap, setFCap] = useState("todos");
   /** Tipo de reactivo: todas · abiertas · opción múltiple · con lámina · sin lámina. */
   const [fTipo, setFTipo] = useState("todas");
+  const [fMateria, setFMateria] = useState("todas");
+  const [fEstado, setFEstado] = useState<EstadoFiltro>("todos");
+  const [sort, setSort] = useState<SortState>({ key: "actualizada", dir: "desc" });
+  const [page, setPage] = useState(0);
 
-  const [limit, setLimit] = useState(60);
   const [importResult, setImportResult] = useState<CsvImportResult | null>(null);
 
   const [editId, setEditId] = useState<string | null>(null);
@@ -106,6 +155,11 @@ function AdminBancoPage() {
   const [images, setImages] = useState<QuestionImageDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  /** Instantánea al abrir el editor, para avisar antes de descartar cambios. */
+  const [openedAs, setOpenedAs] = useState("");
+  const [tried, setTried] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [toDelete, setToDelete] = useState<BankQuestion | null>(null);
 
   // Si llega ?q= (p. ej. desde Soporte), prefiltra la búsqueda.
   useEffect(() => {
@@ -114,7 +168,7 @@ function AdminBancoPage() {
 
   // Se relee al volver al banco pasados 2 min (cambios desde otra pestaña o
   // desde Soporte); lo que se esté guardando aquí no se pisa.
-  useQuestionBank({ all: true }, 120_000);
+  const ready = useQuestionBank({ all: true }, 120_000);
   const questions = useStore(getQuestions);
 
   const total = questions.length;
@@ -124,17 +178,22 @@ function AdminBancoPage() {
   const sinClasificar = questions.filter((x) => x.materia === "" && !x.fuente).length;
 
   /*
-   * Tres filtros y nada más: cuestionario (manual), bloque del temario y tipo
-   * de reactivo (abiertas / con lámina). Se arman con lo que REALMENTE hay en
-   * el banco unido al catálogo, así un manual nuevo aparece solo.
+   * Filtros: cuestionario (manual), bloque del temario, materia, tipo de
+   * reactivo y estado. Se arman con lo que REALMENTE hay en el banco unido al
+   * catálogo, así un manual nuevo aparece solo.
    */
-
-
-  const fuentesEnBanco = [...new Set(questions.map((x) => x.fuente).filter(Boolean) as string[])].sort();
+  const fuentesEnBanco = [
+    ...new Set(questions.map((x) => x.fuente).filter(Boolean) as string[]),
+  ].sort();
   const fuenteOpts = [
     ...fuentesEnBanco.map((code) => ({ value: code, label: `${fuenteLabel(code)} (${code})` })),
-    ...LINEA_AEREA_QUIZZES.filter((q) => !fuentesEnBanco.includes(q.code)).map((q) => ({ value: q.code, label: `${q.titulo} (${q.code})` })),
-    ...(fuentesEnBanco.includes("LAOF") ? [] : [{ value: "LAOF", label: "Guía oficial Línea Aérea (LAOF)" }]),
+    ...LINEA_AEREA_QUIZZES.filter((q) => !fuentesEnBanco.includes(q.code)).map((q) => ({
+      value: q.code,
+      label: `${q.titulo} (${q.code})`,
+    })),
+    ...(fuentesEnBanco.includes("LAOF")
+      ? []
+      : [{ value: "LAOF", label: "Guía oficial Línea Aérea (LAOF)" }]),
   ];
 
   // Capítulos: los del catálogo del manual (temario) + cualquiera que exista en
@@ -153,9 +212,6 @@ function AdminBancoPage() {
     titulo: chaptersFor(fFuente).find((c) => c.num === num)?.titulo ?? "",
   }));
 
-  const conLamina = (x: BankQuestion) => Array.isArray(x.imagenes) && x.imagenes.length > 0;
-  const esAbierta = (x: BankQuestion) => x.tipo === "abierta";
-
   const t = query.trim().toLowerCase();
   const filtered = questions
     .filter((x) => {
@@ -166,12 +222,22 @@ function AdminBancoPage() {
       if (fTipo === "opcion" && esAbierta(x)) return false;
       if (fTipo === "con_imagen" && !conLamina(x)) return false;
       if (fTipo === "sin_imagen" && conLamina(x)) return false;
+      if (fMateria !== "todas" && x.materia !== fMateria) return false;
+      if (fEstado === "sin_clasificar" && !(x.materia === "" && !x.fuente)) return false;
+      if (fEstado !== "todos" && fEstado !== "sin_clasificar" && x.status !== fEstado) return false;
       if (t && !(x.text.toLowerCase().includes(t) || x.id.toLowerCase().includes(t))) return false;
       return true;
     })
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
-
+    .sort((a, b) =>
+      sort.key === "pregunta"
+        ? a.text.localeCompare(b.text, "es") * (sort.dir === "asc" ? 1 : -1)
+        : sort.dir === "asc"
+          ? a.updatedAt.localeCompare(b.updatedAt)
+          : b.updatedAt.localeCompare(a.updatedAt),
+    );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageSafe = Math.min(page, totalPages - 1);
+  const visibles = filtered.slice(pageSafe * PAGE_SIZE, (pageSafe + 1) * PAGE_SIZE);
 
   /**
    * Avisa sólo cuando la nube confirmó el cambio. Antes el aviso salía de
@@ -207,7 +273,7 @@ function AdminBancoPage() {
   };
 
   const downloadTemplate = () => {
-    const blob = new Blob(["\ufeff" + CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["﻿" + CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -219,24 +285,58 @@ function AdminBancoPage() {
   /* ───────── CRUD ───────── */
 
   const openNew = () => {
+    const f: QForm = {
+      text: "",
+      materia: "",
+      options: ["", "", ""],
+      correctIndex: 0,
+      explanation: "",
+      cite: "",
+      status: "borrador",
+    };
     setEditId(null);
-    setForm({ text: "", materia: "", options: ["", "", ""], correctIndex: 0, explanation: "", cite: "", status: "borrador" });
+    setForm(f);
     setFormErr(null);
     setImages([]);
+    setOpenedAs(snapshotOf(f, []));
+    setTried(false);
   };
 
   const openEdit = (x: BankQuestion) => {
-    setEditId(x.id);
-    setForm({
-      text: x.text, materia: x.materia, options: [...x.options], correctIndex: x.correctIndex, explanation: x.explanation, cite: x.cite, status: x.status,
+    const f: QForm = {
+      text: x.text,
+      materia: x.materia,
+      options: [...x.options],
+      correctIndex: x.correctIndex,
+      explanation: x.explanation,
+      cite: x.cite,
+      status: x.status,
       ...(x.fuente ? { fuente: x.fuente, capitulo: x.capitulo, seccion: x.seccion } : {}),
-    });
+    };
+    const imgs = questionImageDrafts(x.imagenes);
+    setEditId(x.id);
+    setForm(f);
     setFormErr(null);
-    setImages(questionImageDrafts(x.imagenes));
+    setImages(imgs);
+    setOpenedAs(snapshotOf(f, imgs));
+    setTried(false);
+  };
+
+  const closeEditor = () => {
+    setForm(null);
+    setEditId(null);
+    setConfirmDiscard(false);
+  };
+  const dirty = !!form && snapshotOf(form, images) !== openedAs;
+  const requestClose = () => {
+    if (savingRef.current) return;
+    if (dirty) setConfirmDiscard(true);
+    else closeEditor();
   };
 
   const saveForm = async () => {
     if (!form || savingRef.current) return;
+    setTried(true);
     const opts = form.options.map((o) => o.trim());
     const kept = opts.filter((o) => o !== "");
     if (!form.text.trim()) return setFormErr("La pregunta necesita texto.");
@@ -320,273 +420,911 @@ function AdminBancoPage() {
     confirmarGuardado(next === "publicada" ? "Pregunta publicada" : "Pregunta oculta");
   };
 
+  /** Se llama desde el diálogo de confirmación: la acción no se puede deshacer. */
   const remove = (x: BankQuestion) => {
-    if (window.confirm("¿Eliminar esta pregunta? Esta acción no se puede deshacer.")) {
-      deleteQuestion(x.id);
-      confirmarGuardado("Pregunta eliminada", true);
-    }
+    deleteQuestion(x.id);
+    confirmarGuardado("Pregunta eliminada", true);
   };
 
-  const stats = [
-    { lab: "Total", num: total, color: "#B8C5DA" },
-    { lab: "Publicadas", num: publicadas, color: "#2ecc71" },
-    { lab: "Borrador", num: borrador, color: "#f39c12" },
-    { lab: "Ocultas", num: ocultas, color: "#93A4BF" },
-    { lab: "Sin clasificar", num: sinClasificar, color: "#6C0820" },
+  /* ───────── Filtros activos ───────── */
+
+  const resetPage = () => setPage(0);
+  const chips: { key: string; label: string; clear: () => void }[] = [
+    ...(fFuente !== "todos"
+      ? [
+          {
+            key: "fuente",
+            label:
+              fFuente === "CIAAC"
+                ? "CIAAC (sin manual)"
+                : (fuenteOpts.find((f) => f.value === fFuente)?.label ?? fFuente),
+            clear: () => {
+              setFFuente("todos");
+              setFCap("todos");
+            },
+          },
+        ]
+      : []),
+    ...(fCap !== "todos"
+      ? [{ key: "cap", label: `${capLabel(fFuente)} ${fCap}`, clear: () => setFCap("todos") }]
+      : []),
+    ...(fMateria !== "todas"
+      ? [
+          {
+            key: "materia",
+            label: materiaBySlug(fMateria)?.name ?? fMateria,
+            clear: () => setFMateria("todas"),
+          },
+        ]
+      : []),
+    ...(fTipo !== "todas"
+      ? [{ key: "tipo", label: TIPO_LABEL[fTipo] ?? fTipo, clear: () => setFTipo("todas") }]
+      : []),
+  ];
+  const filtersActive = chips.length > 0 || t !== "" || fEstado !== "todos";
+  const clearAll = () => {
+    setQuery("");
+    setFFuente("todos");
+    setFCap("todos");
+    setFMateria("todas");
+    setFTipo("todas");
+    setFEstado("todos");
+    resetPage();
+  };
+
+  const estados: {
+    value: EstadoFiltro;
+    label: string;
+    count: number;
+    tone: "gold" | "success" | "warning" | "neutral" | "danger";
+    icon: "list" | "eye" | "pencil" | "eyeOff" | "alert";
+    hint: string;
+  }[] = [
+    {
+      value: "todos",
+      label: "Total",
+      count: total,
+      tone: "gold",
+      icon: "list",
+      hint: "Todo el banco",
+    },
+    {
+      value: "publicada",
+      label: "Publicadas",
+      count: publicadas,
+      tone: "success",
+      icon: "eye",
+      hint: "Visibles para alumnas",
+    },
+    {
+      value: "borrador",
+      label: "Borrador",
+      count: borrador,
+      tone: "warning",
+      icon: "pencil",
+      hint: "En preparación",
+    },
+    {
+      value: "oculta",
+      label: "Ocultas",
+      count: ocultas,
+      tone: "neutral",
+      icon: "eyeOff",
+      hint: "Retiradas",
+    },
+    {
+      value: "sin_clasificar",
+      label: "Sin clasificar",
+      count: sinClasificar,
+      tone: sinClasificar > 0 ? "danger" : "neutral",
+      icon: "alert",
+      hint: "Sin materia ni manual",
+    },
   ];
 
-  return (
-    <AdminShell title="Banco de preguntas" active="banco">
-      <Flash flash={flash} />
-      <input ref={fileRef} type="file" accept=".csv,.txt" onChange={onFile} style={{ display: "none" }} />
+  /* ───────── Tabla ───────── */
 
-      {/* Header: stats + acciones */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 12, marginBottom: 16 }}>
-        {stats.map((s) => (
-          <div key={s.lab} style={{ ...cardStyle, padding: "14px 16px" }}>
-            <div style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontSize: "1.3rem", fontWeight: 900, color: s.color, lineHeight: 1.1 }}>{s.num}</div>
-            <div style={{ fontSize: ".7rem", color: "#93A4BF", marginTop: 2 }}>{s.lab}</div>
-          </div>
-        ))}
-      </div>
+  const rowActions = (x: BankQuestion) => (
+    <span className="adm-qb-actions">
+      <IconButton
+        icon="pencil"
+        size="sm"
+        label={`Editar pregunta ${x.id}`}
+        data-qa="edit-question"
+        onClick={() => openEdit(x)}
+      />
+      <IconButton
+        icon={x.status === "publicada" ? "eyeOff" : "eye"}
+        size="sm"
+        label={x.status === "publicada" ? `Ocultar pregunta ${x.id}` : `Publicar pregunta ${x.id}`}
+        onClick={() => toggleStatus(x)}
+      />
+      <IconButton
+        icon="trash"
+        size="sm"
+        className="is-danger"
+        label={`Eliminar pregunta ${x.id}`}
+        onClick={() => setToDelete(x)}
+      />
+    </span>
+  );
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <button onClick={openNew} style={primaryBtnStyle}><Icon n="plus" size={15} /> Crear pregunta nueva</button>
-        <button onClick={() => fileRef.current?.click()} style={secondaryBtnStyle}><Icon n="upload" size={15} /> Subir archivo (CSV)</button>
-        <button onClick={downloadTemplate} style={{ background: "none", border: "none", color: "#B8C5DA", fontSize: ".78rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", display: "inline-flex", alignItems: "center", gap: 5, padding: "8px 4px" }}>
-          <Icon n="download" size={15} /> Descargar plantilla
-        </button>
-      </div>
-      <p style={{ fontSize: ".74rem", color: "#93A4BF", marginBottom: 16, display: "flex", alignItems: "center", gap: 6 }}>
-        <Icon n="info" size={14} /> ¿Tu archivo está en Excel? Guárdalo como CSV (UTF-8) antes de subirlo.
-      </p>
-
-      {/* Resultado de importación */}
-      {importResult && (
-        <div style={{ background: importResult.errors.length > 0 ? "rgba(243,156,18,.06)" : "rgba(46,204,113,.06)", border: `2px solid ${importResult.errors.length > 0 ? "rgba(243,156,18,.25)" : "rgba(46,204,113,.25)"}`, borderRadius: 12, padding: "14px 16px", marginBottom: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: importResult.errors.length > 0 ? 8 : 0 }}>
-            <Icon n={importResult.errors.length > 0 ? "alert" : "checkCircle"} size={18} color={importResult.errors.length > 0 ? "#f39c12" : "#2ecc71"} />
-            <span style={{ fontSize: ".85rem", fontWeight: 700, color: "#FFFFFF" }}>
-              {importResult.imported} {importResult.imported === 1 ? "pregunta importada" : "preguntas importadas"}
-              {importResult.errors.length > 0 && ` · ${importResult.errors.length} ${importResult.errors.length === 1 ? "fila con error" : "filas con error"}`}
-            </span>
-            <button onClick={() => setImportResult(null)} style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "#93A4BF", padding: 2 }}><Icon n="close" size={15} /></button>
-          </div>
-          {importResult.errors.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 160, overflowY: "auto" }}>
-              {importResult.errors.map((er, i) => (
-                <div key={i} style={{ fontSize: ".76rem", color: "#a05252" }}>Fila {er.row}: {er.error}</div>
-              ))}
-            </div>
-          )}
-          {importResult.imported > 0 && (
-            <p style={{ fontSize: ".74rem", color: "#93A4BF", marginTop: 6 }}>Las preguntas importadas quedan en borrador y sin clasificar: asígnales materia y publícalas.</p>
-          )}
-        </div>
+  const tags = (x: BankQuestion) => (
+    <>
+      {esAbierta(x) && (
+        <Pill size="sm" tone="success" icon="pencil">
+          Abierta
+        </Pill>
       )}
+      {conLamina(x) && (
+        <Pill size="sm" tone="info" icon="eye">
+          Con imagen
+        </Pill>
+      )}
+    </>
+  );
 
-      {/* Filtros */}
-      <div style={{ ...cardStyle, marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-        <div style={{ position: "relative", flex: "1 1 220px", minWidth: 180 }}>
-          <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "#93A4BF" }}><Icon n="search" size={15} /></span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por texto o ID de la pregunta..." style={{ ...inputStyle, paddingLeft: 34 }} />
-        </div>
-        <select
-          value={fFuente}
-          onChange={(e) => { setFFuente(e.target.value); setFCap("todos"); }}
-          style={{ ...inputStyle, width: "auto", minWidth: 200 }}
-        >
-          <option value="todos">Cuestionario: todos</option>
-          <option value="CIAAC">CIAAC (sin manual)</option>
-          {fuenteOpts.map((f) => (
-            <option key={f.value} value={f.value}>{f.label}</option>
-          ))}
-        </select>
-        {capOpts.length > 0 && (
-          <select
-            value={fCap}
-            onChange={(e) => setFCap(e.target.value)}
-            style={{ ...inputStyle, width: "auto", minWidth: 220 }}
+  const columns: Column<BankQuestion>[] = [
+    {
+      key: "pregunta",
+      header: "Pregunta",
+      sortable: true,
+      wrap: true,
+      cell: (x) => (
+        <span style={{ display: "block", minWidth: 280, maxWidth: 560 }}>
+          <span className="adm-qb-qtext" title={x.text}>
+            {x.text}
+          </span>
+          <span className="adm-cell-sub">
+            <span className="adm-qb-id">{x.id}</span> · {x.options.length} opciones ·{" "}
+            {SOURCE_LABEL[x.source] ?? x.source}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "catalogo",
+      header: "Catálogo",
+      wrap: true,
+      cell: (x) => (
+        <span style={{ display: "block", maxWidth: 240 }}>
+          <span
+            className="adm-cell-title"
+            style={{
+              fontWeight: 600,
+              color: x.fuente || x.materia ? undefined : "var(--adm-danger)",
+            }}
           >
-            <option value="todos">Bloque: todos</option>
-            {capOpts.map((c) => (
-              <option key={c.num} value={String(c.num)}>{capLabel(fFuente)} {c.num}{c.titulo ? ` · ${c.titulo}` : ""}</option>
-            ))}
-          </select>
-        )}
-        <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} style={{ ...inputStyle, width: "auto", minWidth: 190 }}>
-          <option value="todas">Tipo: todas</option>
-          <option value="abiertas">Preguntas abiertas</option>
-          <option value="opcion">Opción múltiple</option>
-          <option value="con_imagen">Con imagen</option>
-          <option value="sin_imagen">Sin imagen</option>
-        </select>
+            {x.fuente ? fuenteLabel(x.fuente) : catalogoLabel(x)}
+          </span>
+          <span className="adm-cell-sub" style={{ whiteSpace: "normal" }}>
+            {x.fuente
+              ? [
+                  x.capitulo !== undefined && x.capitulo !== null
+                    ? `${capLabel(x.fuente)} ${x.capitulo}${x.capituloTitulo ? ` ${x.capituloTitulo}` : ""}`
+                    : null,
+                  x.seccion,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || x.fuente
+              : x.materia
+                ? "CIAAC"
+                : "Asigna materia o manual"}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "tipo",
+      header: "Tipo",
+      cell: (x) =>
+        esAbierta(x) || conLamina(x) ? (
+          <span className="adm-qb-tags">{tags(x)}</span>
+        ) : (
+          <span className="adm-muted" title="Opción múltiple sin imagen">
+            —
+          </span>
+        ),
+    },
+    { key: "estado", header: "Estado", cell: (x) => <StatusPill status={x.status} /> },
+    {
+      key: "actualizada",
+      header: "Actualizada",
+      sortable: true,
+      cell: (x) => (
+        <span className="adm-num" style={{ fontSize: 12 }} title={x.updatedAt}>
+          {shortDate(x.updatedAt)}
+        </span>
+      ),
+    },
+    {
+      key: "acciones",
+      header: "Acciones",
+      srHeader: true,
+      align: "right",
+      stopRowClick: true,
+      cell: rowActions,
+    },
+  ];
 
+  /* ───────── Editor ───────── */
 
-      </div>
+  const optsTrim = form ? form.options.map((o) => o.trim()) : [];
+  const checks = form
+    ? [
+        { id: "texto", label: "El enunciado tiene texto", ok: !!form.text.trim() },
+        {
+          id: "opciones",
+          label: "Al menos 2 opciones con texto",
+          ok: optsTrim.filter(Boolean).length >= 2,
+        },
+        {
+          id: "correcta",
+          label: "La respuesta correcta tiene texto",
+          ok: !!optsTrim[form.correctIndex],
+        },
+        { id: "explicacion", label: "Explicación escrita", ok: !!form.explanation.trim() },
+      ]
+    : [];
+  const pending = checks.filter((c) => !c.ok).length;
+  const editing = editId ? questions.find((x) => x.id === editId) : undefined;
+  const secciones = form?.fuente ? seccionesDe(form.fuente, form.capitulo) : [];
 
-      <div style={{ fontSize: ".76rem", color: "#93A4BF", marginBottom: 10 }}>{filtered.length} de {total} preguntas</div>
+  return (
+    <AdminShell
+      title="Banco de preguntas"
+      active="banco"
+      maxWidth={1360}
+      description="Busca, filtra y corrige los reactivos de CIAAC y de los manuales de Línea Aérea. Lo publicado es lo que ven las alumnas; las preguntas importadas por CSV quedan en borrador."
+      actions={
+        <>
+          <Button variant="ghost" icon="download" onClick={downloadTemplate}>
+            Plantilla CSV
+          </Button>
+          <Button
+            icon="upload"
+            onClick={() => fileRef.current?.click()}
+            title="¿Tu archivo está en Excel? Guárdalo como CSV (UTF-8) antes de subirlo."
+          >
+            Importar CSV
+          </Button>
+          <Button variant="primary" icon="plus" onClick={openNew}>
+            Nueva pregunta
+          </Button>
+        </>
+      }
+    >
+      <Flash flash={flash} />
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,.txt"
+        onChange={onFile}
+        style={{ display: "none" }}
+        aria-label="Archivo CSV de preguntas"
+      />
 
-      {/* Lista */}
-      <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
-        {filtered.length === 0 && (
-          <p style={{ fontSize: ".82rem", color: "#93A4BF", padding: "24px 20px", textAlign: "center" }}>No hay preguntas que coincidan con los filtros.</p>
-        )}
-        {filtered.slice(0, limit).map((x, i) => (
-          <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", borderBottom: i < Math.min(filtered.length, limit) - 1 ? "1px solid rgba(61,93,145,.06)" : undefined, flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-              <div style={{ fontSize: ".82rem", fontWeight: 600, color: "#FFFFFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.text}</div>
-              <div style={{ fontSize: ".68rem", color: "#93A4BF", marginTop: 1 }}>{x.options.length} opciones · {x.source === "import" ? "Importada" : x.source === "seed" ? "Semilla" : "Manual"}
-                {x.fuente ? ` · ${x.fuente}` : ""}{x.seccion ? ` · ${x.seccion}` : ""}</div>
-            </div>
-            <Badge text={catalogoLabel(x)} color={x.fuente ? "#6C0820" : x.materia ? "#C7A052" : "#93A4BF"} />
-            {esAbierta(x) && <Badge text="Abierta" color="#2ecc71" />}
-            {conLamina(x) && <Badge text="Con imagen" color="#3B82F6" />}
-            <Badge text={CONTENT_STATUS_LABEL[x.status] ?? x.status} color={CONTENT_STATUS_COLOR[x.status] ?? "#C7A052"} />
-            <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-              <button onClick={() => openEdit(x)} title="Editar" style={{ padding: "6px 10px", background: "#0A1B33", color: "#B8C5DA", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".72rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <Icon n="pencil" size={13} /> Editar
-              </button>
-              <button onClick={() => toggleStatus(x)} title={x.status === "publicada" ? "Ocultar" : "Publicar"} style={{ padding: "6px 10px", background: "#0A1B33", color: x.status === "publicada" ? "#93A4BF" : "#2ecc71", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".72rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <Icon n={x.status === "publicada" ? "eyeOff" : "eye"} size={13} /> {x.status === "publicada" ? "Ocultar" : "Publicar"}
-              </button>
-              <button onClick={() => remove(x)} title="Eliminar" style={{ padding: "6px 10px", background: "#0A1B33", color: "#e74c3c", border: "2px solid rgba(199,160,82,.28)", borderRadius: 8, fontSize: ".72rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <Icon n="trash" size={13} />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {filtered.length > limit && (
-        <div style={{ textAlign: "center", marginTop: 12 }}>
-          <button onClick={() => setLimit((l) => l + 60)} style={secondaryBtnStyle}>Mostrar más ({filtered.length - limit} restantes)</button>
-        </div>
-      )}
-
-      {/* Modal crear/editar */}
-      <Modal open={!!form} onClose={() => { if (!savingRef.current) setForm(null); }} maxWidth={560}>
-        {form && (
-          <>
-            <h2 style={modalTitleStyle}><Icon n={editId ? "pencil" : "plus"} size={20} color="#6C0820" /> {editId ? "Editar pregunta" : "Crear pregunta nueva"}</h2>
-            <p style={modalSubStyle}>La pregunta necesita texto, mínimo 2 opciones, una respuesta correcta marcada y explicación.</p>
-
-            <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Pregunta</label>
-              <textarea value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} rows={3} style={{ ...inputStyle, resize: "vertical" }} placeholder="Escribe la pregunta..." />
-            </div>
-
-            <QuestionImageEditor drafts={images} fuente={form.fuente} disabled={saving} onChange={setImages} />
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Materia</label>
-              <select value={form.materia} onChange={(e) => setForm({ ...form, materia: e.target.value })} style={inputStyle}>
-                <option value="">Sin clasificar</option>
-                {MATERIAS_DEF.map((m) => (
-                  <option key={m.slug} value={m.slug}>{m.name}</option>
+      <div className="adm-stack">
+        {/* Resultado de importación */}
+        {importResult && (
+          <Notice
+            tone={importResult.errors.length > 0 ? "warn" : "ok"}
+            title={`${importResult.imported} ${importResult.imported === 1 ? "pregunta importada" : "preguntas importadas"}${
+              importResult.errors.length > 0
+                ? ` · ${importResult.errors.length} ${importResult.errors.length === 1 ? "fila con error" : "filas con error"}`
+                : ""
+            }`}
+            action={
+              <IconButton
+                icon="close"
+                size="sm"
+                ghost
+                label="Cerrar resultado de la importación"
+                onClick={() => setImportResult(null)}
+              />
+            }
+          >
+            {importResult.imported > 0 && (
+              <p style={{ marginTop: 2 }}>
+                Las preguntas importadas quedan en borrador y sin clasificar: asígnales materia y
+                publícalas.
+              </p>
+            )}
+            {importResult.errors.length > 0 && (
+              <ul
+                style={{
+                  margin: "8px 0 0",
+                  paddingLeft: 18,
+                  maxHeight: 160,
+                  overflowY: "auto",
+                  fontSize: 12.5,
+                }}
+              >
+                {importResult.errors.map((er, i) => (
+                  <li key={i}>
+                    <span className="adm-num">Fila {er.row}</span>: {er.error}
+                  </li>
                 ))}
-              </select>
-            </div>
+              </ul>
+            )}
+          </Notice>
+        )}
 
-            {form.fuente && chaptersFor(form.fuente).length > 0 && (
-              <div style={{ marginBottom: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <div>
-                  <label style={labelStyle}>{capLabel(form.fuente)} del temario · {form.fuente}</label>
-                  <select
-                    value={form.capitulo ?? ""}
-                    onChange={(e) => setForm({ ...form, capitulo: e.target.value === "" ? undefined : Number(e.target.value), seccion: undefined })}
-                    style={inputStyle}
-                  >
-                    <option value="">Sin capítulo</option>
-                    {chaptersFor(form.fuente).map((c) => (
-                      <option key={c.num} value={c.num}>{capLabel(form.fuente)} {c.num} · {c.titulo}</option>
-                    ))}
-                  </select>
+        {/* Estados: también son filtros */}
+        <div className="adm-rail" role="group" aria-label="Filtrar por estado">
+          {estados.map((s) => (
+            <KpiTile
+              key={s.value}
+              compact
+              icon={s.icon}
+              tone={s.tone}
+              label={s.label}
+              value={!ready && total === 0 ? "…" : s.count.toLocaleString("es-MX")}
+              hint={s.hint}
+              active={fEstado === s.value}
+              onClick={() => {
+                setFEstado(s.value);
+                resetPage();
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="adm-filter-panel adm-x-fit">
+          <div className="adm-toolbar">
+            <SearchInput
+              className="adm-grow"
+              value={query}
+              onChange={(v) => {
+                setQuery(v);
+                resetPage();
+              }}
+              placeholder="Buscar por texto o ID de la pregunta"
+              label="Buscar preguntas"
+            />
+            <SelectInput
+              value={fFuente}
+              aria-label="Cuestionario o banco"
+              onChange={(e) => {
+                setFFuente(e.target.value);
+                setFCap("todos");
+                resetPage();
+              }}
+              style={{ width: "auto", flex: "1 1 220px", maxWidth: 320 }}
+            >
+              <option value="todos">Banco: todos</option>
+              <option value="CIAAC">CIAAC (sin manual)</option>
+              {fuenteOpts.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </SelectInput>
+          </div>
+          <div className="adm-filter-extra">
+            {capOpts.length > 0 && (
+              <SelectInput
+                value={fCap}
+                aria-label="Bloque o capítulo del temario"
+                onChange={(e) => {
+                  setFCap(e.target.value);
+                  resetPage();
+                }}
+              >
+                <option value="todos">Bloque: todos</option>
+                {capOpts.map((c) => (
+                  <option key={c.num} value={String(c.num)}>
+                    {capLabel(fFuente)} {c.num}
+                    {c.titulo ? ` · ${c.titulo}` : ""}
+                  </option>
+                ))}
+              </SelectInput>
+            )}
+            <SelectInput
+              value={fMateria}
+              aria-label="Materia"
+              onChange={(e) => {
+                setFMateria(e.target.value);
+                resetPage();
+              }}
+            >
+              <option value="todas">Materia: todas</option>
+              {MATERIAS_DEF.map((m) => (
+                <option key={m.slug} value={m.slug}>
+                  {m.name}
+                </option>
+              ))}
+            </SelectInput>
+            <SelectInput
+              value={fTipo}
+              aria-label="Tipo de reactivo"
+              onChange={(e) => {
+                setFTipo(e.target.value);
+                resetPage();
+              }}
+            >
+              <option value="todas">Tipo: todas</option>
+              <option value="abiertas">Preguntas abiertas</option>
+              <option value="opcion">Opción múltiple</option>
+              <option value="con_imagen">Con imagen</option>
+              <option value="sin_imagen">Sin imagen</option>
+            </SelectInput>
+          </div>
+        </div>
+
+        <div className="adm-result-line">
+          <span aria-live="polite">
+            <strong>{filtered.length.toLocaleString("es-MX")}</strong> de{" "}
+            <strong>{total.toLocaleString("es-MX")}</strong> preguntas
+          </span>
+          {chips.map((c) => (
+            <FilterChip
+              key={c.key}
+              onRemove={() => {
+                c.clear();
+                resetPage();
+              }}
+            >
+              {c.label}
+            </FilterChip>
+          ))}
+          {filtersActive && (
+            <Button size="sm" variant="ghost" onClick={clearAll}>
+              Limpiar filtros
+            </Button>
+          )}
+        </div>
+
+        <div>
+          <DataTable
+            caption="Preguntas del banco"
+            dense
+            columns={columns}
+            rows={visibles}
+            rowKey={(x) => x.id}
+            sort={sort}
+            onSort={(key) => {
+              setSort(nextSort(sort, key, key === "pregunta" ? "asc" : "desc"));
+              resetPage();
+            }}
+            onRowClick={openEdit}
+            rowLabel={(x) => `Editar pregunta: ${excerpt(x.text, 80)}`}
+            selectedKey={form ? editId : null}
+            loading={!ready && total === 0}
+            minWidth={1000}
+            empty={{
+              icon: "help",
+              title: total === 0 ? "El banco está vacío" : "Ninguna pregunta coincide",
+              text:
+                total === 0
+                  ? "Crea una pregunta o importa un CSV con la plantilla."
+                  : "Prueba con otra búsqueda o quita algún filtro.",
+              action:
+                total === 0 ? (
+                  <Button variant="primary" icon="plus" onClick={openNew}>
+                    Nueva pregunta
+                  </Button>
+                ) : filtersActive ? (
+                  <Button size="sm" onClick={clearAll}>
+                    Limpiar filtros
+                  </Button>
+                ) : undefined,
+            }}
+            renderCard={(x) => (
+              <>
+                <span className="adm-qb-qtext" style={{ WebkitLineClamp: 3 }}>
+                  {x.text}
+                </span>
+                <div className="adm-card-row-meta" style={{ alignItems: "center" }}>
+                  <StatusPill status={x.status} />
+                  {tags(x)}
+                  <span>{catalogoLabel(x)}</span>
                 </div>
-                <div>
-                  <label style={labelStyle}>Sección</label>
-                  <select
-                    value={form.seccion ?? ""}
-                    onChange={(e) => setForm({ ...form, seccion: e.target.value || undefined })}
-                    disabled={seccionesDe(form.fuente, form.capitulo).length === 0 && !form.seccion}
-                    style={inputStyle}
-                  >
-                    <option value="">Sin sección</option>
-                    {/* La sección actual se conserva aunque ya no esté en el temario. */}
-                    {form.seccion && !seccionesDe(form.fuente, form.capitulo).includes(form.seccion) && (
-                      <option value={form.seccion}>{form.seccion} (fuera del temario)</option>
-                    )}
-                    {seccionesDe(form.fuente, form.capitulo).map((sec) => (
-                      <option key={sec} value={sec}>{sec}</option>
-                    ))}
-                  </select>
+                <div
+                  className="adm-card-row-meta"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    paddingTop: 10,
+                    borderTop: "1px solid var(--adm-line)",
+                  }}
+                >
+                  <span className="adm-qb-id">{x.id}</span>
+                  <span onClick={(e) => e.stopPropagation()}>{rowActions(x)}</span>
+                </div>
+              </>
+            )}
+          />
+          <Pager
+            page={pageSafe}
+            totalPages={totalPages}
+            onPage={setPage}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+            noun="preguntas"
+          />
+        </div>
+      </div>
+
+      {/* Editor crear/editar */}
+      <WideDialog
+        open={!!form}
+        onClose={requestClose}
+        icon={editId ? "pencil" : "plus"}
+        title={editId ? "Editar pregunta" : "Nueva pregunta"}
+        description="Lo que escribas se refleja en la vista previa. Nada se guarda hasta pulsar Guardar."
+        meta={
+          form && (
+            <>
+              {editId && (
+                <Pill size="sm" tone="neutral" mono>
+                  {editId}
+                </Pill>
+              )}
+              {form.fuente && (
+                <Pill size="sm" tone="violet" icon="plane">
+                  {fuenteLabel(form.fuente)}
+                </Pill>
+              )}
+              {editing && (
+                <Pill size="sm" tone="neutral">
+                  {SOURCE_LABEL[editing.source] ?? editing.source} · actualizada{" "}
+                  {shortDate(editing.updatedAt)}
+                </Pill>
+              )}
+              {dirty && (
+                <Pill size="sm" tone="gold" dot>
+                  Cambios sin guardar
+                </Pill>
+              )}
+            </>
+          )
+        }
+        footer={
+          form && (
+            <div className="adm-qe-foot">
+              <span className="adm-qe-foot-hint">
+                {pending > 0 ? (
+                  <>
+                    <Icon n="info" size={14} />
+                    {pending === 1 ? "Falta 1 requisito" : `Faltan ${pending} requisitos`} para
+                    guardar
+                  </>
+                ) : (
+                  <>
+                    <Icon n="checkCircle" size={14} color="var(--adm-success)" /> Lista para guardar
+                    <span className="adm-qe-foot-kbd">
+                      · <kbd className="adm-kbd">Ctrl</kbd>+<kbd className="adm-kbd">Enter</kbd>
+                    </span>
+                  </>
+                )}
+              </span>
+              {editing && (
+                <Button
+                  variant="danger"
+                  icon="trash"
+                  disabled={saving}
+                  onClick={() => setToDelete(editing)}
+                >
+                  Eliminar
+                </Button>
+              )}
+              <Button disabled={saving} onClick={requestClose}>
+                Cancelar
+              </Button>
+              <Button
+                variant="primary"
+                icon="check"
+                loading={saving}
+                onClick={() => void saveForm()}
+              >
+                {saving ? "Guardando…" : "Guardar pregunta"}
+              </Button>
+            </div>
+          )
+        }
+      >
+        {form && (
+          <div
+            className="adm-qe-grid"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                void saveForm();
+              }
+            }}
+          >
+            <fieldset
+              disabled={saving}
+              className="adm-qe-form"
+              style={{ border: 0, margin: 0, minWidth: 0 }}
+            >
+              <legend className="adm-sr-only">Contenido de la pregunta</legend>
+
+              {formErr && (
+                <Notice tone="error" title="No se guardó" style={{ marginBottom: 14 }}>
+                  {formErr}
+                </Notice>
+              )}
+              {editing && esAbierta(editing) && (
+                <Notice tone="info" style={{ marginBottom: 14 }}>
+                  Pregunta abierta: la alumna escribe la respuesta. La opción A es la respuesta
+                  modelo.
+                </Notice>
+              )}
+
+              <div className="adm-qe-group is-first">
+                <FormField
+                  label="Enunciado"
+                  htmlFor="qe-text"
+                  required
+                  error={tried && !form.text.trim() ? "Escribe la pregunta." : undefined}
+                >
+                  <TextArea
+                    id="qe-text"
+                    data-autofocus=""
+                    value={form.text}
+                    onChange={(e) => setForm({ ...form, text: e.target.value })}
+                    rows={3}
+                    invalid={tried && !form.text.trim()}
+                    placeholder="Escribe la pregunta tal como la leerá la alumna…"
+                  />
+                </FormField>
+              </div>
+
+              <div className="adm-qe-group">
+                <div className="adm-qe-group-title">
+                  <Eyebrow as="h3">Opciones · marca la correcta</Eyebrow>
+                  <span className="adm-qe-count">{optsTrim.filter(Boolean).length}/4</span>
+                </div>
+                <fieldset className="adm-qe-options">
+                  <legend className="adm-sr-only">Opciones de respuesta</legend>
+                  {form.options.map((op, i) => {
+                    const letter = String.fromCharCode(65 + i);
+                    const correct = form.correctIndex === i;
+                    return (
+                      <div key={i} className={`adm-qe-option${correct ? " is-correct" : ""}`}>
+                        <label className="adm-qe-pick" title={`Marcar ${letter} como correcta`}>
+                          <input
+                            type="radio"
+                            name="correcta"
+                            checked={correct}
+                            onChange={() => setForm({ ...form, correctIndex: i })}
+                            aria-label={`Marcar opción ${letter} como correcta`}
+                          />
+                          <span className="adm-qe-letter" aria-hidden="true">
+                            {correct ? <Icon n="check" size={14} sw={2.4} /> : letter}
+                          </span>
+                        </label>
+                        <TextInput
+                          value={op}
+                          aria-label={`Opción ${letter}`}
+                          invalid={tried && correct && !op.trim()}
+                          onChange={(e) => {
+                            const options = [...form.options];
+                            options[i] = e.target.value;
+                            setForm({ ...form, options });
+                          }}
+                          placeholder={`Opción ${letter}`}
+                        />
+                        <span className={`adm-qe-tag${correct ? "" : " is-muted"}`}>
+                          {correct ? "Correcta" : op.trim() ? "" : "Vacía"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </fieldset>
+                <div className="adm-btn-row" style={{ justifyContent: "space-between" }}>
+                  {form.options.length < 4 ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="plus"
+                      onClick={() => setForm({ ...form, options: [...form.options, ""] })}
+                    >
+                      Añadir 4ª opción
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="adm-hint">Las opciones vacías se descartan al guardar.</span>
                 </div>
               </div>
-            )}
 
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Opciones (marca la correcta)</label>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {form.options.map((op, i) => (
-                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <input
-                      type="radio"
-                      name="correcta"
-                      checked={form.correctIndex === i}
-                      onChange={() => setForm({ ...form, correctIndex: i })}
-                      style={{ accentColor: "#2ecc71", width: 16, height: 16, flexShrink: 0, cursor: "pointer" }}
-                    />
-                    <input
-                      value={op}
-                      onChange={(e) => {
-                        const options = [...form.options];
-                        options[i] = e.target.value;
-                        setForm({ ...form, options });
-                      }}
-                      placeholder={`Opción ${String.fromCharCode(65 + i)}`}
-                      style={inputStyle}
+              <div className="adm-qe-group">
+                <FormField
+                  label="Explicación"
+                  htmlFor="qe-exp"
+                  required
+                  hint="Se muestra a la alumna después de responder."
+                  error={
+                    tried && !form.explanation.trim() ? "La explicación es obligatoria." : undefined
+                  }
+                >
+                  <TextArea
+                    id="qe-exp"
+                    value={form.explanation}
+                    onChange={(e) => setForm({ ...form, explanation: e.target.value })}
+                    rows={4}
+                    invalid={tried && !form.explanation.trim()}
+                    placeholder="¿Por qué es la respuesta correcta?"
+                  />
+                </FormField>
+                <FormField label="Cita / fuente" htmlFor="qe-cite" hint="Opcional.">
+                  <TextInput
+                    id="qe-cite"
+                    value={form.cite}
+                    onChange={(e) => setForm({ ...form, cite: e.target.value })}
+                    placeholder="Ej. RAC 61, cap. 3"
+                  />
+                </FormField>
+              </div>
+
+              <div className="adm-qe-group">
+                <Eyebrow as="h3">Clasificación</Eyebrow>
+                <div className="adm-qe-row-2">
+                  <FormField label="Materia" htmlFor="qe-materia">
+                    <SelectInput
+                      id="qe-materia"
+                      value={form.materia}
+                      onChange={(e) => setForm({ ...form, materia: e.target.value })}
+                    >
+                      <option value="">Sin clasificar</option>
+                      {MATERIAS_DEF.map((m) => (
+                        <option key={m.slug} value={m.slug}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </FormField>
+                  {form.fuente && (
+                    <FormField label="Manual" hint="Solo lectura.">
+                      <TextInput value={`${fuenteLabel(form.fuente)} (${form.fuente})`} readOnly />
+                    </FormField>
+                  )}
+                </div>
+                {form.fuente && chaptersFor(form.fuente).length > 0 && (
+                  <div className="adm-qe-row-2">
+                    <FormField label={`${capLabel(form.fuente)} del temario`} htmlFor="qe-cap">
+                      <SelectInput
+                        id="qe-cap"
+                        value={form.capitulo ?? ""}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            capitulo: e.target.value === "" ? undefined : Number(e.target.value),
+                            seccion: undefined,
+                          })
+                        }
+                      >
+                        <option value="">Sin capítulo</option>
+                        {chaptersFor(form.fuente).map((c) => (
+                          <option key={c.num} value={c.num}>
+                            {capLabel(form.fuente)} {c.num} · {c.titulo}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </FormField>
+                    <FormField label="Sección" htmlFor="qe-sec">
+                      <SelectInput
+                        id="qe-sec"
+                        value={form.seccion ?? ""}
+                        onChange={(e) => setForm({ ...form, seccion: e.target.value || undefined })}
+                        disabled={secciones.length === 0 && !form.seccion}
+                      >
+                        <option value="">Sin sección</option>
+                        {/* La sección actual se conserva aunque ya no esté en el temario. */}
+                        {form.seccion && !secciones.includes(form.seccion) && (
+                          <option value={form.seccion}>{form.seccion} (fuera del temario)</option>
+                        )}
+                        {secciones.map((sec) => (
+                          <option key={sec} value={sec}>
+                            {sec}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </FormField>
+                  </div>
+                )}
+              </div>
+
+              <div className="adm-qe-group">
+                <Eyebrow as="h3">Imagen / recurso visual</Eyebrow>
+                <QuestionImageEditor
+                  drafts={images}
+                  fuente={form.fuente}
+                  disabled={saving}
+                  onChange={setImages}
+                />
+              </div>
+            </fieldset>
+
+            <aside className="adm-qe-side" aria-label="Vista previa y publicación">
+              <div className="adm-stack" style={{ gap: 18 }}>
+                <div>
+                  <Eyebrow as="h3">Estado</Eyebrow>
+                  <div style={{ marginTop: 8 }}>
+                    <Segmented
+                      label="Estado de la pregunta"
+                      value={form.status}
+                      onChange={(v) => setForm({ ...form, status: v })}
+                      options={STATUS_OPTIONS}
                     />
                   </div>
-                ))}
+                  <p className="adm-hint" style={{ marginTop: 6 }}>
+                    {form.status === "publicada"
+                      ? "Visible para las alumnas en cuanto guardes."
+                      : form.status === "borrador"
+                        ? "No se muestra a las alumnas hasta publicarla."
+                        : "Retirada: no se muestra a las alumnas."}
+                  </p>
+                </div>
+                <div>
+                  <Eyebrow as="h3">Vista previa</Eyebrow>
+                  <div style={{ marginTop: 8 }}>
+                    <QuestionPreview
+                      text={form.text}
+                      options={form.options}
+                      correctIndex={form.correctIndex}
+                      explanation={form.explanation}
+                      cite={form.cite}
+                      images={images.length}
+                      context={
+                        form.fuente
+                          ? fuenteLabel(form.fuente)
+                          : form.materia
+                            ? (materiaBySlug(form.materia)?.name ?? form.materia)
+                            : "Sin clasificar"
+                      }
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Eyebrow as="h3">Antes de guardar</Eyebrow>
+                  <div style={{ marginTop: 8 }}>
+                    <CheckList items={checks} strict={tried} />
+                  </div>
+                </div>
               </div>
-              {form.options.length < 4 && (
-                <button onClick={() => setForm({ ...form, options: [...form.options, ""] })} style={{ marginTop: 8, background: "none", border: "none", color: "#B8C5DA", fontSize: ".76rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", display: "inline-flex", alignItems: "center", gap: 4, padding: 0 }}>
-                  <Icon n="plus" size={13} /> Añadir 4ª opción
-                </button>
-              )}
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Explicación</label>
-              <textarea value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} rows={3} style={{ ...inputStyle, resize: "vertical" }} placeholder="¿Por qué es la respuesta correcta?" />
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Cita / fuente (opcional)</label>
-              <input value={form.cite} onChange={(e) => setForm({ ...form, cite: e.target.value })} style={inputStyle} placeholder="Ej. RAC 61, cap. 3" />
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>Estado</label>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as QuestionStatus })} style={inputStyle}>
-                <option value="borrador">Borrador</option>
-                <option value="publicada">Publicada</option>
-                <option value="oculta">Oculta</option>
-              </select>
-            </div>
-
-            {formErr && (
-              <div style={{ background: "rgba(231,76,60,.07)", border: "1px solid rgba(231,76,60,.25)", color: "#c0392b", borderRadius: 8, padding: "8px 12px", fontSize: ".78rem", fontWeight: 600, marginBottom: 14 }}>{formErr}</div>
-            )}
-
-            <div style={{ display: "flex", gap: 10 }}>
-              <button disabled={saving} onClick={() => setForm(null)} style={cancelBtnStyle}>Cancelar</button>
-              <button disabled={saving} onClick={() => void saveForm()} style={{ ...confirmBtnStyle, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Icon n="check" size={16} /> {saving ? "Guardando…" : "Guardar pregunta"}</button>
-            </div>
-            </fieldset>
-          </>
+            </aside>
+          </div>
         )}
-      </Modal>
+      </WideDialog>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="¿Descartar los cambios?"
+        body="Tienes cambios sin guardar en esta pregunta. Si cierras ahora, se pierden."
+        confirmLabel="Descartar cambios"
+        cancelLabel="Seguir editando"
+        danger
+        onCancel={() => setConfirmDiscard(false)}
+        onConfirm={closeEditor}
+      />
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        danger
+        title="Eliminar pregunta"
+        body={
+          toDelete ? (
+            <>
+              ¿Eliminar <strong>«{excerpt(toDelete.text)}»</strong> (
+              <span className="adm-num">{toDelete.id}</span>)? Esta acción no se puede deshacer. Si
+              solo quieres retirarla, mejor ocúltala.
+            </>
+          ) : null
+        }
+        confirmLabel="Sí, eliminar"
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => {
+          if (toDelete) {
+            remove(toDelete);
+            if (editId === toDelete.id) closeEditor();
+          }
+          setToDelete(null);
+        }}
+      />
     </AdminShell>
   );
 }

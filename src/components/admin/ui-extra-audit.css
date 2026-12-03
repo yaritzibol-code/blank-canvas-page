@@ -1,0 +1,435 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Piezas extra del panel admin para auditoría y bitácora de Yaris
+   (`/admin/auditoria`, `/admin/yaris-chats`, auditoría del perfil y salud de
+   datos del Resumen). Usa solo tokens `--adm-*` de admin.css.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ───────── Barras de desempeño por materia / capítulo ───────── */
+.adm-au-bars {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-au-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 150px) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--adm-line);
+}
+.adm-au-bar:last-child {
+  border-bottom: 0;
+}
+.adm-au-bar-label {
+  min-width: 0;
+  color: var(--adm-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.adm-au-bar-label small {
+  display: block;
+  margin-top: 1px;
+  color: var(--adm-text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-au-bar-score {
+  min-width: 92px;
+  text-align: right;
+  color: var(--adm-text-3);
+  font-family: var(--adm-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-au-bar-score strong {
+  color: var(--tone, var(--adm-text));
+  font-weight: 700;
+}
+.adm-au-bar .adm-meter {
+  width: 100%;
+}
+.adm-au-bar .adm-meter-value {
+  display: none;
+}
+@media (max-width: 560px) {
+  .adm-au-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .adm-au-bar .adm-meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* ───────── Respuesta individual (detalle del intento) ───────── */
+.adm-au-answers {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-au-answer {
+  --tone: var(--adm-neutral);
+  position: relative;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface-sunken);
+  min-width: 0;
+}
+.adm-au-answer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tone);
+}
+.adm-au-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 7px;
+  color: var(--adm-text-3);
+  font-size: 11.5px;
+}
+.adm-au-answer-id {
+  margin-left: auto;
+  font-family: var(--adm-mono);
+  font-size: 10.5px;
+  color: var(--adm-text-3);
+  overflow-wrap: anywhere;
+}
+.adm-au-answer-q {
+  color: var(--adm-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.adm-au-options {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-au-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--adm-radius-sm);
+  color: var(--adm-text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.adm-au-option > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-au-letter {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--adm-line-2);
+  font-family: var(--adm-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--adm-text-3);
+}
+.adm-au-option.is-correct {
+  color: var(--adm-text);
+  border-color: color-mix(in srgb, var(--adm-success) 30%, transparent);
+  background: color-mix(in srgb, var(--adm-success) 9%, transparent);
+}
+.adm-au-option.is-correct .adm-au-letter {
+  color: var(--adm-success);
+  border-color: color-mix(in srgb, var(--adm-success) 45%, transparent);
+}
+.adm-au-option.is-wrong {
+  color: var(--adm-text);
+  border-color: color-mix(in srgb, var(--adm-danger) 32%, transparent);
+  background: color-mix(in srgb, var(--adm-danger) 9%, transparent);
+}
+.adm-au-option.is-wrong .adm-au-letter {
+  color: var(--adm-danger);
+  border-color: color-mix(in srgb, var(--adm-danger) 45%, transparent);
+}
+.adm-au-tag {
+  flex-shrink: 0;
+  font-family: var(--adm-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adm-text-3);
+  padding-top: 2px;
+}
+
+/* ───────── Celda de resultado ───────── */
+.adm-au-score {
+  display: grid;
+  gap: 5px;
+  min-width: 120px;
+}
+.adm-au-score-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--adm-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--adm-text-3);
+}
+.adm-au-score-top strong {
+  color: var(--tone);
+  font-size: 13.5px;
+}
+.adm-au-score .adm-meter-value {
+  display: none;
+}
+
+/* ───────── Bitácora de Yaris ───────── */
+.adm-yc-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.adm-yc-layout > * {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .adm-yc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-yc-reader-desk {
+    display: none;
+  }
+}
+.adm-yc-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: calc(100svh - 230px);
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 1100px) {
+  .adm-yc-list {
+    max-height: none;
+    min-height: 0;
+  }
+}
+.adm-yc-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--adm-radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.adm-yc-item:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+.adm-yc-item[aria-current="true"] {
+  border-color: var(--adm-line-gold);
+  background: var(--adm-gold-soft);
+}
+.adm-yc-item-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.adm-yc-item-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--adm-text);
+  font-weight: 700;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-yc-item-time {
+  flex-shrink: 0;
+  color: var(--adm-text-3);
+  font-family: var(--adm-mono);
+  font-size: 10.5px;
+}
+.adm-yc-item-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--adm-text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.adm-yc-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.adm-yc-reader {
+  position: sticky;
+  top: calc(var(--adm-topbar-h) + 16px);
+}
+.adm-yc-thread {
+  display: grid;
+  gap: 12px;
+}
+.adm-yc-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  color: var(--adm-text-3);
+  font-family: var(--adm-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.adm-yc-bubble {
+  padding: 12px 15px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.adm-yc-bubble.is-student {
+  margin-right: 12%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-left-radius: 4px;
+  background: rgba(22, 61, 112, 0.55);
+  color: var(--adm-text);
+  white-space: pre-wrap;
+}
+.adm-yc-bubble.is-yaris {
+  margin-left: 6%;
+  border: 1px solid var(--adm-line-gold);
+  border-top-right-radius: 4px;
+  background: linear-gradient(180deg, rgba(199, 160, 82, 0.08), rgba(199, 160, 82, 0.03));
+  color: var(--adm-text-2);
+}
+.adm-yc-who.is-yaris {
+  justify-content: flex-end;
+  color: var(--adm-gold-2);
+}
+.adm-yc-bubble.is-clamped {
+  max-height: 168px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+.adm-yc-bubble :where(p, ul, ol) {
+  margin: 0 0 0.6em;
+}
+.adm-yc-bubble :where(p, ul, ol):last-child {
+  margin-bottom: 0;
+}
+.adm-yc-bubble :where(ul, ol) {
+  padding-left: 1.2em;
+}
+.adm-yc-bubble strong {
+  color: var(--adm-text);
+}
+.adm-yc-bubble code {
+  font-family: var(--adm-mono);
+  font-size: 0.92em;
+}
+.adm-yc-context {
+  padding: 11px 14px;
+  border: 1px dashed var(--adm-line-2);
+  border-radius: var(--adm-radius);
+  color: var(--adm-text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .adm-yc-bubble.is-student {
+    margin-right: 0;
+  }
+  .adm-yc-bubble.is-yaris {
+    margin-left: 0;
+  }
+}
+
+/* ───────── Salud de datos (Resumen) ───────── */
+.adm-au-health {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-au-health li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--adm-line);
+  font-size: 13px;
+}
+.adm-au-health li:last-child {
+  border-bottom: 0;
+}
+.adm-au-health-label {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--adm-text-2);
+}
+.adm-au-health-value {
+  color: var(--adm-text);
+  font-family: var(--adm-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.adm-au-health-local {
+  color: var(--adm-text-3);
+  font-size: 12px;
+}
+
+/* ───────── Entrevistas RTARI ───────── */
+.adm-au-audio {
+  width: 100%;
+  margin-top: 10px;
+  height: 36px;
+  color-scheme: dark;
+}
+
+/* Panel de filtros cuya columna no crece con el contenido: un control
+   segmentado ancho hace scroll dentro de sí en lugar de ensanchar el panel. */
+.adm-filter-panel.adm-x-fit {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { ReviewItem, ReviewPayload } from "@/lib/lp/admin-review-types";
 import {
@@ -18,21 +18,7 @@ const statusLabels = {
   "source-pending": "Fuente pendiente · reserva",
   incomplete: "Incompleta · requiere revisión",
 };
-const fieldStyle: CSSProperties = {
-  padding: 12,
-  background: "#102e48",
-  color: "#fff",
-  border: "1px solid #d4af6b",
-  borderRadius: 8,
-};
-const cardStyle: CSSProperties = {
-  ...fieldStyle,
-  width: "100%",
-  height: "100%",
-  padding: 20,
-  textAlign: "left",
-  cursor: "pointer",
-};
+// Presentación: clases `adm-` (admin.css) y `adm-lpr-*` (ui-extra-review.css), que carga la ruta.
 class AccessError extends Error {}
 class CancelledReview extends Error {}
 type Operation = { generation: number; controller: AbortController };
@@ -294,15 +280,13 @@ export function AdminReviewWorkspace({
     { published: 0, candidate: 0, "source-pending": 0, incomplete: 0 },
   );
   return (
-    <main style={{ padding: 24, maxWidth: 1400, margin: "auto" }}>
-      <h1 ref={heading} tabIndex={-1} style={{ fontSize: "2rem" }}>
+    <main className="adm-lpr-main">
+      <p className="adm-eyebrow">Contenido · Revisión</p>
+      <h1 ref={heading} tabIndex={-1} className="adm-page-title">
         Revisar Learning Paths
       </h1>
-      <section
-        aria-label="Importar revisión privada"
-        style={{ border: "1px solid #d4af6b", padding: 16, borderRadius: 12, marginBottom: 20 }}
-      >
-        <label htmlFor="private-review-file" style={{ display: "block", fontWeight: 700 }}>
+      <section aria-label="Importar revisión privada" className="adm-panel adm-lpr-import">
+        <label htmlFor="private-review-file" className="adm-label" style={{ fontSize: 13 }}>
           Importar paquete privado de revisión (.json)
         </label>
         <p>
@@ -314,6 +298,7 @@ export function AdminReviewWorkspace({
           ref={input}
           id="private-review-file"
           type="file"
+          className="adm-lpr-file"
           accept=".json,application/json"
           aria-describedby="private-review-limits"
           onChange={(event) => {
@@ -321,42 +306,61 @@ export function AdminReviewWorkspace({
             if (file) void importFile(file);
           }}
         />
-        <p id="private-review-limits">
+        <p id="private-review-limits" className="adm-hint">
           Máximo 32 MiB y 129 recorridos. Respuestas temporales; sin guardar avance, publicar
           contenido ni modificar bloqueos de alumnos.
         </p>
         {(review || busy) && (
-          <button type="button" style={fieldStyle} onClick={clear}>
+          <button
+            type="button"
+            className="adm-btn adm-btn-danger is-sm"
+            style={{ justifySelf: "start" }}
+            onClick={clear}
+          >
             Borrar paquete privado
           </button>
         )}
       </section>
-      {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">Verificando acceso y preparando la revisión…</p>}
+      {error && (
+        <p role="alert" className="adm-lpr-alert" style={{ marginBottom: 16 }}>
+          {error}
+        </p>
+      )}
+      {busy && (
+        <p role="status" className="adm-loading" style={{ marginBottom: 16 }}>
+          <span className="adm-spinner" aria-hidden="true" />
+          Verificando acceso y preparando la revisión…
+        </p>
+      )}
       {review && (
         <section
           hidden={busy}
           style={busy ? { display: "none" } : undefined}
           aria-label="Paquete privado"
         >
-          <h2>{review.packet.title}</h2>
-          <p role="status">
+          <h2 className="adm-section-title">{review.packet.title}</h2>
+          <p role="status" style={{ marginTop: 4 }}>
             Catálogo: {entries!.length} de {REVIEW_PACKET_EXPECTED_LESSONS} esperados.{" "}
             {counts!.published} publicadas; {counts!.candidate} candidatas;{" "}
             {counts!["source-pending"]} con fuente pendiente; {counts!.incomplete} incompletas.
           </p>
           {entries!.length < REVIEW_PACKET_EXPECTED_LESSONS && (
-            <p role="alert">
+            <p role="alert" className="adm-lpr-alert is-warn" style={{ marginTop: 10 }}>
               Faltan {REVIEW_PACKET_EXPECTED_LESSONS - entries!.length} recorridos en este archivo.
               Este paquete no acredita que estén completos.
             </p>
           )}
           {entry ? (
             <>
-              <button type="button" style={fieldStyle} onClick={backToCatalog}>
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary"
+                style={{ marginTop: 16 }}
+                onClick={backToCatalog}
+              >
                 Volver al catálogo privado
               </button>
-              <section aria-label="Estado de la lección" style={{ padding: "16px 0" }}>
+              <section aria-label="Estado de la lección" className="adm-lpr-entry">
                 <strong>
                   {entry.code} · {statusLabels[entry.status]}
                 </strong>
@@ -378,30 +382,40 @@ export function AdminReviewWorkspace({
                 )}
               </section>
               {selected && (
-                <AdminReviewLearningPath
-                  key={entry.id}
-                  selected={selected}
-                  onExit={backToCatalog}
-                />
+                <div className="adm-lpr-native">
+                  <AdminReviewLearningPath
+                    key={entry.id}
+                    selected={selected}
+                    onExit={backToCatalog}
+                  />
+                </div>
               )}
             </>
           ) : (
             <>
-              <label htmlFor="private-review-filter">Estado</label>{" "}
-              <select
-                id="private-review-filter"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                style={fieldStyle}
+              <div className="adm-lpr-filter">
+                <label htmlFor="private-review-filter" className="adm-label">
+                  Estado
+                </label>{" "}
+                <select
+                  id="private-review-filter"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  className="adm-select"
+                >
+                  <option value="all">Todos los estados</option>
+                  {Object.entries(statusLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label
+                htmlFor="review-search"
+                className="adm-label"
+                style={{ display: "block", marginTop: 16 }}
               >
-                <option value="all">Todos los estados</option>
-                {Object.entries(statusLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <label htmlFor="review-search" style={{ display: "block", marginTop: 16 }}>
                 Buscar por materia, título o código
               </label>
               <input
@@ -409,17 +423,10 @@ export function AdminReviewWorkspace({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                style={{ ...fieldStyle, width: "100%", margin: "12px 0 24px" }}
+                className="adm-input adm-lpr-search"
+                placeholder="Ej. Aerodinámica, AM19 o el título del recorrido"
               />
-              <ul
-                style={{
-                  display: "grid",
-                  gap: 12,
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
-                  listStyle: "none",
-                  padding: 0,
-                }}
-              >
+              <ul className="adm-lpr-grid">
                 {entries!
                   .filter(
                     (item) =>
@@ -430,14 +437,16 @@ export function AdminReviewWorkspace({
                     <li key={item.id}>
                       <button
                         type="button"
-                        style={cardStyle}
+                        className="adm-lpr-card"
                         onClick={() => void selectPrivate(item)}
                       >
                         <small>
                           {item.subject} · {item.code}
                         </small>
-                        <strong style={{ display: "block", marginTop: 8 }}>{item.title}</strong>
-                        <span>{statusLabels[item.status]}</span>
+                        <strong style={{ display: "block" }}>{item.title}</strong>
+                        <span className={`adm-lpr-status is-${item.status}`}>
+                          {statusLabels[item.status]}
+                        </span>
                         {!review.documents[item.id] && item.status !== "published" && (
                           <span style={{ display: "block" }}>Documento pendiente</span>
                         )}
@@ -456,32 +465,29 @@ export function AdminReviewWorkspace({
       )}
       {!busy && !review && (
         <>
-          <p>
-            Abre cualquier recorrido disponible y salta entre sus etapas, ejercicios y figuras sin
-            completar los anteriores.
-          </p>
-          <p>
-            Se incluyen los recorridos CIAAC y Handbook disponibles del temario activo que usan el
-            visor nativo compatible. Los recorridos en preparación y otros visores todavía no están
-            habilitados aquí. Usa el paquete privado para revisar candidatos.
-          </p>
-          <label htmlFor="review-search">Buscar por materia, título o código</label>
+          <div className="adm-lpr-intro">
+            <p>
+              Abre cualquier recorrido disponible y salta entre sus etapas, ejercicios y figuras sin
+              completar los anteriores.
+            </p>
+            <p>
+              Se incluyen los recorridos CIAAC y Handbook disponibles del temario activo que usan el
+              visor nativo compatible. Los recorridos en preparación y otros visores todavía no
+              están habilitados aquí. Usa el paquete privado para revisar candidatos.
+            </p>
+          </div>
+          <label htmlFor="review-search" className="adm-label">
+            Buscar por materia, título o código
+          </label>
           <input
             id="review-search"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            style={{ ...fieldStyle, display: "block", width: "100%", margin: "12px 0 24px" }}
+            className="adm-input adm-lpr-search"
+            placeholder="Ej. Aerodinámica, AM19 o el título del recorrido"
           />
-          <ul
-            style={{
-              display: "grid",
-              gap: 12,
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
-              listStyle: "none",
-              padding: 0,
-            }}
-          >
+          <ul className="adm-lpr-grid">
             {publishedItems
               .filter((item) =>
                 matches(`${item.id} ${item.title} ${item.category} ${item.subject}`),
@@ -490,13 +496,13 @@ export function AdminReviewWorkspace({
                 <li key={item.id}>
                   <button
                     type="button"
-                    style={cardStyle}
+                    className="adm-lpr-card"
                     onClick={() => onPublishedSelect(item.id)}
                   >
                     <small>
                       {item.category} · {item.subject}
                     </small>
-                    <strong style={{ display: "block", marginTop: 8 }}>{item.title}</strong>
+                    <strong style={{ display: "block" }}>{item.title}</strong>
                     <span>{item.chapter}</span>
                   </button>
                 </li>
