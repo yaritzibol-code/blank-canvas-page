@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Airplane } from "@phosphor-icons/react";
 import { ASSETS, DESTINATIONS } from "./destinations";
+import { etiquetaVuelo, posicionEstimada, useVuelosVivos, type VueloVivo } from "./vuelos";
 
 const RAD = Math.PI / 180;
 function vector(lat: number, lon: number) {
@@ -65,6 +67,11 @@ export function Globe({
   const current = useRef({ selected, live, reduced });
   current.current = { selected, live, reduced };
   const [fallback, setFallback] = useState(false);
+  const vuelos = useVuelosVivos(!fallback);
+  const vuelosRef = useRef<VueloVivo[]>(vuelos);
+  vuelosRef.current = vuelos;
+  const aviones = useRef<(HTMLButtonElement | null)[]>([]);
+  const [avionActivo, setAvionActivo] = useState<string | null>(null);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -262,6 +269,21 @@ export function Globe({
         marker.style.transform = `translate(${cx + x * r}px,${cy - y * r}px) translate(-50%,-50%)`;
         marker.style.visibility = z > 0.08 ? "visible" : "hidden";
       });
+      const ahora = Date.now();
+      vuelosRef.current.forEach((vuelo, index) => {
+        const avion = aviones.current[index];
+        if (!avion) return;
+        const p = posicionEstimada(vuelo, ahora);
+        const [x, y, z] = project(vector(p.lat, p.lon));
+        // Un punto unos minutos adelante da el rumbo tal como se ve en pantalla.
+        const q = posicionEstimada({ ...vuelo, lat: p.lat, lon: p.lon, ts: ahora }, ahora + 120_000);
+        const [x2, y2] = project(vector(q.lat, q.lon));
+        // El ícono apunta hacia arriba; el ángulo se mide en sentido horario.
+        const angulo = Math.atan2(x2 - x, y2 - y) / RAD;
+        avion.style.transform = `translate(${cx + x * r}px,${cy - y * r}px) translate(-50%,-50%)`;
+        avion.style.setProperty("--fd-avion-rumbo", `${angulo}deg`);
+        avion.style.visibility = z > 0.12 ? "visible" : "hidden";
+      });
       // Reduced motion still renders changes, but does not animate the idle globe.
       if (still) {
         lastFrame = time;
@@ -345,6 +367,26 @@ export function Globe({
           ref={canvas}
           aria-label="Globo terráqueo. Arrastra para girar y elige un destino con los botones."
         />
+      )}
+      {!fallback && vuelos.length > 0 && (
+        <div className="fd-aviones" aria-label="Vuelos en vivo">
+          {vuelos.map((v, i) => (
+            <button
+              key={v.id}
+              ref={(el) => {
+                aviones.current[i] = el;
+              }}
+              type="button"
+              className={"fd-avion" + (avionActivo === v.id ? " is-active" : "")}
+              onClick={() => setAvionActivo((actual) => (actual === v.id ? null : v.id))}
+              aria-label={`Vuelo ${etiquetaVuelo(v)}`}
+              aria-pressed={avionActivo === v.id}
+            >
+              <Airplane size={14} weight="fill" className="fd-avion-icono" />
+              {avionActivo === v.id && <span className="fd-avion-etiqueta">{etiquetaVuelo(v)}</span>}
+            </button>
+          ))}
+        </div>
       )}
       <div className="fd-markers" aria-label="Destinos en el globo">
         {DESTINATIONS.map((d, i) => (
