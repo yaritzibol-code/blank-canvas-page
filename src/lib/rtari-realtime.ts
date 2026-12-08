@@ -21,6 +21,38 @@ import { RTARI_MAX_MINUTOS, type RtariNivel, type RtariVoice } from "@/modules/r
 /** Cuánto se espera la transcripción del alumno antes de seguir sin ella. */
 const ESPERA_TRANSCRIPCION_MS = 12_000;
 const ESPERA_CONEXION_MS = 30_000;
+/**
+ * Cuánto tiene que hablar el alumno ENCIMA del sinodal para cortarlo. Un
+ * ruido (tos, silla, teclado, el eco de la bocina) dura menos; alguien que de
+ * verdad quiere interrumpir, más.
+ */
+const INTERRUPCION_MS = 1_500;
+/** Si la transcripción del alumno no llega, el sinodal contesta igual. */
+const ESPERA_PARA_CONTESTAR_MS = 6_000;
+
+/**
+ * Lo que el reconocedor "oye" en un ruido o silencio: muletillas y las
+ * alucinaciones clásicas de los modelos de voz. Un turno así no es respuesta.
+ */
+const RUIDO = new Set([
+  "", "uh", "um", "umm", "uhm", "hmm", "hm", "mm", "mmm", "ah", "eh", "oh", "er", "erm",
+  "you", "bye", "thank you", "thanks", "thank you very much", "thanks for watching",
+  "thank you for watching", "subtitles by the amaraorg community", "so", "okay so",
+]);
+
+/** `true` si lo transcrito es ruido o muletilla y no una respuesta. */
+export function esRuidoTranscrito(texto: string): boolean {
+  const limpio = texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9' ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (RUIDO.has(limpio)) return true;
+  // Sólo signos o una letra suelta.
+  return limpio.replace(/[^a-z0-9]/g, "").length < 2;
+}
 
 export type RtariEstado =
   | "inactiva"
@@ -75,6 +107,11 @@ export interface RtariCallbacks {
   onExaminerPartial?: (text: string) => void;
   /** El sinodal empezó o dejó de hablar. */
   onSpeaking?: (speaking: boolean) => void;
+  /**
+   * Qué pasa con la voz del alumno: lo estamos escuchando, terminó y se está
+   * procesando, o nada (`null`). Para que la pantalla no se sienta muerta.
+   */
+  onAlumno?: (fase: "escuchando" | "procesando" | null) => void;
   onEstado?: (estado: RtariEstado) => void;
   onError?: (err: RtariError) => void;
 }
@@ -114,6 +151,8 @@ interface SessionResponse {
   sessionId: string;
   /** Cuánto puede durar ESTA entrevista según el saldo del alumno. */
   maxMinutos: number;
+  /** El navegador decide cuándo contesta el sinodal (ver `rtari.server.ts`). */
+  turnosManuales?: boolean;
 }
 
 /** Lo que hay que liquidar al colgar: duración real y consumo reportado. */
@@ -183,6 +222,21 @@ export class RtariRealtimeSession {
    * sinodales hablando encima, cada uno con su propia transcripción.
    */
   private cancelada = false;
+  /* ── Turnos manuales: el navegador decide cuándo contesta el sinodal ── */
+  private turnosManuales = false;
+  /** El audio del sinodal está sonando en la bocina. */
+  private sinodalSonando = false;
+  /** El alumno está hablando ahora; `sobreSinodal` si empezó encima de él. */
+  private hablaAlumno: { sobreSinodal: boolean } | null = null;
+  private interrupcionTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Turnos de audio que eran ruido encima del sinodal: no cuentan. */
+  private descartados = new Set<string>();
+  /** Turnos del alumno esperando su texto para decidir si se contesta. */
+  private esperas = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Turnos a los que el sinodal ya contestó sin esperar su texto. */
+  private contestadosSinTexto = new Set<string>();
+  /** Hay que contestar en cuanto termine la respuesta en curso. */
+  private contestarAlTerminar = false;
   /** Minutos que el servidor reservó para esta entrevista. */
   maxMinutos = 0;
   /**
@@ -275,6 +329,7 @@ export class RtariRealtimeSession {
     this.sessionId = secret.sessionId;
     this.model = secret.model;
     this.maxMinutos = secret.maxMinutos;
+    this.turnosManuales = secret.turnosManuales === true;
     // Cerrar o recargar la pestaña no desmonta nada: sin esto la reserva
     // completa se quedaba cobrada aunque la entrevista hubiera durado segundos.
     if (typeof window !== "undefined") window.addEventListener("pagehide", this.alOcultarPagina);
@@ -637,6 +692,15 @@ export class RtariRealtimeSession {
     this.cancelConnectionWait?.();
     this.respuestaEnCurso = false;
     this.repeticionPendiente = false;
+    this.contestarAlTerminar = false;
+    if (this.interrupcionTimer) {
+      clearTimeout(this.interrupcionTimer);
+      this.interrupcionTimer = null;
+    }
+    this.esperas.forEach((t) => clearTimeout(t));
+    this.esperas.clear();
+    this.contestadosSinTexto.clear();
+    this.descartados.clear();
     if (this.cutoffTimer) {
       clearTimeout(this.cutoffTimer);
       this.cutoffTimer = null;
@@ -704,6 +768,119 @@ export class RtariRealtimeSession {
     this.setEstado("terminada");
   };
 
+  /* ── Turnos manuales ── */
+
+  /**
+   * Decide qué hacer con la voz del alumno cuando el navegador lleva los
+   * turnos. Devuelve `true` si el evento ya quedó atendido.
+   *
+   * - Si habla ENCIMA del sinodal, sólo lo corta tras `INTERRUPCION_MS` de voz
+   *   seguida; algo más corto (tos, ruido, eco) se descarta sin tocarlo.
+   * - Cuando termina de hablar se espera su texto: si es ruido o muletilla el
+   *   sinodal sigue esperando; si es una respuesta, contesta.
+   */
+  private manejarTurnoAlumno(type: string, evt: Record<string, unknown>): boolean {
+    const id = String(evt.item_id ?? "");
+
+    if (type === "input_audio_buffer.speech_started") {
+      const sobreSinodal = this.respuestaEnCurso || this.sinodalSonando;
+      this.hablaAlumno = { sobreSinodal };
+      if (sobreSinodal) {
+        if (this.interrupcionTimer) clearTimeout(this.interrupcionTimer);
+        this.interrupcionTimer = setTimeout(() => {
+          this.interrupcionTimer = null;
+          // Lleva rato hablando encima: es intencional, se corta al sinodal.
+          if (this.hablaAlumno) this.hablaAlumno.sobreSinodal = false;
+          this.cortarSinodal();
+          this.cb.onAlumno?.("escuchando");
+        }, INTERRUPCION_MS);
+      }
+      return true;
+    }
+
+    if (type === "input_audio_buffer.speech_stopped") {
+      if (this.interrupcionTimer) {
+        clearTimeout(this.interrupcionTimer);
+        this.interrupcionTimer = null;
+      }
+      const fueRuido = this.hablaAlumno?.sobreSinodal === true;
+      this.hablaAlumno = null;
+      if (fueRuido && id) {
+        this.descartados.add(id);
+        return true;
+      }
+      return false; // aparta su lugar en la transcripción (manejo normal)
+    }
+
+    if (type === "input_audio_buffer.committed") {
+      if (id && this.descartados.has(id)) {
+        // Se borra de la conversación para que el sinodal no lo "oiga".
+        this.send({ type: "conversation.item.delete", item_id: id });
+        return true;
+      }
+      if (id && !this.esperas.has(id)) {
+        this.esperas.set(
+          id,
+          setTimeout(() => {
+            this.esperas.delete(id);
+            this.contestadosSinTexto.add(id);
+            this.contestar();
+          }, ESPERA_PARA_CONTESTAR_MS),
+        );
+      }
+      return false;
+    }
+
+    if (type === "conversation.item.input_audio_transcription.completed") {
+      if (id && this.descartados.has(id)) {
+        this.descartados.delete(id);
+        return true;
+      }
+      const espera = this.esperas.get(id);
+      if (espera) clearTimeout(espera);
+      this.esperas.delete(id);
+      const yaContestado = this.contestadosSinTexto.delete(id);
+      const texto = String(evt.transcript ?? "");
+      if (esRuidoTranscrito(texto)) {
+        // No era una respuesta: fuera de la conversación y de la transcripción.
+        if (id) this.send({ type: "conversation.item.delete", item_id: id });
+        const hueco = this.cola.findIndex((e) => e.itemId === id && e.turn === null);
+        if (hueco >= 0) this.cola.splice(hueco, 1);
+        this.vaciarCola();
+        return true;
+      }
+      if (!yaContestado) this.contestar();
+      return false; // entra a la transcripción (manejo normal)
+    }
+
+    if (type === "conversation.item.input_audio_transcription.failed") {
+      const espera = this.esperas.get(id);
+      if (espera) {
+        clearTimeout(espera);
+        this.esperas.delete(id);
+        this.contestar();
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  /** Que el sinodal conteste; si está hablando, en cuanto termine. */
+  private contestar() {
+    if (this.respuestaEnCurso) {
+      this.contestarAlTerminar = true;
+      return;
+    }
+    this.pedirRespuesta();
+  }
+
+  /** Corta al sinodal (respuesta y audio que ya iba en la bocina). */
+  private cortarSinodal() {
+    if (this.respuestaEnCurso) this.send({ type: "response.cancel" });
+    if (this.sinodalSonando) this.send({ type: "output_audio_buffer.clear" });
+  }
+
   /* ── Eventos del canal de datos ── */
 
   private onEvent(raw: string) {
@@ -751,6 +928,25 @@ export class RtariRealtimeSession {
       return;
     }
 
+    if (type === "output_audio_buffer.started") {
+      this.sinodalSonando = true;
+    } else if (type === "output_audio_buffer.stopped" || type === "output_audio_buffer.cleared") {
+      this.sinodalSonando = false;
+    }
+
+    if (type === "input_audio_buffer.speech_started") {
+      if (!(this.respuestaEnCurso || this.sinodalSonando)) this.cb.onAlumno?.("escuchando");
+    } else if (type === "input_audio_buffer.speech_stopped") {
+      this.cb.onAlumno?.(this.respuestaEnCurso || this.sinodalSonando ? null : "procesando");
+    } else if (type === "response.created" || type === "output_audio_buffer.started") {
+      this.cb.onAlumno?.(null);
+    } else if (type === "conversation.item.input_audio_transcription.completed" && !this.respuestaEnCurso) {
+      // Si era ruido no habrá respuesta: se suelta el "procesando".
+      if (esRuidoTranscrito(String(evt.transcript ?? ""))) this.cb.onAlumno?.(null);
+    }
+
+    if (this.turnosManuales && this.manejarTurnoAlumno(type, evt)) return;
+
     // El servidor confirma que empezó una respuesta. Puede nacer de nuestro
     // `response.create` o del detector de silencios cuando el alumno termina
     // de hablar; en los dos casos ocupa el turno del sinodal.
@@ -767,6 +963,10 @@ export class RtariRealtimeSession {
         // La repetición esperaba a que se cortara la respuesta anterior.
         if (this.repeticionPendiente) {
           this.repeticionPendiente = false;
+          this.contestarAlTerminar = false;
+          this.pedirRespuesta();
+        } else if (this.contestarAlTerminar) {
+          this.contestarAlTerminar = false;
           this.pedirRespuesta();
         }
       }

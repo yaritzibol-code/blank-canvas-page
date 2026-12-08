@@ -122,6 +122,7 @@ export const Route = createFileRoute("/api/rtari/session")({
         return json({
           value: secret.value,
           expiresAt: secret.expiresAt,
+          turnosManuales: secret.turnosManuales,
           model,
           sessionId,
           maxMinutos: Math.floor(reserva.segundos / 60),

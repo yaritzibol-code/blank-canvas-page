@@ -115,6 +115,14 @@ export function buildExaminerInstructions(cfg: ExaminerConfig): string {
 export interface RealtimeSecret {
   value: string;
   expiresAt: number | null;
+  /**
+   * La sesión quedó con detección semántica y SIN respuesta automática: el
+   * navegador decide cuándo contesta el sinodal (descarta ruidos y sólo deja
+   * interrumpirlo cuando el alumno habla en serio). `false` en los respaldos,
+   * donde el servidor sigue respondiendo solo y el navegador no debe pedir
+   * respuestas por su cuenta.
+   */
+  turnosManuales: boolean;
 }
 
 export interface RealtimeSecretError {
@@ -123,10 +131,27 @@ export interface RealtimeSecretError {
 }
 
 /**
+ * Vocabulario que el reconocedor debe esperar. Mejora mucho la transcripción
+ * de términos que el modelo general escribe mal (callsigns, METAR, QNH…).
+ */
+const PISTA_TRANSCRIPCION = [
+  "Aviation English proficiency interview (ICAO Doc 9835) with a Mexican pilot candidate.",
+  "Expect aviation terms: ATC, ATIS, METAR, TAF, NOTAM, SIGMET, QNH, QFE, squawk, mayday, pan-pan,",
+  "go-around, missed approach, holding pattern, ILS, VOR, RNAV, flaps, gear, runway, taxiway, apron,",
+  "crosswind, windshear, turbulence, icing, TCAS, FMS, autopilot, checklist, cockpit, first officer, captain,",
+  "Aeroméxico, Volaris, Viva Aerobus, Embraer, Boeing, Airbus, A320, 737, E190, Mexico City, Cancún, Monterrey, Guadalajara.",
+  "The candidate may hesitate, restart sentences or mix in Spanish words; transcribe exactly what is said.",
+].join(" ");
+
+/**
  * Acuña la credencial efímera con la que el navegador abre la sesión WebRTC.
  *
  * `audio.input.transcription` es lo que hace posible el debrief: sin ella
  * tendríamos audio del alumno pero ningún texto que evaluar.
+ *
+ * Se prueban tres configuraciones, de la más afinada a la más simple; si la
+ * API rechaza un ajuste (400), se baja a la siguiente y la entrevista pierde
+ * afinación, no funcionalidad.
  */
 export async function createRealtimeSecret(
   apiKey: string,
@@ -145,21 +170,46 @@ export async function createRealtimeSecret(
       output: { voice: opts.voice },
     },
   };
+  const expira = { expires_after: { anchor: "created_at", seconds: RTARI_SECRET_TTL_SEC } };
 
-  const completa = {
-    expires_after: { anchor: "created_at", seconds: RTARI_SECRET_TTL_SEC },
+  // 1) La buena: filtro de ruido, transcripción moderna con vocabulario de
+  //    aviación y turnos por significado. El sinodal NO se interrumpe solo ni
+  //    contesta solo: cualquier ruido (tos, silla, el eco de su propia voz)
+  //    lo cortaba y lo hacía repetir la pregunta. Ahora el navegador decide.
+  const afinada = {
+    ...expira,
+    session: {
+      ...sesionBase,
+      audio: {
+        ...sesionBase.audio,
+        input: {
+          noise_reduction: { type: "near_field" },
+          transcription: { model: "gpt-4o-transcribe", language: "en", prompt: PISTA_TRANSCRIPCION },
+          // "low": espera a que el alumno termine la idea. Habla en un idioma
+          // que no domina y se queda pensando a media frase.
+          turn_detection: {
+            type: "semantic_vad",
+            eagerness: "low",
+            create_response: false,
+            interrupt_response: false,
+          },
+        },
+      },
+    },
+  };
+
+  // 2) La anterior (probada): silencio largo y respuesta automática.
+  const clasica = {
+    ...expira,
     session: {
       ...sesionBase,
       audio: {
         ...sesionBase.audio,
         input: {
           ...sesionBase.audio.input,
-          // Silencio largo a propósito: el alumno está hablando en un idioma
-          // que no domina y se queda pensando a media frase. Con el umbral de
-          // fábrica el sinodal lo interrumpía.
           turn_detection: {
             type: "server_vad",
-            threshold: 0.5,
+            threshold: 0.6,
             prefix_padding_ms: 300,
             silence_duration_ms: 1000,
           },
@@ -168,27 +218,33 @@ export async function createRealtimeSecret(
     },
   };
 
-  const primera = await postClientSecret(apiKey, completa);
-  if (!("status" in primera)) return primera;
-
-  // Un 400 significa que a la API no le gustó algún ajuste fino (el tiempo de
-  // vida o el detector de silencios). Se reintenta sin ellos: la entrevista
-  // pierde afinación, no funcionalidad.
+  const primera = await postClientSecret(apiKey, afinada);
+  if (!("status" in primera)) return { ...primera, turnosManuales: true };
   if (primera.status === 400) {
-    const segunda = await postClientSecret(apiKey, { session: sesionBase });
-    if (!("status" in segunda)) return segunda;
+    console.warn("[RTARI] Configuración afinada rechazada; se usa la clásica:", primera.message);
+    const segunda = await postClientSecret(apiKey, clasica);
+    if (!("status" in segunda)) return { ...segunda, turnosManuales: false };
+    if (segunda.status !== 400) return segunda;
+    // 3) Sin ajustes finos.
+    const tercera = await postClientSecret(apiKey, { session: sesionBase });
+    if (!("status" in tercera)) return { ...tercera, turnosManuales: false };
     // Si el rechazo era por el modelo (un alias que esta cuenta no tiene
     // habilitado), se cae al modelo base antes de darse por vencido.
     if (opts.model !== RTARI_REALTIME_MODEL) {
-      return postClientSecret(apiKey, {
+      const base = await postClientSecret(apiKey, {
         session: { ...sesionBase, model: RTARI_REALTIME_MODEL },
       });
+      return "status" in base ? base : { ...base, turnosManuales: false };
     }
-    return segunda;
+    return tercera;
   }
 
   if (primera.status === 404 && opts.model !== RTARI_REALTIME_MODEL) {
-    return postClientSecret(apiKey, { session: { ...sesionBase, model: RTARI_REALTIME_MODEL } });
+    const base = await postClientSecret(apiKey, {
+      ...afinada,
+      session: { ...afinada.session, model: RTARI_REALTIME_MODEL },
+    });
+    return "status" in base ? base : { ...base, turnosManuales: true };
   }
   return primera;
 }
@@ -196,7 +252,7 @@ export async function createRealtimeSecret(
 async function postClientSecret(
   apiKey: string,
   body: Record<string, unknown>,
-): Promise<RealtimeSecret | RealtimeSecretError> {
+): Promise<Omit<RealtimeSecret, "turnosManuales"> | RealtimeSecretError> {
   let res: Response;
   try {
     res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {

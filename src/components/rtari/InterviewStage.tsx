@@ -141,6 +141,7 @@ export function InterviewStage({
   const [turns, setTurns] = useState<RtariTurn[]>([]);
   const [parcial, setParcial] = useState("");
   const [hablando, setHablando] = useState(false);
+  const [alumno, setAlumno] = useState<"escuchando" | "procesando" | null>(null);
   const [muted, setMuted] = useState(false);
   const [nivelMic, setNivelMic] = useState(0);
   const [transcurrido, setTranscurrido] = useState(0);
@@ -167,6 +168,9 @@ export function InterviewStage({
       },
       onSpeaking: (v) => {
         if (vigente()) setHablando(v);
+      },
+      onAlumno: (f) => {
+        if (vigente()) setAlumno(f);
       },
       onExaminerPartial: (t) => {
         if (vigente()) setParcial(t);
@@ -295,8 +299,12 @@ export function InterviewStage({
               width: 10,
               height: 10,
               borderRadius: "50%",
-              background: conectando || colgada ? "#E7C27D" : hablando ? ROSE : "#4ade80",
-              boxShadow: hablando ? `0 0 0 6px ${ROSE}33` : "none",
+              background: conectando || colgada || alumno === "procesando" ? "#E7C27D" : hablando ? ROSE : "#4ade80",
+              boxShadow: hablando
+                ? `0 0 0 6px ${ROSE}33`
+                : alumno === "escuchando"
+                  ? `0 0 0 ${4 + Math.round(nivelMic * 10)}px #4ade8033`
+                  : "none",
               transition: "box-shadow .2s",
               flexShrink: 0,
             }}
@@ -316,8 +324,12 @@ export function InterviewStage({
               : colgada
                 ? "Cerrando la entrevista…"
                 : hablando
-                  ? "El sinodal está hablando"
-                  : "Tu turno — habla en inglés"}
+                  ? "El sinodal está hablando · habla para interrumpirlo"
+                  : alumno === "escuchando"
+                    ? "Te escucho…"
+                    : alumno === "procesando"
+                      ? "Procesando tu respuesta…"
+                      : "Tu turno — habla en inglés, tómate tu tiempo"}
           </span>
           <span
             style={{
