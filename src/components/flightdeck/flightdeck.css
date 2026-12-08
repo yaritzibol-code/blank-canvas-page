@@ -1442,6 +1442,37 @@ html:has(.fd-shell) {
     14px Manrope,
     sans-serif;
 }
+.fd-loading-slow {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  text-align: center;
+  padding: 24px;
+}
+.fd-loading-slow p {
+  margin: 0;
+  color: #c9d3e3;
+}
+.fd-loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.fd-loading-actions button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid #e3c98a;
+  background: #e3c98a;
+  color: #02070f;
+  font: 600 14px Manrope, sans-serif;
+  cursor: pointer;
+}
+.fd-loading-actions .fd-loading-secondary {
+  background: transparent;
+  color: #e3c98a;
+}
 .fd-skip {
   position: absolute;
   left: 16px;
