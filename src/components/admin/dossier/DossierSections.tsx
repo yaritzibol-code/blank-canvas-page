@@ -7,6 +7,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
+  clip,
   countByKind,
   dayLabel,
   DOSSIER_KIND_LABEL,
@@ -131,7 +132,9 @@ export function PageTime({ data, sinceMs }: { data: StudentDossier; sinceMs: num
             ))}
           </div>
           <ul className="adm-dx-pages" aria-label="Tiempo por página">
-            <li className="adm-dx-page is-head" aria-hidden="true">
+            {/* Sin aria-hidden: los botones de orden son el único control de
+                orden en escritorio y deben ser accesibles. */}
+            <li className="adm-dx-page is-head">
               <span>Página</span>
               <span>Proporción</span>
               <span className="adm-dx-num">{head("total", "Total")}</span>
@@ -713,7 +716,8 @@ export function YarisPanel({
                     />
                     {row && (
                       <span className="adm-dx-yaris-tags">
-                        <YarisTags row={row} />
+                        {/* La materia ya va en el subtítulo de la fila. */}
+                        <YarisTags row={row} withMateria={false} />
                       </span>
                     )}
                   </li>
@@ -764,15 +768,20 @@ export function BitacoraPanel({
       ) : (
         <>
           <ul className="adm-dx-entries is-plain">
-            {list.slice(0, limit).map((e) => (
-              <li key={e.id} className="adm-dx-entry">
-                <EntryButton
-                  e={e}
-                  selected={selectedId === e.id}
-                  onOpen={(id) => onOpen(id, ids)}
-                />
-              </li>
-            ))}
+            {list.slice(0, limit).map((e) => {
+              // Lo que escribió, visible sin abrir el cajón.
+              const text = e.detail.kind === "bitacora" ? e.detail.rec.text?.trim() : "";
+              return (
+                <li key={e.id} className="adm-dx-entry">
+                  <EntryButton
+                    e={e}
+                    selected={selectedId === e.id}
+                    onOpen={(id) => onOpen(id, ids)}
+                  />
+                  {text && <p className="adm-dx-excerpt">“{clip(text, 280)}”</p>}
+                </li>
+              );
+            })}
           </ul>
           {list.length > limit && (
             <div className="adm-dx-more">

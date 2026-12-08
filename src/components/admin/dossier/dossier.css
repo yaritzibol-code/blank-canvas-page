@@ -98,9 +98,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.adm-dx-jump-btn:hover {
-  background: var(--adm-surface-2);
-  color: var(--adm-text);
+/* Solo con puntero real: en táctil el :hover se quedaba "pegado" en el chip
+   que estaba bajo el dedo tras desplazar el índice. */
+@media (hover: hover) {
+  .adm-dx-jump-btn:hover {
+    background: var(--adm-surface-2);
+    color: var(--adm-text);
+  }
 }
 .adm-dx-jump-btn[aria-current="location"] {
   border-color: var(--adm-line-gold);
@@ -232,7 +236,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  padding: 0 10px 8px 136px;
+  /* Alineado con el título de la fila (8 + 92 + 10 + 34 + 10). */
+  padding: 0 10px 8px 154px;
+}
+.adm-dx-excerpt {
+  display: -webkit-box;
+  max-width: calc(80ch + 154px);
+  margin: -4px 0 8px;
+  padding: 0 10px 0 154px;
+  overflow: hidden;
+  color: var(--adm-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* ───────── Cajón ───────── */
@@ -255,7 +273,13 @@
 }
 .adm-dx-dw-body {
   display: grid;
+  /* minmax(0, …): una tabla ancha (Inglés, desglose AON) no debe ensanchar
+     la columna y empujar las fichas fuera del cajón en móvil. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+}
+.adm-dx-dw-head .adm-dx-sub {
+  white-space: normal;
 }
 .adm-dx-dw-body .adm-drawer-section:first-child {
   margin-top: 0;
@@ -603,6 +627,9 @@
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 8px;
 }
+.adm-dx-fact.is-wide {
+  grid-column: span 2;
+}
 .adm-dx-fact {
   padding: 9px 11px;
   border: 1px solid var(--adm-line);
@@ -919,12 +946,12 @@
   }
   .adm-dx-period .adm-seg-btn {
     flex: 1;
-    min-height: 34px;
+    min-height: 44px;
     padding: 4px 6px;
     font-size: 12.5px;
   }
   .adm-dx-jump-btn {
-    min-height: 34px;
+    min-height: 44px;
   }
   .adm-dx-entries::before {
     left: 54px;
@@ -957,6 +984,34 @@
   .adm-dx-yaris-tags {
     padding-left: 46px;
   }
+  .adm-dx-excerpt {
+    padding-left: 44px;
+  }
+  /* Los filtros en una sola fila desplazable: antes ocupaban casi dos
+     pantallas antes del primer registro. */
+  .adm-dx-filters {
+    flex-wrap: nowrap;
+    margin: 0 -4px;
+    padding: 2px 4px 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .adm-dx-filters > * {
+    flex: none;
+  }
+  /* Segmentados de las secciones: a lo ancho y desplazables si no caben. */
+  .adm-dx .adm-panel-actions {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .adm-dx .adm-panel-actions .adm-seg {
+    width: 100%;
+  }
+  .adm-dx .adm-panel-actions .adm-seg-btn {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 44px;
+  }
   .adm-dx-day-kinds {
     display: none;
   }
@@ -977,6 +1032,13 @@
     justify-content: flex-start;
     margin-top: 2px;
   }
+  /* Toda la fila se toca; el chevrón solo ocupaba una segunda línea vacía. */
+  .adm-dx-chev {
+    display: none;
+  }
+  .adm-dx-side:not(:has(.adm-dx-score, .adm-dx-dur)) {
+    display: none;
+  }
   .adm-dx-time {
     font-size: 11px;
   }
@@ -992,4 +1054,11 @@
   .adm-dx-view .adm-dx-hbar {
     display: none;
   }
+}
+
+/* El sitio fija `scroll-padding-top: 100px` en <html>; se suma al
+   `scroll-margin-top` de las secciones y dejaba un hueco de 100 px bajo la
+   barra fija al saltar desde el índice. */
+html:has(.adm-dx) {
+  scroll-padding-top: 0;
 }

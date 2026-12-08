@@ -70,6 +70,17 @@ export interface DossierNav {
   p?: string;
 }
 
+/**
+ * `push`: crea una entrada de historial (abrir un registro), para que el
+ * botón Atrás —sobre todo en móvil, con el cajón a pantalla completa— cierre
+ * el cajón en lugar de salir del perfil. Sin `push` se reemplaza la URL.
+ */
+export type DossierNavFn = (patch: Partial<DossierNav>, opts?: { push?: boolean }) => void;
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 export const DOSSIER_SECTIONS = [
   { id: "resumen", label: "Resumen" },
   { id: "paginas", label: "Tiempo por página" },
@@ -106,7 +117,7 @@ export function StudentDossier({
   /** Identidad compacta del estudiante para la barra fija. */
   header?: ReactNode;
   nav: DossierNav;
-  onNav: (patch: Partial<DossierNav>) => void;
+  onNav: DossierNavFn;
 }) {
   if (load.status === "demo")
     return (
@@ -181,7 +192,7 @@ export function DossierView({
   onReload?: () => void;
   header?: ReactNode;
   nav: DossierNav;
-  onNav: (patch: Partial<DossierNav>) => void;
+  onNav: DossierNavFn;
 }) {
   const period: Period = isPeriod(nav.p) ? nav.p : "30";
   const sinceMs = period === "todo" ? null : Date.now() - Number(period) * 86400000;
@@ -231,17 +242,28 @@ export function DossierView({
   const [ctx, setCtx] = useState<string[] | null>(null);
   const openEntry = byId.get(nav.item ?? "") ?? null;
   const ctxList = ctx && openEntry && ctx.includes(openEntry.id) ? ctx : inPeriod.map((e) => e.id);
+  // Si el cajón se abrió con una entrada de historial propia, cerrarlo es
+  // volver atrás (así Atrás y la X dejan el historial igual).
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!nav.item) pushed.current = false;
+  }, [nav.item]);
   const open = useCallback(
     (id: string, list: string[]) => {
       setCtx(list);
-      onNav({ item: id });
+      const push = !nav.item;
+      if (push) pushed.current = true;
+      onNav({ item: id }, { push });
     },
-    [onNav],
+    [onNav, nav.item],
   );
   const go = useCallback((id: string) => onNav({ item: id }), [onNav]);
   const close = useCallback(() => {
     setCtx(null);
-    onNav({ item: undefined });
+    if (pushed.current && typeof window !== "undefined") {
+      pushed.current = false;
+      window.history.back();
+    } else onNav({ item: undefined });
   }, [onNav]);
 
   /* Índice de secciones */
@@ -253,17 +275,31 @@ export function DossierView({
   const jumpRef = useRef<HTMLElement | null>(null);
   const jump = (id: string) => {
     lockUntil.current = Date.now() + 1200;
-    document.getElementById(`dx-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document
+      .getElementById(`dx-sec-${id}`)
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     setActiveSec(id);
     onNav({ sec: id === "resumen" ? undefined : id });
   };
+  // Enlace con `sec` (recarga o "Ver todo en el expediente"): se salta a la
+  // sección y se vuelve a ajustar cuando terminan de cargar las
+  // conversaciones de Yaris (cambian el alto de lo que hay encima), hasta que
+  // la persona toque la página.
+  useEffect(() => {
+    const stop = () => {
+      jumped.current = true;
+    };
+    const evs = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+    evs.forEach((e) => window.addEventListener(e, stop, { passive: true, once: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, stop));
+  }, []);
   useEffect(() => {
     if (jumped.current || !nav.sec) return;
-    jumped.current = true;
-    requestAnimationFrame(() =>
+    const raf = requestAnimationFrame(() =>
       document.getElementById(`dx-sec-${nav.sec}`)?.scrollIntoView({ block: "start" }),
     );
-  }, [nav.sec]);
+    return () => cancelAnimationFrame(raf);
+  }, [nav.sec, yaris.status, yaris.rows.length]);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const els = Array.from(document.querySelectorAll<HTMLElement>("[data-dx-section]"));
@@ -284,15 +320,16 @@ export function DossierView({
     const btn = nav?.querySelector<HTMLElement>(`[data-sec="${activeSec}"]`);
     if (!nav || !btn) return;
     const left = btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2;
-    nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    nav.scrollTo({ left: Math.max(0, left), behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [activeSec]);
 
-  const secCount: Record<string, number | null> = {
+  const secCount: Record<string, number | string | null> = {
     timeline: inPeriod.length,
     ejercicios: inPeriod.filter((e) => ["aon", "ingles", "compass", "rtari"].includes(e.kind))
       .length,
     cuestionarios: inPeriod.filter((e) => e.kind === "quiz" || e.kind === "sim").length,
-    yaris: yaris.rows.length ? yaris.rows.length : null,
+    // Yaris se carga por páginas y no sigue el periodo: "60+" = hay más.
+    yaris: yaris.rows.length ? `${yaris.rows.length}${yaris.hasMore ? "+" : ""}` : null,
     bitacora: inPeriod.filter((e) => e.kind === "bitacora" || e.kind === "pathy").length,
   };
 
@@ -304,9 +341,11 @@ export function DossierView({
     const el = stickyRef.current;
     const root = rootRef.current;
     if (!el || !root || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() =>
-      root.style.setProperty("--adm-dx-sticky-h", `${el.offsetHeight}px`),
-    );
+    const set = () => root.style.setProperty("--adm-dx-sticky-h", `${el.offsetHeight}px`);
+    // Ya, no al primer aviso del observador: el salto inicial a `sec` usa
+    // este alto en `scroll-margin-top` (antes quedaba tapado por la barra).
+    set();
+    const ro = new ResizeObserver(set);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -389,7 +428,7 @@ export function DossierView({
               onClick={() => jump(s.id)}
             >
               {s.label}
-              {typeof secCount[s.id] === "number" && (
+              {secCount[s.id] != null && (
                 <span className="adm-dx-jump-count">{secCount[s.id]}</span>
               )}
             </button>

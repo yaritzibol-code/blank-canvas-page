@@ -56,7 +56,7 @@ import {
   classifyStudent,
   matchesSearch,
 } from "@/lib/admin/student-status";
-import { daysLeftTone, scoreTone } from "@/lib/admin/admin-presentation";
+import { daysLeftTone } from "@/lib/admin/admin-presentation";
 import { adminListBillingAudit, type BillingAuditRow } from "@/lib/admin.functions";
 import {
   cloudEnabled,
@@ -84,7 +84,9 @@ import {
 } from "@/components/admin/dossier/StudentDossier";
 import { useStudentDossier } from "@/components/admin/dossier/use-student-dossier";
 import { KIND_VISUAL } from "@/components/admin/dossier/shared";
-import { buildTimeline, dossierStudyStats, fmtSecs, fmtWhen } from "@/lib/admin/dossier";
+// Una sola escala de color para calificaciones en todo el perfil (80 / 60, el
+// corte CIAAC), la misma del Expediente.
+import { buildTimeline, dossierStudyStats, fmtSecs, fmtWhen, scoreTone } from "@/lib/admin/dossier";
 import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
@@ -275,7 +277,7 @@ function StudentProfile({ student }: { student: User }) {
   const navigate = useNavigate({ from: "/admin/perfil" });
   const search = Route.useSearch();
   const tab: ProfileTab = search.tab ?? "resumen";
-  const setTab = (t: ProfileTab, extra?: Partial<DossierNav>) =>
+  const setTab = (t: ProfileTab, extra?: Partial<DossierNav>) => {
     void navigate({
       search: (prev: PerfilSearch) => ({
         id: prev.id,
@@ -286,13 +288,27 @@ function StudentProfile({ student }: { student: User }) {
         ...extra,
       }),
       replace: true,
+      // Cambiar de pestaña no debe mandar la página arriba (scrollRestoration)…
+      resetScroll: false,
     });
+    // …pero si las pestañas quedaron fuera de vista, se vuelve a ellas para
+    // empezar a leer la pestaña nueva desde arriba.
+    if (!extra?.sec && typeof window !== "undefined")
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`perfil-tab-${t}`);
+        if (el && el.getBoundingClientRect().top < 64) el.scrollIntoView({ block: "start" });
+      });
+  };
   const dossierNav: DossierNav = { sec: search.sec, f: search.f, item: search.item, p: search.p };
   const onDossierNav = useCallback(
-    (patch: Partial<DossierNav>) =>
+    (patch: Partial<DossierNav>, opts?: { push?: boolean }) =>
       void navigate({
         search: (prev: PerfilSearch) => ({ ...prev, ...patch }),
-        replace: true,
+        // Abrir un registro crea entrada de historial: Atrás cierra el cajón.
+        replace: !opts?.push,
+        // Filtros, periodo y cajón cambian la URL: sin esto el router
+        // regresaba la página arriba en cada clic y se perdía el lugar.
+        resetScroll: false,
       }),
     [navigate],
   );
@@ -505,13 +521,6 @@ function StudentProfile({ student }: { student: User }) {
 
   /* ───────── Render ───────── */
 
-  const barTone = (avg: number | null): AdminTone => {
-    if (avg === null) return "neutral";
-    if (avg >= 80) return "success";
-    if (avg >= 60) return "warning";
-    if (avg >= 40) return "gold";
-    return "danger";
-  };
   const close = () => setModal(null);
   const notice = subsNotice(subs);
 
@@ -1041,7 +1050,7 @@ function StudentProfile({ student }: { student: User }) {
                           </span>
                           <Meter
                             value={m.avg}
-                            tone={barTone(m.avg)}
+                            tone={scoreTone(m.avg)}
                             label={`Aciertos en ${m.name}`}
                           />
                         </li>

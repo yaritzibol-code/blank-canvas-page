@@ -34,11 +34,13 @@ const fullDate = (iso: string) =>
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    // 24 h, como el resto del expediente ("hoy 14:05").
+    hour12: false,
   });
 
-function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
+function Section({ title, children, id }: { title: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <div>
+    <div id={id}>
       <p className="adm-dx-eyebrow">{title}</p>
       {children}
     </div>
@@ -48,14 +50,14 @@ function Section({ title, children }: { title: ReactNode; children: ReactNode })
 export function Facts({
   items,
 }: {
-  items: { label: string; value: ReactNode; tone?: ScoreTone; hint?: string }[];
+  items: { label: string; value: ReactNode; tone?: ScoreTone; hint?: string; wide?: boolean }[];
 }) {
   return (
     <dl className="adm-dx-facts" style={{ margin: 0 }}>
       {items.map((it) => (
         <div
           key={it.label}
-          className={`adm-dx-fact${it.tone && it.tone !== "neutral" ? ` adm-tone-${it.tone}` : ""}`}
+          className={`adm-dx-fact${it.wide ? " is-wide" : ""}${it.tone && it.tone !== "neutral" ? ` adm-tone-${it.tone}` : ""}`}
           title={it.hint}
         >
           <dt>{it.label}</dt>
@@ -113,6 +115,21 @@ function PorMateria({ data }: { data?: Record<string, { correct: number; total: 
         </table>
       </div>
     </Section>
+  );
+}
+
+/** Atajo a la transcripción, que queda al final tras la evaluación. */
+function TranscriptLink({ count }: { count: number }) {
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="list"
+      style={{ marginTop: 6 }}
+      onClick={() => document.getElementById("dx-transcript")?.scrollIntoView({ block: "start" })}
+    >
+      Ir a la transcripción ({count} turnos)
+    </Button>
   );
 }
 
@@ -216,10 +233,11 @@ export function EntryDetail({
                     },
                   ]
                 : []),
-              { label: "Fecha", value: <small>{fullDate(r.date)}</small> },
+              { label: "Fecha", value: <small>{fullDate(r.date)}</small>, wide: true },
             ]}
           />
-          <PorMateria data={r.porMateria} />
+          {/* Con respuestas, AttemptDetail ya desglosa por materia. */}
+          {!(answers.length > 0 && attempt) && <PorMateria data={r.porMateria} />}
           {answers.length > 0 && attempt ? (
             <AttemptDetail attempt={attempt} />
           ) : (
@@ -350,11 +368,13 @@ export function EntryDetail({
                     <tr>
                       <th className="is-num">#</th>
                       <th>Ejercicio</th>
-                      <th>Reactivo</th>
-                      <th className="is-num">Nivel</th>
+                      {/* Resultado primero: el id del reactivo es largo y en
+                          móvil empujaba el resultado fuera de vista. */}
                       <th>Resultado</th>
+                      <th className="is-num">Nivel</th>
                       <th className="is-num">Tiempo</th>
                       <th className="is-num">Audio</th>
+                      <th>Reactivo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -362,10 +382,6 @@ export function EntryDetail({
                       <tr key={`${a.itemId}-${i}`}>
                         <td className="is-num">{i + 1}</td>
                         <td>{ENGLISH_EXERCISE_MAP[a.exerciseId]?.name ?? a.exerciseId}</td>
-                        <td style={{ fontFamily: "var(--adm-mono)", fontSize: 11.5 }}>
-                          {a.itemId}
-                        </td>
-                        <td className="is-num">{a.level}</td>
                         <td>
                           {a.choice === null ? (
                             <Pill size="sm" tone="warning">
@@ -381,8 +397,18 @@ export function EntryDetail({
                             </Pill>
                           )}
                         </td>
+                        <td className="is-num">{a.level}</td>
                         <td className="is-num">{a.timeSec.toFixed(1)} s</td>
                         <td className="is-num">{a.plays ?? "—"}</td>
+                        <td
+                          style={{
+                            fontFamily: "var(--adm-mono)",
+                            fontSize: 11.5,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {a.itemId}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -466,12 +492,18 @@ export function EntryDetail({
               <p className="adm-hint" style={{ marginTop: 4 }}>
                 Enlace temporal (1 h). Si caduca, recarga el expediente.
               </p>
+              {turns.length > 0 && <TranscriptLink count={turns.length} />}
             </Section>
-          ) : detail.recording ? (
-            <p className="adm-hint">
-              La grabación existe pero no tiene archivo de audio disponible.
-            </p>
-          ) : null}
+          ) : (
+            <>
+              {detail.recording && (
+                <p className="adm-hint">
+                  La grabación existe pero no tiene archivo de audio disponible.
+                </p>
+              )}
+              {turns.length > 0 && <TranscriptLink count={turns.length} />}
+            </>
+          )}
           {d ? (
             <>
               <Section title="Evaluación por área (escala OACI 1–6)">
@@ -565,7 +597,7 @@ export function EntryDetail({
               <p className="adm-hint">Esta entrevista no tiene evaluación guardada.</p>
             )
           )}
-          <Section title={`Transcripción (${turns.length} turnos)`}>
+          <Section id="dx-transcript" title={`Transcripción (${turns.length} turnos)`}>
             {turns.length === 0 ? (
               <p className="adm-hint">Sin transcripción sincronizada.</p>
             ) : (
