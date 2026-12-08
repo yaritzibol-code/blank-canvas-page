@@ -96,13 +96,13 @@ function Arrival({
       aria-labelledby={landed ? "arrival-title" : undefined}
       aria-label={landed ? undefined : `Volando hacia ${destination.name}`}
       onCancel={onClose}
-      style={{ backgroundImage: `url("${ASSETS}aeropuerto-${destination.code}.jpg")` }}
+      style={{ backgroundImage: `url("${ASSETS}aeropuerto-${destination.code}.webp")` }}
     >
       {!reduced && !videoFailed && (
         <video
           ref={video}
           src={ASSETS + `picada-${destination.code}.mp4`}
-          poster={ASSETS + `aeropuerto-${destination.code}.jpg`}
+          poster={ASSETS + `aeropuerto-${destination.code}.webp`}
           muted
           playsInline
           preload="auto"
@@ -112,9 +112,9 @@ function Arrival({
       )}
       {!landed && (
         <>
-          <div className="fd-dive-clouds fd-cloud-one" style={{ backgroundImage: `url("${ASSETS}picada-inicio-nubes.jpg")` }} />
-          <div className="fd-dive-clouds fd-cloud-two" style={{ backgroundImage: `url("${ASSETS}picada-nubes-a.jpg")` }} />
-          <div className="fd-dive-clouds fd-cloud-three" style={{ backgroundImage: `url("${ASSETS}picada-nubes-b.jpg")` }} />
+          <div className="fd-dive-clouds fd-cloud-one" style={{ backgroundImage: `url("${ASSETS}picada-inicio-nubes.webp")` }} />
+          <div className="fd-dive-clouds fd-cloud-two" style={{ backgroundImage: `url("${ASSETS}picada-nubes-a.webp")` }} />
+          <div className="fd-dive-clouds fd-cloud-three" style={{ backgroundImage: `url("${ASSETS}picada-nubes-b.webp")` }} />
           <div className="fd-descent-hud">
             <div><p>DESCENSO · {destination.code}</p><strong>{destination.name}</strong></div>
             <div><small>ALTITUD</small><strong>{Math.max(0, Math.round((100 - progress) * 358))}<em> km</em></strong></div>

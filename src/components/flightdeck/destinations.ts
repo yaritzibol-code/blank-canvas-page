@@ -44,7 +44,7 @@ export const DESTINATIONS: Destination[] = [
     timezone: "America/Los_Angeles",
     description:
       "Construye tu ruta, entiende cada concepto y convierte lo aprendido en tu siguiente gran despegue.",
-    photo: "foto-ruta-aprendizaje.jpg",
+    photo: "foto-ruta-aprendizaje.webp",
     icon: GraduationCap,
     sections: [
       {
@@ -82,7 +82,7 @@ export const DESTINATIONS: Destination[] = [
     timezone: "America/Mexico_City",
     description:
       "Practica con los bancos reales: el examen CIAAC, el de línea aérea y retos cortos contra el reloj.",
-    photo: "foto-cuestionario-tablet.jpg",
+    photo: "foto-cuestionario-tablet.webp",
     icon: Target,
     sections: [
       {
@@ -114,7 +114,7 @@ export const DESTINATIONS: Destination[] = [
     timezone: "America/Bogota",
     description:
       "Entrena tu inglés aeronáutico y las habilidades que necesitas dentro de la cabina.",
-    photo: "foto-aptitudes.jpg",
+    photo: "foto-aptitudes.webp",
     icon: Brain,
     sections: [
       {
@@ -146,7 +146,7 @@ export const DESTINATIONS: Destination[] = [
     timezone: "America/New_York",
     description:
       "Tu biblioteca de vuelo. Consulta manuales y materiales para preparar cada etapa de tu formación.",
-    photo: "foto-biblioteca.jpg",
+    photo: "foto-biblioteca.webp",
     icon: Books,
     sections: [
       {
@@ -166,7 +166,7 @@ export const DESTINATIONS: Destination[] = [
     timezone: "America/Sao_Paulo",
     description:
       "Cada sesión cuenta. Descubre tu lugar en la comunidad y celebra tus avances con otros pilotos.",
-    photo: "foto-mesa-estudio.jpg",
+    photo: "foto-mesa-estudio.webp",
     icon: Trophy,
     sections: [
       {

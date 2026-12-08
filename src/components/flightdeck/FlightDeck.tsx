@@ -143,7 +143,7 @@ export function FlightDeck({
       data-destination={dest?.code ?? "SPACE"}
       style={
         {
-          "--fd-world": `url("${ASSETS}${hub || !dest ? "cielo-vialactea-16x9.jpg" : `aeropuerto-${dest.code}.jpg`}")`,
+          "--fd-world": `url("${ASSETS}${hub || !dest ? "cielo-vialactea-16x9.webp" : `aeropuerto-${dest.code}.webp`}")`,
         } as React.CSSProperties
       }
     >

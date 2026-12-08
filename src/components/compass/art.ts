@@ -4,8 +4,8 @@
  */
 import type { CompassModuleId } from "@/modules/compass/types";
 
-const NUBES = "/flightdeck/foto-mar-de-nubes.jpg";
-const CIELO = "/flightdeck/cielo-vialactea-16x9.jpg";
+const NUBES = "/flightdeck/foto-mar-de-nubes.webp";
+const CIELO = "/flightdeck/cielo-vialactea-16x9.webp";
 
 /**
  * Fondo del escenario de cada prueba, atenuado bajo un velo: mar de nubes en

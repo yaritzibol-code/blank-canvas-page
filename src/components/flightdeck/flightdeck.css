@@ -431,7 +431,7 @@ html:has(.fd-shell) {
 .fd-prueba-card:first-child {
   background:
     linear-gradient(180deg, #081a3533, #02070fe8 60%),
-    url("/flightdeck/foto-simulador-laptop.jpg") center/cover !important;
+    url("/flightdeck/foto-simulador-laptop.webp") center/cover !important;
   padding-top: 120px !important;
 }
 .fd-prueba-card button {
@@ -448,7 +448,7 @@ html:has(.fd-shell) {
   min-height: 320px;
   background:
     linear-gradient(180deg, #081a3533, #02070fec),
-    url("/flightdeck/foto-ruta-aprendizaje.jpg") center/cover !important;
+    url("/flightdeck/foto-ruta-aprendizaje.webp") center/cover !important;
   opacity: 0.7;
 }
 .fd-lp-categories :is(a, button) > div:last-child {
@@ -2343,7 +2343,7 @@ html[data-motion="reduced"] .fd-shell *::after {
   min-height: 320px;
   background:
     linear-gradient(180deg, #081a3533, #02070fec),
-    url("/flightdeck/foto-ruta-aprendizaje.jpg") center/cover !important;
+    url("/flightdeck/foto-ruta-aprendizaje.webp") center/cover !important;
 }
 .fd-lp-categories a > div:last-child {
   min-height: 270px;
@@ -2351,7 +2351,7 @@ html[data-motion="reduced"] .fd-shell *::after {
 }
 .fd-lp-categories a:nth-child(2) {
   background-image:
-    linear-gradient(180deg, #081a3533, #02070fec), url("/flightdeck/foto-piloto-cabina.jpg") !important;
+    linear-gradient(180deg, #081a3533, #02070fec), url("/flightdeck/foto-piloto-cabina.webp") !important;
 }
 .fd-lp-categories a [style*="font-size: 19px"] {
   font-size: 38px !important;

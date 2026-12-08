@@ -2,7 +2,8 @@
  * Cliente Stripe.js del navegador. Deriva el entorno del prefijo del token
  * publicable (`pk_test_` → sandbox, `pk_live_` → live).
  */
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
+import type { Stripe } from "@stripe/stripe-js";
 
 export type StripeEnv = "sandbox" | "live";
 

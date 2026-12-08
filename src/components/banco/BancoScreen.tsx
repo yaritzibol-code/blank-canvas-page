@@ -1752,8 +1752,8 @@ export function BancoScreen({
                       "linear-gradient(180deg,rgba(2,7,15,.12),rgba(2,7,15,.96) 63%),url(" +
                       ASSETS +
                       (mode === "examen"
-                        ? "foto-simulador-laptop.jpg"
-                        : "foto-ruta-aprendizaje.jpg") +
+                        ? "foto-simulador-laptop.webp"
+                        : "foto-ruta-aprendizaje.webp") +
                       ")",
                   }}
                 >
