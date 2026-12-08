@@ -442,6 +442,7 @@ export const DEFAULT_CONFIG: InternalConfig = {
   torreStreams: {
     MEX: "https://d.liveatc.net/mmmx1_app",
     LAX: "https://d.liveatc.net/klax4n_atis_arr",
+    MIA: "https://d.liveatc.net/kmia3_app_12485",
   },
 };
 
