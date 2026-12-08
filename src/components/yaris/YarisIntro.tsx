@@ -16,6 +16,7 @@ import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { startGuide } from "@/lib/yaris-guide";
 import { introKey } from "./yaris-assets";
 import { YarisFace } from "./YarisFace";
+import { YarisTransmission } from "./YarisTransmission";
 import type { YarisEmotion } from "@/lib/yaris-emotion";
 
 /** En la presentación Yaris va mostrando sus expresiones, una tras otra. */
@@ -138,18 +139,24 @@ export function YarisIntro({
               />
             ))}
             <motion.div
-              className="yi-yaris-face"
+              className="yi-yaris-face ytx-host"
               /* Aparece dentro del escenario (antes subía 120 px desde abajo y el borde del
                  escenario la cortaba durante la entrada). */
-              initial={{ y: 28, scale: 0.9, opacity: 0 }}
-              animate={{ y: 0, scale: 1, opacity: 1 }}
+              initial={{ y: 28, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
               transition={{ type: "spring", stiffness: 140, damping: 18, delay: 0.25 }}
             >
-              <YarisFace
+              <YarisTransmission
                 emotion={INTRO_MOODS[moodIdx % INTRO_MOODS.length]}
                 playKey={moodIdx}
-                onEnded={() => window.setTimeout(() => setMoodIdx((i) => i + 1), 900)}
-              />
+                delay={0.35}
+              >
+                <YarisFace
+                  emotion={INTRO_MOODS[moodIdx % INTRO_MOODS.length]}
+                  playKey={moodIdx}
+                  onEnded={() => window.setTimeout(() => setMoodIdx((i) => i + 1), 900)}
+                />
+              </YarisTransmission>
             </motion.div>
             <motion.span
               className="yi-badge"
@@ -224,7 +231,9 @@ export function YarisIntro({
                     initial={{ opacity: 0, y: 8, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                   >
-                    <YarisAvatar size={26} />
+                    <YarisTransmission variant="compact" size={26} live={false}>
+                      <YarisAvatar size={26} />
+                    </YarisTransmission>
                     <span>{DEMO_A}</span>
                   </motion.div>
                 )}

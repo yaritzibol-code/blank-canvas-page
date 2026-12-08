@@ -51,6 +51,7 @@ import { YARIS_TONOS, type YarisTono } from "@/lib/yaris-tonos";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { DESTINATIONS } from "@/components/flightdeck/destinations";
 import { YarisFace } from "@/components/yaris/YarisFace";
+import { YarisTransmission } from "@/components/yaris/YarisTransmission";
 import "./onboarding.css";
 
 type Genero = "femenino" | "masculino" | "neutro";
@@ -860,7 +861,9 @@ function TryStep({ pick, setPick }: { pick: number | null; setPick: (n: number) 
               animate={{ opacity: 1, height: "auto" }}
             >
               <div className="ob-feedback-inner">
-                <YarisAvatar size={34} />
+                <YarisTransmission variant="compact" size={34}>
+                  <YarisAvatar size={34} />
+                </YarisTransmission>
                 <div>
                   <strong>{ok ? "¡Correcto! 🎉" : "Casi. No pasa nada, así se aprende."}</strong>
                   <p>{DEMO.why}</p>
@@ -941,7 +944,9 @@ function StyleStep(p: {
         ))}
       </motion.div>
       <motion.div className="ob-yaris-say" variants={RISE}>
-        <YarisFace emotion="sonrie" playKey={p.tono} className="ob-yaris-face" />
+        <YarisTransmission emotion="sonrie" playKey={p.tono} className="ob-yaris-face">
+          <YarisFace emotion="sonrie" playKey={p.tono} />
+        </YarisTransmission>
         <AnimatePresence mode="wait">
           <motion.p
             key={p.tono}

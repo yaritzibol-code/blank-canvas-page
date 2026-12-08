@@ -39,6 +39,7 @@ import {
 } from "@/lib/yaris-actions";
 import { buildYarisSnapshot, currentPageContext } from "@/lib/yaris-snapshot";
 import { YarisFace } from "./YarisFace";
+import { YarisTransmission } from "./YarisTransmission";
 import type { YarisEmotion } from "@/lib/yaris-emotion";
 import "./yaris.css";
 
@@ -308,14 +309,15 @@ export function YarisBubble({
               )}
             </AnimatePresence>
             <button
-              className="yb-fab"
+              className="yb-fab ytx-fab-host"
               data-yaris-bubble
               aria-label="Abrir ayuda de Yaris"
               onClick={() => onOpenChange(true)}
             >
               <span className="yb-fab-halo" aria-hidden="true" />
-              <YarisAvatar size={54} />
-              <span className="yb-fab-dot" aria-hidden="true" />
+              <YarisTransmission variant="compact">
+                <YarisAvatar size={54} />
+              </YarisTransmission>
             </button>
           </motion.div>
         )}
@@ -342,7 +344,9 @@ export function YarisBubble({
               transition={{ type: "spring", stiffness: 280, damping: 28 }}
             >
               <header className="yb-head">
-                <YarisFace emotion={mood.e} playKey={mood.k} className="yb-head-art" />
+                <YarisTransmission emotion={mood.e} playKey={mood.k} className="yb-head-art">
+                  <YarisFace emotion={mood.e} playKey={mood.k} />
+                </YarisTransmission>
                 <div>
                   <small>
                     <i /> EN LÍNEA · AYUDA FLIGHTPATH
