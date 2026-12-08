@@ -407,3 +407,33 @@
     font-size: 13px;
   }
 }
+
+/*
+ * Pantallas bajas (iPhone vertical, horizontal): el aviso para tomar el
+ * control era más alto que el visor y, centrado, se recortaba arriba (título)
+ * y abajo (botón START). Se centra sólo si cabe y, si no, se desplaza.
+ */
+.ax-tunel-gate {
+  justify-content: safe center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 480px), (max-height: 500px) {
+  .ax-tunel-gate {
+    gap: 6px;
+    padding: 12px 14px;
+  }
+  .ax-tunel-gate-title {
+    font-size: 1.1rem;
+  }
+  .ax-tunel-gate-text {
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+}
+/* En pantallas táctiles no hay teclado: se ocultan los atajos del acelerador. */
+@media (pointer: coarse) {
+  .ax-tunel-gate-text:has(kbd) {
+    display: none;
+  }
+}

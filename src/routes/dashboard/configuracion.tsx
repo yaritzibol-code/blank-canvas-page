@@ -554,6 +554,7 @@ function ConfiguracionPage() {
       {modal && (
         <div
           onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+          className="fd-modal-overlay"
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--fd-panel, white)", borderRadius: "var(--fd-radius, 18px)", padding: 28, maxWidth: 420, width: "100%" }}>

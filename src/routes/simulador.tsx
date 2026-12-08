@@ -1371,7 +1371,7 @@ function SimuladorPage() {
 
   /* ─── PHASE: EXAM ─── */
   return (
-    <div style={{ fontFamily: "'Manrope', sans-serif", background: "var(--fd-panel, #f5f7fc)", color: "var(--fd-text, #081A35)", height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div style={{ fontFamily: "'Manrope', sans-serif", background: "var(--fd-panel, #f5f7fc)", color: "var(--fd-text, #081A35)", height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <style>{`
         @keyframes sim-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         @keyframes sim-pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
@@ -1701,7 +1701,7 @@ function SimuladorPage() {
 
       {/* Confirm finish modal */}
       {confirmOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 600, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <div className="fd-modal-overlay" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 600, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ background: "var(--fd-panel, white)", borderRadius: "var(--fd-radius, 18px)", padding: 32, maxWidth: 440, width: "100%" }}>
             <h3 style={{ fontFamily: "'Instrument Serif', serif", fontSize: "1.3rem", marginBottom: 8 }}>¿Entregar el examen?</h3>
             <p style={{ fontSize: "0.88rem", color: "var(--fd-muted, #666)", lineHeight: 1.6, marginBottom: 20 }}>Una vez que entregues no podrás modificar tus respuestas. Revisa que hayas respondido todas las preguntas que puedas.</p>

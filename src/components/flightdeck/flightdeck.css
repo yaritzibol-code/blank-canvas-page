@@ -77,7 +77,7 @@
 }
 @media (max-width: 1150px) {
   .fd-profile-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .fd-profile-layout > .fd-profile-logros {
     grid-column: 1;
@@ -359,7 +359,30 @@ html:has(.fd-shell) {
   display: none;
 }
 .fd-shell .cm-hero > div.relative {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Sin columna explícita la rejilla toma el ancho mínimo de su contenido y en
+   pantallas de 320 px empujaba el ranking fuera del viewport. */
+.fd-shell .cm-root {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1023px) {
+  .fd-shell .cm-root > div.grid,
+  .fd-shell .cm-root aside.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* El selector de periodo (Esta semana · Este mes · Histórico) se salía de su
+   tarjeta en 320–375 px. */
+.fd-shell .cm-seg {
+  grid-auto-columns: minmax(0, 1fr);
+  max-width: 100%;
+}
+@media (max-width: 420px) {
+  .fd-shell .cm-seg-btn {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
 }
 .fd-shell .cm-hero > div.relative > div:first-child > div:last-child {
   margin-top: 0;
@@ -4158,5 +4181,120 @@ html[data-motion="reduced"] .fd-tour *::after {
   .fd-results-ghost,
   .fd-results-primary {
     width: 100%;
+  }
+}
+
+/* ── Auditoría responsive (iPhone / tablet / escritorio) ────────────────────
+ * La burbuja de Yaris es fija abajo a la derecha. En el Director la tira de
+ * destinos llegaba hasta el borde y el último boleto quedaba debajo de ella;
+ * además, en la tira desplazable (≤900 px) el boleto activo sube 9 px y el
+ * `overflow` lo recortaba por arriba.
+ */
+@media (min-width: 601px) {
+  body:has(.yb-dock) .fd-director .fd-destinations {
+    right: 104px;
+  }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .fd-director .fd-destinations {
+    padding-top: 12px;
+  }
+  /* El globo se salía 10 % por la derecha y cortaba el marcador de Comunidad. */
+  .fd-globe {
+    right: 0;
+  }
+}
+@media (max-width: 600px) {
+  /* Espacio para la barra de pestañas + la burbuja de Yaris que va encima:
+     el botón «Detalles» del final quedaba tapado por la burbuja. */
+  .fd-director {
+    padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  }
+  /* En las pantallas de módulo la burbuja tapaba el último botón (Guardar,
+     Ver más…) al llegar al final de la página. */
+  .fd-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Teléfono en horizontal (≈390 px de alto): la barra fija de atajos de
+   teclado ocupaba 45 px del poco alto disponible y tapaba el final de los
+   ejercicios. En pantallas tan bajas no aporta (no hay teclado físico). */
+@media (max-height: 500px) and (min-width: 601px) {
+  .fd-bottom {
+    display: none;
+  }
+  .fd-content {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Banco: en 320–360 px «Aprendiendo» (30 px) era más ancho que su tarjeta. */
+@media (max-width: 600px) {
+  .fd-mode-copy > strong {
+    font-size: min(30px, 7.5vw);
+  }
+}
+/* Barra inferior del cuestionario: en iPhone con barra de inicio quedaba
+   debajo del indicador. Se suma el área segura al alto y al hueco final. */
+.fp-question-footer {
+  height: calc(48px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (max-width: 760px) {
+  .fp-question-footer {
+    height: calc(54px + env(safe-area-inset-bottom, 0px));
+  }
+  .fd-question-session .fp-quiz-area {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+/* Popovers de la barra superior en móvil: anclados a la campana (que no está
+   en el borde derecho), el de recordatorios se salía 60–90 px por la
+   izquierda. Se anclan a la barra completa con márgenes iguales. */
+@media (max-width: 600px) {
+  .fd-topbar .fd-popover-anchor {
+    position: static;
+  }
+  .fd-topbar .fd-popover {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    top: calc(100% - 4px);
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+  }
+}
+/* Escritorio con poca altura (1366×768, 1280×720, portátiles con la barra
+   del navegador): la tira de destinos quedaba partida por el borde inferior.
+   Se compacta la columna del Director para que todo quepa o, si no, para que
+   la tira quede entera tras un desplazamiento corto. */
+@media (min-width: 901px) and (max-height: 820px) {
+  .fd-director {
+    padding-top: 18px;
+    padding-bottom: 116px;
+    min-height: calc(100svh - 80px);
+  }
+  .fd-destination-card h1 {
+    font-size: 46px;
+  }
+  .fd-destination-card .fd-eyebrow {
+    margin-bottom: 6px;
+  }
+  .fd-destination-description {
+    margin-bottom: 12px;
+  }
+  .fd-submodules {
+    gap: 6px;
+  }
+  .fd-submodules a {
+    padding: 7px 10px;
+  }
+  .fd-takeoff {
+    margin-top: 12px;
+  }
+  .fd-director-aside {
+    gap: 14px;
+  }
+  .fd-destinations {
+    bottom: 14px;
   }
 }

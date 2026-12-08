@@ -210,7 +210,7 @@ function LogroCatalogoModal({ userId, onClose }: { userId: string; onClose: () =
           borderRadius: "var(--fd-radius, 20px)",
           width: "100%",
           maxWidth: 860,
-          maxHeight: "90vh",
+          maxHeight: "90dvh",
           display: "flex",
           flexDirection: "column",
           boxShadow: "0 20px 60px rgba(8,26,53,.25)",

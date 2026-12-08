@@ -234,7 +234,7 @@ function AnalisisPage() {
   const streakStart = new Date(Date.now() - Math.max(stats.streak - 1, 0) * 86400000);
 
   return (
-    <div style={{ fontFamily: "'Manrope', sans-serif", position: "relative", isolation: "isolate" }}>
+    <div style={{ fontFamily: "'Manrope', sans-serif", position: "relative", isolation: "isolate", overflowX: "clip" }}>
       <div aria-hidden="true" style={{ position: "absolute", inset: "-24px -24px auto -24px", height: 340, zIndex: 0, pointerEvents: "none", opacity: 0.5 }}>
         <PlaneField count={9} />
       </div>

@@ -1671,6 +1671,8 @@ function CuestionarioPage() {
                   borderRadius: "18px 18px 0 0",
                   boxShadow: "0 -18px 40px -16px rgba(15,26,51,0.35)",
                   overflow: "hidden",
+                  // Que el campo de texto no quede bajo la barra de inicio del iPhone.
+                  paddingBottom: "env(safe-area-inset-bottom, 0px)",
                 }
               : {
                   width: yarisOpen ? 340 : 0,

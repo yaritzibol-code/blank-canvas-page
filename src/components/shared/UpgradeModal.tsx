@@ -3,6 +3,7 @@
  * suscripción básica intenta abrir una función bloqueada.
  */
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/fp-icon";
 import { getConfig, logUpgradeClick, logUpgradePrompt } from "@/lib/store";
@@ -67,7 +68,9 @@ export function UpgradeModal({ open, onClose, feature, benefit, userId }: Upgrad
 
 
 
-  return (
+  // En un portal sobre <body>: dentro de `.fd-shell` (isolation: isolate) la
+  // burbuja de Yaris quedaba por encima del modal y tapaba «Ver planes».
+  return createPortal(
     <div
       onClick={onClose}
       style={{
@@ -78,15 +81,20 @@ export function UpgradeModal({ open, onClose, feature, benefit, userId }: Upgrad
         backdropFilter: "blur(8px)",
         WebkitBackdropFilter: "blur(8px)",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
+        // Con `align-items: center` una tarjeta más alta que la pantalla
+        // (iPhone SE, Safari con barras) se recortaba arriba y abajo sin
+        // poder desplazarse. `margin: auto` centra sólo cuando cabe.
+        overflowY: "auto",
+        overscrollBehavior: "contain",
+        padding:
+          "max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px))",
         fontFamily: FONT,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
+          margin: "auto",
           position: "relative",
           width: "min(520px, 100%)",
           background: "linear-gradient(180deg,#071326 0%,#050F22 100%)",
@@ -208,6 +216,7 @@ export function UpgradeModal({ open, onClose, feature, benefit, userId }: Upgrad
 
         <style>{`@keyframes fpFloat { from { transform: translateY(0); } to { transform: translateY(-6px); } }`}</style>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -128,15 +128,20 @@ export function ReportProblemModal({
         background: "rgba(3,8,15,.72)",
         backdropFilter: "blur(6px)",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
+        // Con `align-items: center` una tarjeta más alta que la pantalla
+        // (iPhone SE, Safari con barras) se recortaba arriba y abajo sin
+        // poder desplazarse. `margin: auto` centra sólo cuando cabe.
+        overflowY: "auto",
+        overscrollBehavior: "contain",
+        padding:
+          "max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px))",
         fontFamily: FONT,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
+          margin: "auto",
           width: "min(480px, 100%)",
           background: "linear-gradient(180deg,#071326 0%,#050F22 100%)",
           border: "1px solid rgba(199,160,82,.35)",

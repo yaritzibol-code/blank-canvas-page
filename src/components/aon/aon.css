@@ -1379,3 +1379,16 @@
     width: 100px;
   }
 }
+
+/* iPhone SE (320 px): con una insignia larga («MISIÓN 1 DE 2 · MEMORIZA») el
+   título quedaba en «AON · M…». Ahí la insignia baja a su propio renglón. */
+@media (max-width: 360px) {
+  .ax-topbar:has(.ax-badge) .ax-title {
+    grid-column: 1 / -1;
+  }
+  .ax-badge {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
+  }
+}

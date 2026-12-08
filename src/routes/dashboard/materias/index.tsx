@@ -122,7 +122,7 @@ function MateriasIndex() {
       </div>
 
       {/* Overview strip */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <OverviewTile n={done}                       label="Completadas"  iconName="checkCircle" tone="cherry" />
         <OverviewTile n={inProgress}                 label="En progreso"  iconName="play"        tone="ink" />
         <OverviewTile n={total - done - inProgress}  label="Bloqueadas"   iconName="lock"        tone="muted" />
@@ -219,13 +219,13 @@ function OverviewTile({ n, label, iconName, tone }: { n: number; label: string; 
     muted:  { bg: "#F5F5F7", border: "#E8ECF2", color: "#7E90AD", iconBg: "#E8ECF2", iconColor: "#7E90AD" },
   }[tone];
   return (
-    <div className="rounded-2xl p-4 flex items-center gap-3 border" style={{ background: styles.bg, borderColor: styles.border }}>
+    <div className="rounded-2xl p-3 sm:p-4 flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3 border min-w-0" style={{ background: styles.bg, borderColor: styles.border }}>
       <span className="inline-flex items-center justify-center rounded-xl" style={{ width: 40, height: 40, background: styles.iconBg, color: styles.iconColor, flexShrink: 0 }}>
         <Icon n={iconName} size={18} sw={1.8} />
       </span>
-      <div>
+      <div className="min-w-0">
         <p style={{ fontFamily: DISPLAY, fontSize: "1.6rem", color: styles.color, lineHeight: 1, letterSpacing: "-0.02em" }}>{n}</p>
-        <p style={{ fontSize: "0.7rem", fontFamily: MONO, textTransform: "uppercase", letterSpacing: "0.14em", color: styles.color, fontWeight: 600, marginTop: 4 }}>{label}</p>
+        <p style={{ fontSize: "clamp(0.55rem, 2.4vw, 0.7rem)", fontFamily: MONO, textTransform: "uppercase", letterSpacing: "0.06em", color: styles.color, fontWeight: 600, marginTop: 4, overflowWrap: "normal", wordBreak: "normal" }}>{label}</p>
       </div>
     </div>
   );
