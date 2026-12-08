@@ -11,7 +11,24 @@ export interface VueloVivo {
   origen: string;
   destino: string;
   tipo: string;
+  matricula?: string;
+  aerolinea?: string;
+  vertical?: number;
+  eta?: number;
   ts: number;
+}
+
+export type FaseVuelo = "ascenso" | "descenso" | "crucero";
+
+export function faseVuelo(v: VueloVivo): FaseVuelo {
+  const vs = v.vertical ?? 0;
+  if (vs > 300) return "ascenso";
+  if (vs < -300) return "descenso";
+  return "crucero";
+}
+
+export function nivelVuelo(altitud: number) {
+  return altitud >= 18000 ? `FL${String(Math.round(altitud / 100)).padStart(3, "0")}` : `${altitud.toLocaleString("es-MX")} ft`;
 }
 
 const RAD = Math.PI / 180;
@@ -41,7 +58,7 @@ export function posicionEstimada(v: VueloVivo, ahora = Date.now()) {
 
 export function etiquetaVuelo(v: VueloVivo) {
   const ruta = v.origen || v.destino ? `${v.origen || "?"}→${v.destino || "?"}` : "";
-  const nivel = v.altitud >= 18000 ? `FL${Math.round(v.altitud / 100)}` : `${v.altitud} ft`;
+  const nivel = nivelVuelo(v.altitud);
   return [v.vuelo, ruta, nivel, v.velocidad ? `${v.velocidad} kt` : ""].filter(Boolean).join(" · ");
 }
 

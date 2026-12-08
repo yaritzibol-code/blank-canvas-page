@@ -4445,23 +4445,205 @@ html[data-motion="reduced"] .fd-tour *::after {
 .fd-avion.is-active {
   z-index: 2;
 }
-.fd-avion-etiqueta {
+.fd-avion.is-active::before {
+  content: "";
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 4px);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  padding: 4px 8px;
-  border: 1px solid #c7a05288;
-  border-radius: 6px;
-  background: rgba(5, 15, 34, 0.92);
-  color: #f3e3b6;
-  font:
-    10px "JetBrains Mono",
-    monospace;
-  letter-spacing: 0.06em;
-  pointer-events: none;
+  inset: 1px;
+  border: 1px solid #ffd97a;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #ffd97a88;
 }
 .fd-globe-fallback .fd-aviones {
   display: none;
+}
+
+/* Tarjeta del avión que el alumno tocó en el globo */
+.fd-flightcard {
+  position: absolute;
+  left: 50%;
+  bottom: 13%;
+  z-index: 4;
+  width: min(380px, calc(100% - 24px));
+  padding: 16px 18px 14px;
+  border-radius: 16px;
+  border-color: rgba(199, 160, 82, 0.42);
+  background: linear-gradient(180deg, rgba(8, 26, 53, 0.94), rgba(5, 15, 34, 0.94));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+  animation: fd-flightcard-in 0.2s ease-out;
+}
+.fd-flightcard-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fd-flightcard-head .fd-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9px;
+  margin: 0 0 2px;
+}
+.fd-flightcard-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c7a052;
+  box-shadow: 0 0 0 3px rgba(199, 160, 82, 0.18);
+}
+.fd-flightcard h3 {
+  margin: 0;
+  font: 34px/1.05 "Instrument Serif", Georgia, serif;
+  color: #fff;
+}
+.fd-flightcard-head small {
+  display: block;
+  margin-top: 3px;
+  color: #8fa3c2;
+  font: 10px "JetBrains Mono", monospace;
+  letter-spacing: 0.08em;
+}
+.fd-flightcard-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  color: #b8c5da;
+  cursor: pointer;
+}
+.fd-flightcard-close:hover {
+  color: #e3c98a;
+  border-color: rgba(227, 201, 138, 0.5);
+}
+.fd-flightcard-route {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 14px 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff20;
+}
+.fd-flightcard-route strong {
+  font: 26px/1 "Instrument Serif", Georgia, serif;
+  color: #e3c98a;
+  letter-spacing: 0.02em;
+}
+.fd-flightcard-route small {
+  grid-column: 1 / -1;
+  color: #b8c5da;
+  font-size: 11px;
+}
+.fd-flightcard-path {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  color: #c7a052;
+}
+.fd-flightcard-path::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed rgba(199, 160, 82, 0.55);
+}
+.fd-flightcard-path img {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  transform: rotate(90deg);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 10px rgba(199, 160, 82, 0.35));
+}
+.fd-flightcard-stats {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 0;
+}
+.fd-flightcard-stats > div {
+  padding: 8px 11px;
+  min-width: 0;
+}
+.fd-flightcard-stats strong {
+  font-size: 22px;
+  white-space: nowrap;
+}
+.fd-flightcard-stats strong span {
+  font-size: 13px;
+}
+.fd-flightcard-stats .fd-stat-diamond {
+  font-size: 10px !important;
+  margin-right: 4px;
+}
+.fd-flightcard.is-ascenso .fd-flightcard-stats > div:last-child strong,
+.fd-flightcard.is-descenso .fd-flightcard-stats > div:last-child strong {
+  color: #fff;
+}
+.fd-flightcard-go {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(227, 201, 138, 0.45);
+  border-radius: 999px;
+  background: rgba(199, 160, 82, 0.1);
+  color: #e3c98a;
+  font: 500 10px "JetBrains Mono", monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.fd-flightcard-go span {
+  font: 600 12px Manrope, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #fff;
+}
+.fd-flightcard-go:hover {
+  background: rgba(199, 160, 82, 0.2);
+}
+.fd-flightcard-go:focus-visible,
+.fd-flightcard-close:focus-visible {
+  outline: 2px solid #e3c98a;
+  outline-offset: 2px;
+}
+@keyframes fd-flightcard-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+@media (max-width: 600px) {
+  .fd-flightcard {
+    bottom: auto;
+    top: 2%;
+    padding: 12px 14px 12px;
+  }
+  .fd-flightcard-route {
+    margin: 10px 0 10px;
+    padding-top: 10px;
+  }
+  .fd-flightcard-go {
+    margin-top: 10px;
+  }
+  .fd-flightcard h3 {
+    font-size: 30px;
+  }
+  .fd-flightcard-stats strong {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-flightcard {
+    animation: none;
+  }
 }
