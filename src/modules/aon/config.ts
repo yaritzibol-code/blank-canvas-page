@@ -53,39 +53,42 @@ export const AON_EXERCISES: AonExerciseDef[] = [
   {
     id: "calculos",
     name: "Cálculos",
-    skill: "Razonamiento numérico y geometría",
+    skill: "Conversiones, regla de tres, porcentajes y áreas",
     description:
-      "Resuelve áreas, volúmenes, conversiones y porcentajes con precisión y rapidez bajo presión de tiempo. Sin calculadora.",
+      "Resuelve conversiones de unidades, reglas de tres, porcentajes y áreas o espacios con precisión y rapidez bajo presión de tiempo. Sin calculadora.",
     icon: "scale",
     practiceItems: 8,
     practiceSec: 0,
     examSec: 16 * 60,
     examItems: 20,
     levelNotes: [
-      "Operaciones básicas, porcentajes directos y regla de tres sencilla. Resultados enteros.",
-      "Porcentajes inversos, conversiones directas y geometría básica. Dos pasos.",
-      "Problemas combinados, áreas, volúmenes y conversiones con decimales.",
-      "Varios pasos, porcentajes combinados y conversiones entre distintas unidades.",
-      "Problemas complejos que combinan conceptos y exigen elegir la fórmula.",
+      "Minutos ↔ horas, km ↔ m, regla de tres directa, porcentaje directo y áreas de rectángulos. Resultados enteros.",
+      "NM → km y ft → m con el factor dado, regla de tres inversa, porcentajes inversos, círculos y volúmenes de cajas.",
+      "Nudos, galones y libras con decimales, escalas de carta, % de capacidad, trapecios y cilindros.",
+      "Dos conversiones seguidas, regla de tres compuesta, porcentajes sucesivos y áreas compuestas o en L.",
+      "Cadenas de conversión (kt → m/s, lb → L), porcentaje de un porcentaje, volúmenes y tiempos de llenado.",
     ],
-    examFinal:
-      "Problemas que combinan dos o más conceptos con datos que debes identificar y descartar.",
+    examFinal: "Las cuatro familias con datos irrelevantes que debes identificar y descartar.",
     tips: [
       "Estima antes de calcular: descarta la opción imposible.",
-      "Revisa las unidades del enunciado y de la respuesta.",
-      "Los distractores salen de errores típicos: no te quedes con el primer número parecido.",
+      "Conversiones: decide primero si el número debe crecer o encogerse (multiplicar o dividir).",
+      "Regla de tres: pregúntate si es directa (más → más) o inversa (más → menos).",
+      "Porcentajes: identifica sobre qué base se calcula; los porcentajes sucesivos no se suman.",
+      "Áreas y espacios: no confundas área, perímetro y volumen; revisa radio vs. diámetro.",
     ],
     tutorial: {
       objective:
-        "Evalúa razonamiento matemático, agilidad numérica y resolución de problemas sin calculadora.",
+        "Evalúa razonamiento numérico aplicado: conversión de unidades, regla de tres, porcentajes y áreas o espacios, sin calculadora.",
       goal: "Lee el problema, calcula mentalmente o en papel y elige la única respuesta correcta entre A, B y C.",
       controls: [
         { keys: "Clic", action: "Selecciona una opción y confirma con «Siguiente»." },
         { keys: "A · B · C  o  1 · 2 · 3", action: "Selecciona la opción con el teclado." },
         { keys: "Enter", action: "Confirma la respuesta / avanza." },
       ],
-      demoIntro: "Resuelve dos problemas de ejemplo. Después de responder verás el procedimiento.",
+      demoIntro:
+        "Resuelve dos problemas de ejemplo (conversión: 90 min a horas; proporción: 3 unidades en 12 min). Después de responder verás el procedimiento.",
       rules: [
+        "Cuatro familias: conversión de unidades, regla de tres, porcentajes y áreas / espacios.",
         "Tres opciones por pregunta; sólo una es correcta.",
         "No se permite calculadora.",
         "En Examen no verás si acertaste hasta el reporte final.",
@@ -273,41 +276,45 @@ export const AON_EXERCISES: AonExerciseDef[] = [
   {
     id: "multitarea",
     name: "Multitarea",
-    skill: "Atención dividida en tres paneles",
+    skill: "Atención dividida en tres tareas",
     description:
-      "Esquiva obstáculos mientras validas operaciones mentales y detectas figuras repetidas, todo al mismo tiempo.",
+      "Aterriza aviones moviendo la pista mientras juzgas operaciones y buscas letras repetidas, todo al mismo tiempo.",
     icon: "bolt",
     practiceItems: 0,
-    practiceSec: 90,
+    practiceSec: 120,
     examSec: 5 * 60,
     examItems: 0,
     levelNotes: [
-      "Cadenas de 3-4 operaciones, pocos símbolos y vuelo lento con pocos obstáculos.",
-      "Cadenas de 4-5 operaciones, más símbolos y obstáculos más frecuentes.",
-      "Cadenas de 5 operaciones, repeticiones menos evidentes y más velocidad.",
-      "Cadenas de 5-6 con resultados cercanos, símbolos parecidos y poco margen.",
-      "Cadenas de 6 con distractores, muchos símbolos y alta velocidad.",
+      "Sumas de 3 números, cadenas de 5 letras y aviones lentos en línea recta con pista ancha.",
+      "Sumas de 4 números, 6 letras y aviones que derivan un poco arriba o abajo.",
+      "Sumas y restas, 7 letras con letras parecidas (O/Q, P/R) y aviones más rápidos.",
+      "Operaciones con multiplicación, 8 letras con la repetición separada y aviones que cambian de rumbo.",
+      "Expresiones a ambos lados del igual, 9 letras y pista corta con aviones rápidos.",
     ],
-    examFinal: "Menos tiempo entre eventos, operaciones más complejas y las tres tareas sin pausa.",
+    examFinal:
+      "Aviones más rápidos y con cambios de rumbo, expresiones a ambos lados y menos tiempo para las letras.",
     tips: [
-      "Reparte la mirada en ciclos: vuelo → operación → símbolos.",
-      "No te quedes en una sola tarea: cada panel puntúa por separado.",
-      "Responde una operación cuando la tengas; no esperes a la siguiente.",
+      "El aterrizaje es lo que más pesa: vuelve a mirar el avión cada pocos segundos.",
+      "Coloca la pista antes de que el avión llegue y luego regresa a las operaciones o letras.",
+      "Responde en cuanto lo tengas: la rapidez también suma, pero un error resta más que una pausa corta.",
     ],
     tutorial: {
       objective:
-        "Evalúa atención dividida, coordinación, memoria de trabajo y cálculo mental simultáneo.",
-      goal: "Mantén las tres tareas activas: verifica la operación, detecta símbolos repetidos y evita los obstáculos.",
+        "Evalúa atención dividida, coordinación ojo-mano, cálculo mental y búsqueda visual al mismo tiempo.",
+      goal: "Haz aterrizar cada avión en la pista y, a la vez, juzga cada operación y cada cadena de letras como correcta o incorrecta.",
       controls: [
-        { keys: "← →  o  A D", action: "Mueve la aeronave a los lados." },
-        { keys: "J / K", action: "Operación ✓ correcta / ✗ incorrecta." },
-        { keys: "Espacio / B", action: "Símbolos: repetida / distintas." },
+        { keys: "Ratón / dedo  o  ↑ ↓", action: "Mueve la pista (segmento claro) arriba o abajo." },
+        { keys: "A / S", action: "Operación: A = correcta · S = incorrecta." },
+        { keys: "Z / X", action: "Letras: Z = correcto (hay una repetida) · X = incorrecto." },
       ],
-      demoIntro: "Prueba los tres paneles a ritmo lento durante unos segundos.",
+      demoIntro:
+        "Prueba las tres tareas a ritmo lento: coloca la pista frente al avión y responde las operaciones y letras.",
       rules: [
-        "Las tres actividades corren al mismo tiempo; ninguna se detiene.",
-        "Cada operación y cada grupo de símbolos expira: si no respondes, cuenta como omisión.",
-        "Cada choque con un obstáculo cuenta como colisión.",
+        "Aterrizaje: el avión vuela de izquierda a derecha; cuenta como aterrizado si toca la pista al llegar a la franja.",
+        "Operación: «Correcto» si los dos lados del igual valen lo mismo (8 + 4 + 7 + 5 = 24 es correcto).",
+        "Letras: «Correcto» si alguna letra aparece dos veces (O P M U I Q U → la U se repite); si todas son distintas, «Incorrecto».",
+        "Al responder aparece el siguiente reactivo; si se acaba su barra de tiempo, cuenta como omisión.",
+        "Puntuación: 40% aterrizajes, 30% operaciones y 30% letras (en estas dos cuentan precisión y rapidez).",
       ],
     },
   },
@@ -316,7 +323,7 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     name: "Túnel 3D",
     skill: "Coordinación mano-ojo en 3D",
     description:
-      "Pilota tu nave por un túnel con el mouse, sin cursor: la cámara te sigue. Cada compuerta superada te acelera; si chocas, rebotas y repites la misma compuerta.",
+      "Pilota tu nave por un túnel con el mouse, sin cursor: la cámara te sigue. Cada compuerta superada te acelera y con el teclado puedes acelerar o frenar; si chocas, rebotas y repites la misma compuerta.",
     icon: "rocket",
     practiceItems: 0,
     practiceSec: 75,
@@ -336,6 +343,7 @@ export const AON_EXERCISES: AonExerciseDef[] = [
       "Movimientos cortos y suaves del mouse; usa el minimapa si pierdes la referencia.",
       "Anticipa las rotaciones: a más velocidad, las compuertas giran más rápido.",
       "Un choque cuesta tiempo y velocidad: mejor pasar limpio que arriesgar.",
+      "Frena (Espacio o Q) antes de una compuerta difícil y acelera (Shift o E) en los tramos fáciles.",
     ],
     tutorial: {
       objective:
@@ -353,11 +361,13 @@ export const AON_EXERCISES: AonExerciseDef[] = [
         },
         { keys: "Minimapa", action: "Abajo a la izquierda: tu posición en la sección del túnel." },
         { keys: "Dedo / Flechas o WASD", action: "Alternativas: arrastre táctil o teclado." },
+        { keys: "Shift  o  E", action: "Mantén para acelerar (hasta el tope del nivel)." },
+        { keys: "Espacio  o  Q", action: "Mantén para frenar (hasta 60 % de la velocidad base)." },
       ],
       demoIntro:
-        "Haz clic en el túnel para tomar el control (Esc para soltar) y atraviesa unas compuertas lentas: verás cómo te sigue la cámara, cómo sube la velocidad y qué pasa al chocar.",
+        "Haz clic en el túnel para tomar el control (Esc para soltar) y atraviesa unas compuertas lentas: verás cómo te sigue la cámara, cómo sube la velocidad (prueba Shift/E para acelerar y Espacio/Q para frenar) y qué pasa al chocar.",
       rules: [
-        "La velocidad es automática: sube con cada paso limpio y baja al chocar.",
+        "La velocidad sube sola con cada paso limpio y baja al chocar; además puedes acelerar (Shift/E) o frenar (Espacio/Q) manteniendo la tecla.",
         "Si chocas, la nave rebota y repite la MISMA compuerta: no se puede saltar. El tiempo perdido es la penalización.",
         "Algunas compuertas giran, y más deprisa cuanto más rápido vuelas: anticipa el hueco.",
         "Puntúan las compuertas superadas en el tiempo, descontando los choques.",
@@ -369,7 +379,7 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     name: "Memoria y simetría",
     skill: "Memoria espacial bajo interferencia",
     description:
-      "Aprende en 2 s dónde está el punto rojo entre puntos blancos, resuelve una tarea rápida de simetría, rotación o ecuación gráfica y, al final de la misión, toca en orden todos los puntos rojos.",
+      "Sobre un tablero fijo de puntos blancos, aprende en 2 s cuál se enciende en rojo, resuelve una tarea rápida de simetría, rotación o ecuación gráfica y, al final de la misión, toca en orden todos los puntos rojos.",
     icon: "brain",
     // Práctica: 2 misiones al nivel elegido.
     practiceItems: 2,
@@ -380,25 +390,31 @@ export const AON_EXERCISES: AonExerciseDef[] = [
     examSec: 8 * 60,
     examItems: 0,
     levelNotes: [
-      "5 rojos por misión, imágenes de 8 a 10 puntos. Tareas de simetría con 2-3 diferencias.",
-      "5 rojos, 8 a 10 puntos. Se suma la rotación de 90°; espejos como trampa.",
-      "5 rojos, 8 a 10 puntos. Simetría, rotación y ecuación gráfica (+) con 1-2 diferencias.",
-      "6 rojos, 9 a 11 puntos y pool más grande. Ecuaciones con + y −; recuperación de 16 s.",
-      "7 rojos, 10 a 12 puntos. Una sola diferencia en las tareas; recuperación de 18 s.",
+      "5 rojos por misión en un tablero fijo de 10 puntos. Simetría con 2-3 diferencias, 10 s por tarea y explicación de cada respuesta en Práctica.",
+      "5 rojos, tablero de 10 puntos. Se suma la rotación de 90° (espejos como trampa); 9 s por tarea y explicación en Práctica.",
+      "5 rojos, tablero de 11 puntos. Simetría, rotación y ecuación gráfica (+) con 1-2 diferencias; 7 s por tarea.",
+      "6 rojos, tablero de 12 puntos. Ecuaciones con + y −; recuperación de 16 s.",
+      "7 rojos, tablero de 14 puntos. Una sola diferencia en las tareas; recuperación de 18 s.",
     ],
-    examFinal:
-      "7 rojos con imágenes de hasta 13 puntos, pool de 15 posiciones y diferencias mínimas.",
+    examFinal: "7 rojos en un tablero fijo de 15 puntos y diferencias mínimas.",
     tips: [
-      "Ancla el punto rojo a una referencia: esquina, borde o el centro del tablero.",
+      "El tablero no cambia en toda la misión: ancla cada rojo a los puntos blancos vecinos.",
       "Durante la tarea repasa en silencio la ruta de los rojos anteriores.",
       "En la recuperación el orden cuenta: un rojo fuera de turno vale medio punto.",
     ],
     tutorial: {
       objective:
         "Evalúa memoria de trabajo visoespacial y secuencial mientras resuelves tareas que interfieren: simetría, rotación mental y razonamiento gráfico.",
-      goal: "En cada imagen aprende la posición del único punto rojo, responde SÍ o NO a la tarea y, al final, toca en orden las posiciones rojas dentro de un pool de puntos blancos.",
+      goal: "El tablero de puntos blancos es siempre el mismo: en cada imagen aprende cuál se enciende en rojo, responde SÍ o NO a la tarea y, al final, toca en orden las posiciones rojas sobre ese mismo tablero.",
       controls: [
-        { keys: "S / N  o  botones", action: "Responde SÍ o NO a la tarea (7 s)." },
+        {
+          keys: "S / N  o  botones",
+          action: "Responde SÍ o NO a la tarea (7 s; 10 s en nivel 1 y 9 s en nivel 2).",
+        },
+        {
+          keys: "Enter · Continuar",
+          action: "Práctica de niveles 1-2: pasa al siguiente punto tras leer la explicación.",
+        },
         {
           keys: "Toque o clic en puntos",
           action: "Marca los puntos rojos en el orden en que aparecieron.",
@@ -409,10 +425,10 @@ export const AON_EXERCISES: AonExerciseDef[] = [
       demoIntro:
         "Misión corta de 3 puntos rojos con una tarea de cada tipo: simetría (espejo entre los dos paneles 8 × 3), rotación (¿girar el panel derecho 90° en sentido horario da el izquierdo?) y ecuación gráfica (+ junta los segmentos). La imagen dura 4 s en vez de 2, y las tareas y la recuperación no tienen límite.",
       rules: [
-        "Misión: N veces «imagen 2 s → tarea 7 s» (N = 5 a 7 rojos según el nivel) y después la recuperación (14 s, +2 s por cada rojo extra).",
+        "Misión: N veces «imagen 2 s → tarea 7 s» (N = 5 a 7 rojos según el nivel) y después la recuperación (14 s, +2 s por cada rojo extra). Los puntos blancos no cambian en toda la misión: sólo cambia cuál se enciende en rojo.",
         "Simetría: el panel derecho debe ser el espejo exacto del izquierdo. Rotación: siempre 90° en sentido horario. Ecuación: + junta segmentos; − quita los de B.",
         "Recuperación: rojo en su turno = 1 punto; rojo fuera de turno = ½. Score = 65 % recuperación + 35 % tareas.",
-        "Tarea sin respuesta en 7 s cuenta como omitida. En Examen no verás si acertaste.",
+        "Tarea sin respuesta a tiempo cuenta como omitida. En Práctica de niveles 1-2 verás por qué la figura es o no simétrica; en Examen no verás si acertaste.",
       ],
     },
   },
@@ -454,6 +470,50 @@ export const AON_EXERCISES: AonExerciseDef[] = [
         "Cinco figuras: círculo, triángulo, cuadrado, cruz y estrella.",
         "Cada fila y cada columna contiene cada figura exactamente una vez.",
         "Sólo se pregunta por la celda «?»: es la única con respuesta pedida.",
+      ],
+    },
+  },
+  {
+    id: "razonamiento",
+    name: "Razonamiento",
+    skill: "Razonamiento inductivo y abstracto",
+    description:
+      "Matrices de 3 × 3 tipo Raven: descubre la regla que siguen las figuras por filas, columnas o diagonales y elige la que completa la casilla «?». Sin conocimientos previos ni lenguaje.",
+    icon: "lightbulb",
+    practiceItems: 8,
+    practiceSec: 0,
+    examSec: 15 * 60,
+    examItems: 18,
+    levelNotes: [
+      "Una regla por fila: cantidad, relleno, tamaño, giro de 90° o un punto que avanza. 4 opciones.",
+      "Una regla en filas o columnas; se suman la adición de elementos, el reflejo y las formas en diagonal. 5 opciones.",
+      "Dos reglas combinadas, u operaciones lógicas de trazos (adición o cancelación). 5 opciones.",
+      "Dos reglas con giros de 45°, saltos más largos y sustracción de trazos. 6 opciones parecidas.",
+      "Tres reglas simultáneas en filas, columnas y diagonales. 6 opciones casi idénticas.",
+    ],
+    examFinal:
+      "Hasta cuatro reglas a la vez (forma, cantidad, relleno y posición) con distractores que rompen una sola regla.",
+    tips: [
+      "Analiza un atributo a la vez: cantidad, forma, tamaño, relleno, giro y posición.",
+      "Comprueba la regla en las dos filas completas y también en las columnas.",
+      "Antes de elegir, descarta las opciones que rompen alguna regla: los distractores fallan en un solo detalle.",
+    ],
+    tutorial: {
+      objective:
+        "Evalúa razonamiento inductivo, reconocimiento de patrones visuales y capacidad de abstracción, sin conocimientos previos ni lenguaje.",
+      goal: "Observa las ocho casillas de la matriz, descubre la regla (horizontal, vertical o diagonal) y elige la figura que va en la casilla «?».",
+      controls: [
+        { keys: "Clic o toque", action: "Elige una opción: la respuesta es inmediata." },
+        { keys: "1 – 6  o  A – F", action: "Selecciona la opción con el teclado." },
+        { keys: "Enter", action: "En Práctica, avanza después de ver la explicación." },
+      ],
+      demoIntro:
+        "Resuelve dos matrices de ejemplo: la primera tiene una sola regla (cantidad) y la segunda combina giro y relleno. Después de responder verás la regla explicada.",
+      rules: [
+        "Sólo una opción cumple todas las reglas de la matriz; las demás fallan en algún detalle.",
+        "Reglas posibles: cantidad, giro, traslación, reflejo, forma, tamaño, relleno y operaciones lógicas de trazos (adición, sustracción y cancelación).",
+        "1 punto por acierto y 0 por error u omisión; se registra tu tiempo en cada matriz.",
+        "En Examen avanzas al responder y no verás si acertaste hasta el reporte final.",
       ],
     },
   },

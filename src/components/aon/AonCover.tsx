@@ -402,4 +402,64 @@ const SCENES: Record<AonExerciseId, () => ReactNode> = {
       </text>
     </>
   ),
+  razonamiento: () => (
+    <>
+      {Array.from({ length: 9 }, (_, i) => {
+        const r = Math.floor(i / 3);
+        const c = i % 3;
+        const x = 84 + c * 46;
+        const y = 16 + r * 46;
+        const cx = x + 20;
+        const cy = y + 20;
+        return (
+          <g key={i}>
+            <rect
+              x={x}
+              y={y}
+              width={40}
+              height={40}
+              rx={5}
+              fill="rgba(3,10,24,.5)"
+              stroke={i === 8 ? GOLD : "rgba(95,212,230,.35)"}
+              strokeWidth={i === 8 ? 1.6 : 1}
+            />
+            {i < 8 && (
+              <path
+                d={`M${cx} ${cy - 11} L${cx + 8} ${cy - 2} L${cx + 3} ${cy - 2} L${cx + 3} ${cy + 11} L${cx - 3} ${cy + 11} L${cx - 3} ${cy - 2} L${cx - 8} ${cy - 2} Z`}
+                transform={`rotate(${(c + r) * 90} ${cx} ${cy})`}
+                {...line}
+                stroke={CYAN}
+                strokeWidth={1.6}
+                fill={r === 0 ? "none" : r === 1 ? "rgba(95,212,230,.35)" : CYAN}
+              />
+            )}
+          </g>
+        );
+      })}
+      <text
+        x={196}
+        y={134}
+        fill={GOLD}
+        fontFamily={SERIF}
+        fontSize={24}
+        fontStyle="italic"
+        textAnchor="middle"
+      >
+        ?
+      </text>
+      {[0, 1, 2].map((k) => (
+        <rect
+          key={k}
+          x={244}
+          y={34 + k * 36}
+          width={28}
+          height={28}
+          rx={4}
+          fill="none"
+          stroke={k === 1 ? LIME : "rgba(143,163,194,.4)"}
+          strokeWidth={1.2}
+        />
+      ))}
+    </>
+  ),
 };

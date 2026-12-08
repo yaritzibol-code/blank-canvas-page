@@ -18,7 +18,8 @@ export type AonExerciseId =
   | "multitarea"
   | "tunel"
   | "memoria"
-  | "sudoku";
+  | "sudoku"
+  | "razonamiento";
 
 /** practice = el usuario elige nivel; exam = progresión fija 1→5 + reto final. */
 export type AonMode = "practice" | "exam";

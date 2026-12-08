@@ -77,7 +77,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
     m.exerciseOptions("english").map((e) => e.id),
     ["atc", "completion", "definitions", "grouping", "spelling", "mock"],
   );
-  assert.equal(m.exerciseOptions("aon").length, 9);
+  assert.equal(m.exerciseOptions("aon").length, 10);
   assert.equal(m.exerciseName("compass", "calculo"), "Cálculo");
   assert.equal(m.exerciseName("english", "mock"), "Full Mock Test");
   assert.deepEqual(m.parseLeaderboardInput({ module: "aon", exerciseId: "calculos" }), {

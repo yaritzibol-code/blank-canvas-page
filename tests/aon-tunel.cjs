@@ -653,6 +653,36 @@ test("AonOutcome: métricas del vuelo y desglose", () => {
 
 /* ─────────────────────── Vista = colisión (compuertas) ───────────────── */
 
+test("acelerador manual: acelera hasta el tope, frena hasta 0.6×base", () => {
+  for (let level = 1; level <= 6; level++) {
+    const p = tu.tunelLevel(level);
+    const min = tu.minThrottleSpeed(p);
+    assert.ok(Math.abs(min - p.baseSpeed * tu.TUNEL_THROTTLE.minFactor) < 1e-9);
+    // Sin entrada no cambia nada.
+    assert.equal(tu.speedWithThrottle(p.baseSpeed, 0, 0.1, p), p.baseSpeed);
+    // Acelerar: de la base al tope en accelSec.
+    let v = p.baseSpeed;
+    for (let i = 0; i < Math.round(tu.TUNEL_THROTTLE.accelSec * 120) + 2; i++) {
+      v = tu.speedWithThrottle(v, 1, 1 / 120, p);
+    }
+    assert.equal(v, p.speedCap);
+    // Frenar: baja por debajo de la base, con suelo en el mínimo.
+    for (let i = 0; i < 1200; i++) v = tu.speedWithThrottle(v, -1, 1 / 120, p);
+    assert.ok(Math.abs(v - min) < 1e-9);
+    // Paso limpio y choque desde una velocidad frenada no la suben a la base.
+    assert.ok(Math.abs(tu.speedAfterPass(min, p) - (min + p.speedStep)) < 1e-9);
+    assert.equal(tu.speedAfterCollision(min, p), min);
+  }
+  // En la simulación: input.throttle acelera / frena la velocidad nominal.
+  const sim = tu.createTunelSim({ seed: 5, tutorial: false, level: 3 });
+  const p3 = tu.tunelLevel(3);
+  for (let i = 0; i < 60; i++) sim.step(1 / 120, 3, { vx: 0, vy: 0, throttle: 1 });
+  assert.ok(sim.state.speed > p3.baseSpeed);
+  assert.equal(sim.state.peakSpeed, sim.state.speed);
+  for (let i = 0; i < 600; i++) sim.step(1 / 120, 3, { vx: 0, vy: 0, throttle: -1 });
+  assert.ok(sim.state.speed < p3.baseSpeed);
+});
+
 test("la pared dibujada (gates.ts) es exactamente el complemento de las aberturas", () => {
   process.noDeprecation = true; // require("three") en CommonJS avisa de su deprecación
   const gates = load(path.join(repo, "src/components/aon/exercises/tunel/gates.ts"));

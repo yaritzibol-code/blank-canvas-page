@@ -330,6 +330,8 @@ export const GUIDES: Guide[] = [
       "flechas",
       "figuras",
       "tunel",
+      "raven",
+      "matrices",
       "agilidad mental",
     ],
     hubText: "AON está en Aptitudes (Bogotá). Aquí lo abres.",

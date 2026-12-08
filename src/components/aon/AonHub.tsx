@@ -48,7 +48,7 @@ export function AonHub({
         <div className="ax-hero-tools">
           <SoundControl />
         </div>
-        <span className="ax-hero-kicker">AON · 9 ejercicios</span>
+        <span className="ax-hero-kicker">AON · {AON_EXERCISES.length} ejercicios</span>
         <h2>Ejercicios de selección</h2>
         <p>
           Cada ejercicio se inicia de forma independiente: entrena en <strong>Práctica</strong> con

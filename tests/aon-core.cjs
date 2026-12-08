@@ -56,7 +56,7 @@ assert.equal(levelName(6), "Reto final");
 assert.equal(levelName(1), "Basic");
 
 // 2. Catálogo: nueve ejercicios, cinco notas de nivel y tutorial de cuatro etapas.
-assert.equal(AON_EXERCISES.length, 9);
+assert.equal(AON_EXERCISES.length, 10);
 for (const d of AON_EXERCISES) {
   assert.equal(d.levelNotes.length, 5);
   assert.ok(d.tutorial.objective && d.tutorial.controls.length && d.tutorial.demoIntro && d.tutorial.rules.length);

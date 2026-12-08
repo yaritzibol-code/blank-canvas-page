@@ -183,6 +183,21 @@
   min-width: 0;
   animation: ax-memoria-enter 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* Tablero fijo: al volver de la tarea sólo se funde, sin desplazarse, para
+   que las posiciones de los puntos se perciban idénticas. */
+.ax-memoria.is-lead .ax-memoria-stage,
+.ax-memoria.is-memorize .ax-memoria-stage,
+.ax-memoria.is-recall .ax-memoria-stage {
+  animation-name: ax-memoria-fade;
+}
+@keyframes ax-memoria-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @keyframes ax-memoria-enter {
   from {
     opacity: 0;
@@ -248,13 +263,14 @@
   box-shadow:
     0 0 0 2px rgba(255, 255, 255, 0.12),
     0 0 14px 2px rgba(220, 235, 255, 0.45);
-  animation: ax-memoria-pop 0.22s ease-out both;
 }
+/* Tablero fijo: los blancos no se animan (no «reaparecen»); sólo se enciende el rojo. */
 .ax-memoria-dot.is-red {
   background: radial-gradient(circle at 40% 35%, #ffd6cc, #ff5a45 50%, #c42a1c);
   box-shadow:
     0 0 0 3px rgba(255, 90, 70, 0.28),
     0 0 22px 6px rgba(255, 70, 50, 0.7);
+  animation: ax-memoria-pop 0.22s ease-out both;
 }
 @keyframes ax-memoria-pop {
   from {
@@ -436,11 +452,17 @@
   stroke-width: 0.5;
 }
 .ax-memoria-panel circle,
-.ax-memoria-panel rect:not(.ax-memoria-panel-bg) {
+.ax-memoria-panel rect:not(.ax-memoria-panel-bg):not(.ax-memoria-panel-mark) {
   fill: #cfe9f5;
 }
-.ax-memoria-panel rect:not(.ax-memoria-panel-bg) {
+.ax-memoria-panel rect:not(.ax-memoria-panel-bg):not(.ax-memoria-panel-mark) {
   fill: var(--ax-cyan, #5fd4e6);
+}
+/* Explicación (niveles 1-2): celdas que rompen el espejo y su pareja. */
+.ax-memoria-panel-mark {
+  fill: rgba(255, 90, 70, 0.22);
+  stroke: #ff5a45;
+  stroke-width: 0.9;
 }
 .ax-memoria-symwrap {
   display: flex;

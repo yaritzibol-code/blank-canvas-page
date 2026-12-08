@@ -23,10 +23,35 @@
   gap: 10px;
   font-family: Manrope, system-ui, sans-serif;
 }
-/* Dentro de un módulo: encima de la barra inferior (ESC / Pathy). */
+/* Dentro de un módulo: la burbuja se acomoda dentro de la barra inferior
+   (ESC / Pathy) para no tapar los botones de acción del contenido. */
 @media (min-width: 601px) {
   body:has(.fd-bottom) .yb-dock {
-    bottom: 70px;
+    bottom: 4px;
+    right: 22px;
+  }
+  body:has(.fd-bottom) .yb-fab {
+    width: 44px;
+    height: 44px;
+    border-width: 1.5px;
+    box-shadow: 0 0 0 3px rgba(5, 15, 34, 0.9);
+    animation: none;
+  }
+  body:has(.fd-bottom) .yb-fab img {
+    width: 38px !important;
+    height: 38px !important;
+  }
+  body:has(.fd-bottom) .yb-fab-halo {
+    inset: -4px;
+  }
+  body:has(.fd-bottom) .yb-fab-dot {
+    width: 10px;
+    height: 10px;
+    right: 0;
+    bottom: 0;
+  }
+  body:has(.yb-dock) .fd-bottom {
+    padding-right: 88px;
   }
 }
 @media (max-width: 760px) {
