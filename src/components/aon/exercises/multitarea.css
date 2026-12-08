@@ -1,15 +1,31 @@
 /*
- * AON · Multitarea — tres paneles en columna (OPERACIÓN · FIGURAS · VUELO).
+ * AON · Multitarea (versión B) — ATERRIZAJE a la izquierda; OPERACIÓN y
+ * LETRAS apiladas a la derecha. En móvil, las tres en columna.
  * Prefijo ax-multitarea-.
  */
 
 .ax-multitarea {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 12px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+.ax-multitarea-tasks {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 560px;
-  margin: 0 auto;
+  min-width: 0;
+}
+.ax-multitarea-tasks > .ax-multitarea-panel {
+  flex: 1 1 0;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .ax-multitarea {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ax-multitarea-panel {
@@ -132,39 +148,6 @@
   font-family: var(--cx-mono);
   font-size: 1.1rem;
   letter-spacing: 0.3em;
-}
-
-.ax-multitarea-symbols {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(6px, 1.6vw, 12px);
-  min-height: 48px;
-}
-.ax-multitarea-glyph {
-  display: block;
-  width: clamp(30px, 8vw, 40px);
-  height: clamp(30px, 8vw, 40px);
-  animation: ax-mt-sym-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  animation-delay: calc(var(--i, 0) * 18ms);
-}
-.ax-multitarea-glyph svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 0 2px var(--mt-c)) drop-shadow(0 0 7px var(--mt-c));
-}
-@keyframes ax-mt-sym-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .ax-multitarea-bar {
@@ -290,21 +273,98 @@
   color: var(--cx-amber);
 }
 
-.ax-multitarea-map {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-}
-.ax-multitarea-canvas {
-  display: block;
-  max-width: 100%;
+/* ── Aterrizaje: cielo, franja vertical oscura y pista (segmento claro) ── */
+.ax-multitarea-sky {
+  --mt-strip: 30px;
+  --mt-plane: 44px;
+  position: relative;
+  flex: 1 1 auto;
+  height: clamp(220px, 44vh, 400px);
+  min-height: 220px;
+  overflow: hidden;
   border: 1px solid rgba(95, 212, 230, 0.25);
   border-radius: 10px;
-  background: #040c1a;
+  background:
+    repeating-linear-gradient(0deg, rgba(95, 212, 230, 0.05) 0 1px, transparent 1px 28px),
+    radial-gradient(120% 90% at 0% 50%, rgba(95, 212, 230, 0.1), transparent 60%),
+    linear-gradient(180deg, #06142b, #030a18);
   box-shadow:
     0 0 0 1px rgba(0, 0, 0, 0.5),
-    0 0 24px -10px rgba(95, 212, 230, 0.45);
+    inset 0 0 30px rgba(0, 0, 0, 0.55);
+  cursor: ns-resize;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ax-multitarea-path {
+  position: absolute;
+  right: var(--mt-strip);
+  height: 0;
+  border-top: 1px dashed rgba(227, 201, 138, 0.35);
+  pointer-events: none;
+}
+.ax-multitarea-path[data-on="false"],
+.ax-multitarea-plane[data-on="false"] {
+  opacity: 0;
+}
+.ax-multitarea-plane {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: var(--mt-plane);
+  height: var(--mt-plane);
+  margin-top: calc(var(--mt-plane) / -2);
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.ax-multitarea-plane img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: rotate(calc(90deg + var(--mt-tilt, 0deg)));
+  filter: drop-shadow(0 0 6px rgba(95, 212, 230, 0.55));
+}
+.ax-multitarea-strip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--mt-strip);
+  border-left: 1px solid rgba(95, 212, 230, 0.25);
+  background: linear-gradient(90deg, #020611, #071730);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.8);
+}
+.ax-multitarea-runway {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border: 1px solid rgba(227, 201, 138, 0.75);
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, transparent 46%, rgba(244, 248, 255, 0.75) 46% 54%, transparent 54%) 0
+      0 / 100% 14px repeat-y,
+    linear-gradient(180deg, rgba(143, 163, 194, 0.55), rgba(90, 110, 140, 0.55));
+  box-shadow: 0 0 14px -2px rgba(227, 201, 138, 0.55);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.ax-multitarea-runway[data-flash="ok"] {
+  border-color: var(--cx-green);
+  box-shadow: 0 0 18px 0 rgba(127, 214, 164, 0.8);
+}
+.ax-multitarea-runway[data-flash="bad"] {
+  border-color: var(--cx-red);
+  box-shadow: 0 0 18px 0 rgba(240, 130, 110, 0.8);
+}
+
+.ax-multitarea-op.is-letters {
+  letter-spacing: 0.22em;
+}
+.ax-multitarea-btn.is-ok kbd,
+.ax-multitarea-btn.is-bad kbd {
+  color: var(--cx-ink-2);
 }
 
 .ax-multitarea-pause {
@@ -337,10 +397,8 @@
   }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
-  .ax-multitarea-op-text,
-  .ax-multitarea-glyph {
+  .ax-multitarea-op-text {
     animation-name: ax-mt-fade;
     animation-delay: 0s;
   }
@@ -354,4 +412,3 @@
     opacity: 0;
   }
 }
-

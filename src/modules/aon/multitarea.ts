@@ -1,612 +1,414 @@
 /**
- * AON · Multitarea (spec 5.7) — lógica pura, sin React.
+ * AON · Multitarea (versión B) — lógica pura, sin React.
  *
- * Tres tareas simultáneas:
- *  - OPERACIÓN: cadena de sumas/restas con un resultado mostrado; el usuario
- *    decide si es correcto (J) o incorrecto (K).
- *  - FIGURAS: conjunto de símbolos; ¿hay alguno repetido? (Espacio / B).
- *  - VUELO: mapa cenital; la aeronave se mueve en X para esquivar obstáculos.
+ * Réplica del formato «Multi-tasking Capability» (tres tareas simultáneas):
+ *  - ATERRIZAJE: un avión llega desde la izquierda hacia una franja vertical
+ *    oscura; el usuario mueve la PISTA (segmento claro) arriba/abajo para que
+ *    el avión toque la pista al llegar. Cada avión es un evento: aterriza
+ *    (dentro de la pista) o no.
+ *  - OPERACIÓN: igualdad aritmética («8 + 4 + 7 + 5 = 24»); el usuario decide
+ *    si es correcta o incorrecta.
+ *  - LETRAS: cadena de letras («O P M U I Q U»); es CORRECTA si alguna letra
+ *    aparece dos veces e INCORRECTA si todas son distintas.
  *
- * Todo estímulo sale de un RNG con seed (`createMtSource`): la misma seed y la
- * misma secuencia de niveles producen exactamente la misma sesión. El tutorial
- * usa una fuente aparte (`createMtTutorialSource`) con ejemplos fijos.
+ * Operación y letras son a ritmo propio: al responder aparece el siguiente
+ * reactivo; si no se responde dentro de la ventana, cuenta como omisión.
  *
- * Coordenadas del vuelo: x ∈ [-1, 1] (ancho del mapa), y ∈ [0, 1] (alto, 0 =
- * borde superior). El mapa tiene proporción fija `MT_MAP_ASPECT` (ancho/alto)
- * para que la geometría de colisión no dependa del tamaño de pantalla.
+ * Todo sale de un RNG con seed (`createMtSource`): misma seed + misma
+ * secuencia de niveles = misma sesión. El tutorial usa `createMtTutorialSource`
+ * con ejemplos fijos.
+ *
+ * Coordenadas del aterrizaje: y ∈ [0, 1] (0 = arriba) para avión y pista;
+ * el avión avanza con progreso p ∈ [0, 1] (0 = borde izquierdo, 1 = franja).
  */
 import { mulberry32, pick, randInt, shuffle, type Rng } from "@/modules/compass/rng";
 import { byLevel } from "./levels";
 import { fmtSec, mean, pct } from "./report";
 import type { AonBreakdownRow, AonLevel, AonMetric, AonOutcome } from "./types";
 
+type Six<T> = readonly [T, T, T, T, T, T];
+
 /* ───────────────────────────── Parámetros por nivel ───────────────────── */
 
-export type MtDistractor =
-  | { kind: "offset"; min: number; max: number }
-  | { kind: "near" }
-  | { kind: "tough" };
+export type MtExprKind = "sum" | "mixed" | "mul" | "both";
 
 export interface MtCalcParams {
-  /** Número de operaciones (signos) de la cadena: 4 − 5 + 7 + 9 − 2 → 4. */
-  opsMin: number;
-  opsMax: number;
-  operandMin: number;
+  /**
+   * sum   = sólo sumas («8 + 4 + 7 = 19») ·
+   * mixed = sumas y restas ·
+   * mul   = un producto con suma/resta («(9 − 4) × 6 = 30») ·
+   * both  = expresión a ambos lados («(11 − 5) × 8 = 7 + 41»).
+   */
+  kind: MtExprKind;
+  /** Términos de la cadena (sum/mixed). */
+  termsMin: number;
+  termsMax: number;
   operandMax: number;
-  /** false = ningún resultado parcial ni el mostrado bajan de 0. */
-  allowNegative: boolean;
-  distractor: MtDistractor;
-  /** Ventana de respuesta (s) y pausa antes de la siguiente operación (s). */
+  /** Diferencias posibles del resultado mostrado cuando es incorrecto. */
+  wrongDeltas: readonly number[];
+  /** Ventana de respuesta (s): sin respuesta → omisión. */
   windowSec: number;
-  gapSec: number;
 }
 
-export interface MtSymbolParams {
-  count: number;
-  /** Fracción del conjunto tomada de variantes giradas (figuras asimétricas). */
-  rotatedShare: number;
-  /** Todos los símbolos del mismo color (sin pista cromática). */
-  mono: boolean;
-  /** Incluye pares parecidos (cuadrado/rombo, hexágono/pentágono…). */
-  nearPairs: boolean;
-  /** El duplicado nunca queda junto a su original. */
-  spreadRepeat: boolean;
+export interface MtLetterParams {
+  length: number;
+  /** Incluye letras parecidas (O/Q, P/R, E/F…) como distractores. */
+  similar: boolean;
+  /** Distancia mínima entre las dos letras repetidas (posiciones). */
+  minRepeatGap: number;
   windowSec: number;
-  gapSec: number;
 }
 
-export interface MtFlightParams {
-  /** Velocidad de avance de los obstáculos (altos de mapa por segundo). */
-  speed: number;
-  /** Intervalo medio entre oleadas (s); se aplica ±20% de variación. */
-  spawnSec: number;
-  /** Probabilidad de oleada doble (dos obstáculos con un paso entre ellos). */
-  pairProb: number;
-  /** Semiancho de cada obstáculo (unidades de x). */
-  obstacleHalf: number;
-  /** Paso libre mínimo entre los dos obstáculos de una oleada doble (x). */
-  minGap: number;
+export interface MtLandingParams {
+  /** Segundos que tarda un avión en cruzar desde la izquierda hasta la franja. */
+  approachSec: number;
+  /** Semialto de la pista (fracción del alto de la franja). */
+  runwayHalf: number;
+  /** Deriva vertical máxima del avión (alto de franja por segundo). */
+  drift: number;
+  /** Probabilidad de que el avión cambie de rumbo vertical a mitad del trayecto. */
+  turnProb: number;
+  /** Pausa entre un avión y el siguiente (s). */
+  gapSec: number;
 }
 
 export interface MtLevelParams {
   calc: MtCalcParams;
-  sym: MtSymbolParams;
-  flight: MtFlightParams;
+  letters: MtLetterParams;
+  landing: MtLandingParams;
 }
 
-type Six<T> = readonly [T, T, T, T, T, T];
+/** Pausa tras responder antes del siguiente reactivo (s). */
+export const MT_ITEM_GAP_SEC = 0.35;
 
 /**
- * Tabla de cálculo (niveles 1-5 + reto final 6).
- * L1 3-4 ops sencillas · L2 4-5 · L3 5 con operandos de dos cifras ·
- * L4 5-6 con resultados mostrados cercanos (±1/±2/±10) · L5 6 con distractores
- * de error típico · L6 6-7 ops, operandos mayores y menos tiempo.
+ * Operación. L1 3 sumandos de una cifra · L2 4 sumandos (como «8+4+7+5=24») ·
+ * L3 sumas y restas con dos cifras · L4 un producto · L5 expresión a ambos
+ * lados · L6 ambos lados con números mayores y menos tiempo.
  */
 export const MT_CALC: Six<MtCalcParams> = [
   {
-    opsMin: 3,
-    opsMax: 4,
-    operandMin: 1,
+    kind: "sum",
+    termsMin: 3,
+    termsMax: 3,
     operandMax: 9,
-    allowNegative: false,
-    distractor: { kind: "offset", min: 3, max: 6 },
-    windowSec: 10,
-    gapSec: 1.2,
-  },
-  {
-    opsMin: 4,
-    opsMax: 5,
-    operandMin: 1,
-    operandMax: 9,
-    allowNegative: false,
-    distractor: { kind: "offset", min: 2, max: 5 },
+    wrongDeltas: [2, 3, 4, 5],
     windowSec: 9,
-    gapSec: 1.0,
   },
   {
-    opsMin: 5,
-    opsMax: 5,
-    operandMin: 2,
+    kind: "sum",
+    termsMin: 4,
+    termsMax: 4,
+    operandMax: 9,
+    wrongDeltas: [1, 2, 3, 4],
+    windowSec: 9,
+  },
+  {
+    kind: "mixed",
+    termsMin: 4,
+    termsMax: 5,
     operandMax: 15,
-    allowNegative: false,
-    distractor: { kind: "offset", min: 1, max: 4 },
-    windowSec: 8.5,
-    gapSec: 0.9,
+    wrongDeltas: [1, 2, 3, 10],
+    windowSec: 9.5,
   },
   {
-    opsMin: 5,
-    opsMax: 6,
-    operandMin: 2,
+    kind: "mul",
+    termsMin: 2,
+    termsMax: 2,
+    operandMax: 12,
+    wrongDeltas: [1, 2, 3, 10],
+    windowSec: 10,
+  },
+  {
+    kind: "both",
+    termsMin: 2,
+    termsMax: 2,
+    operandMax: 14,
+    wrongDeltas: [1, 2, 10],
+    windowSec: 11,
+  },
+  {
+    kind: "both",
+    termsMin: 2,
+    termsMax: 2,
     operandMax: 19,
-    allowNegative: true,
-    distractor: { kind: "near" },
-    windowSec: 8,
-    gapSec: 0.8,
-  },
-  {
-    opsMin: 6,
-    opsMax: 6,
-    operandMin: 3,
-    operandMax: 25,
-    allowNegative: true,
-    distractor: { kind: "tough" },
-    windowSec: 7.5,
-    gapSec: 0.7,
-  },
-  {
-    opsMin: 6,
-    opsMax: 7,
-    operandMin: 3,
-    operandMax: 29,
-    allowNegative: true,
-    distractor: { kind: "tough" },
-    windowSec: 6.5,
-    gapSec: 0.5,
+    wrongDeltas: [1, 2, 10],
+    windowSec: 10,
   },
 ];
 
 /**
- * Tabla de símbolos. L1 pocos y con color por figura (repetición evidente) ·
- * L2 más símbolos y pares parecidos · L3 monocromo y duplicado separado ·
- * L4 variantes giradas · L5 más símbolos y casi todo girado · L6 menos tiempo.
+ * Letras. L1 5 letras muy distintas · L2 6 · L3 7 con letras parecidas ·
+ * L4 8 con la repetición separada · L5 9 · L6 9 con menos tiempo.
  */
-export const MT_SYMBOLS: Six<MtSymbolParams> = [
-  {
-    count: 4,
-    rotatedShare: 0,
-    mono: false,
-    nearPairs: false,
-    spreadRepeat: false,
-    windowSec: 6.5,
-    gapSec: 1.0,
-  },
-  {
-    count: 5,
-    rotatedShare: 0,
-    mono: false,
-    nearPairs: true,
-    spreadRepeat: false,
-    windowSec: 6,
-    gapSec: 0.9,
-  },
-  {
-    count: 6,
-    rotatedShare: 0.2,
-    mono: true,
-    nearPairs: true,
-    spreadRepeat: true,
-    windowSec: 5.5,
-    gapSec: 0.8,
-  },
-  {
-    count: 7,
-    rotatedShare: 0.6,
-    mono: true,
-    nearPairs: true,
-    spreadRepeat: true,
-    windowSec: 5,
-    gapSec: 0.7,
-  },
-  {
-    count: 8,
-    rotatedShare: 0.75,
-    mono: true,
-    nearPairs: true,
-    spreadRepeat: true,
-    windowSec: 4.6,
-    gapSec: 0.6,
-  },
-  {
-    count: 9,
-    rotatedShare: 0.8,
-    mono: true,
-    nearPairs: true,
-    spreadRepeat: true,
-    windowSec: 4,
-    gapSec: 0.5,
-  },
+export const MT_LETTERS: Six<MtLetterParams> = [
+  { length: 5, similar: false, minRepeatGap: 1, windowSec: 7 },
+  { length: 6, similar: false, minRepeatGap: 1, windowSec: 7 },
+  { length: 7, similar: true, minRepeatGap: 2, windowSec: 7 },
+  { length: 8, similar: true, minRepeatGap: 3, windowSec: 7 },
+  { length: 9, similar: true, minRepeatGap: 3, windowSec: 7 },
+  { length: 9, similar: true, minRepeatGap: 4, windowSec: 6 },
 ];
 
 /**
- * Tabla de vuelo. L1 lento y espaciado · L2 moderado y más frecuente ·
- * L3 más rápido, aparecen oleadas dobles · L4 frecuentes y menos margen ·
- * L5 alta velocidad · L6 algo más rápido y con pasos más estrechos.
+ * Aterrizaje. L1 lento, pista ancha y vuelo recto · L2 algo de deriva ·
+ * L3 más rápido · L4 cambios de rumbo · L5 pista corta y rumbos frecuentes ·
+ * L6 aún más rápido.
  */
-export const MT_FLIGHT: Six<MtFlightParams> = [
-  { speed: 0.22, spawnSec: 2.6, pairProb: 0, obstacleHalf: 0.15, minGap: 0.9 },
-  { speed: 0.28, spawnSec: 2.0, pairProb: 0, obstacleHalf: 0.17, minGap: 0.85 },
-  { speed: 0.34, spawnSec: 1.7, pairProb: 0.15, obstacleHalf: 0.18, minGap: 0.8 },
-  { speed: 0.4, spawnSec: 1.4, pairProb: 0.35, obstacleHalf: 0.2, minGap: 0.62 },
-  { speed: 0.47, spawnSec: 1.15, pairProb: 0.5, obstacleHalf: 0.2, minGap: 0.54 },
-  { speed: 0.52, spawnSec: 1.0, pairProb: 0.55, obstacleHalf: 0.21, minGap: 0.5 },
+export const MT_LANDING: Six<MtLandingParams> = [
+  { approachSec: 6, runwayHalf: 0.14, drift: 0, turnProb: 0, gapSec: 0.8 },
+  { approachSec: 5.2, runwayHalf: 0.12, drift: 0.05, turnProb: 0, gapSec: 0.7 },
+  { approachSec: 4.6, runwayHalf: 0.11, drift: 0.08, turnProb: 0.25, gapSec: 0.6 },
+  { approachSec: 4, runwayHalf: 0.1, drift: 0.11, turnProb: 0.5, gapSec: 0.5 },
+  { approachSec: 3.5, runwayHalf: 0.09, drift: 0.14, turnProb: 0.65, gapSec: 0.45 },
+  { approachSec: 3.1, runwayHalf: 0.085, drift: 0.16, turnProb: 0.75, gapSec: 0.4 },
 ];
 
 export function mtLevelParams(level: number): MtLevelParams {
   return {
     calc: byLevel(MT_CALC, level),
-    sym: byLevel(MT_SYMBOLS, level),
-    flight: byLevel(MT_FLIGHT, level),
+    letters: byLevel(MT_LETTERS, level),
+    landing: byLevel(MT_LANDING, level),
   };
 }
 
-/** Parámetros lentos y fijos del tutorial (independientes de las tablas). */
+/** Parámetros lentos y fijos del tutorial. */
 export const MT_TUTORIAL_PARAMS: MtLevelParams = {
-  calc: { ...MT_CALC[0], windowSec: 12, gapSec: 1.5 },
-  sym: { ...MT_SYMBOLS[0], windowSec: 9, gapSec: 1.5 },
-  flight: { speed: 0.18, spawnSec: 3.2, pairProb: 0, obstacleHalf: 0.15, minGap: 0.9 },
+  calc: { ...MT_CALC[1], windowSec: 14 },
+  letters: { ...MT_LETTERS[2], windowSec: 12 },
+  landing: { approachSec: 7, runwayHalf: 0.15, drift: 0, turnProb: 0, gapSec: 1.2 },
 };
 
-/* ───────────────────────────── Vuelo: geometría ──────────────────────── */
+/* ───────────────────────────── Aterrizaje ────────────────────────────── */
 
-/** Ancho/alto del mapa de vuelo (fijo). */
-export const MT_MAP_ASPECT = 1.6;
-/** Línea de la aeronave (y) y su semiancho/semialto en unidades de x. */
-export const MT_PLANE_Y = 0.8;
-export const MT_PLANE_HALF = 0.09;
-/** Velocidad lateral máxima de la aeronave (unidades de x por segundo). */
-export const MT_PLANE_SPEED = 1.9;
-/** Primera posición y de un obstáculo recién creado (por encima del mapa). */
-export const MT_SPAWN_Y = -0.12;
+/** Límites verticales del avión (deja margen con los bordes de la franja). */
+export const MT_Y_MIN = 0.08;
+export const MT_Y_MAX = 0.92;
+/** Velocidad de la pista con teclado / botones (alto de franja por segundo). */
+export const MT_RUNWAY_KEY_SPEED = 0.95;
+/** Velocidad máxima de la pista siguiendo al puntero (ratón / dedo). */
+export const MT_RUNWAY_POINTER_SPEED = 3.2;
 
-/** Convierte un semitamaño en unidades de x a unidades de y (mapa fijo). */
-export function mtXToY(dx: number): number {
-  return (dx * MT_MAP_ASPECT) / 2;
+export interface MtPlane {
+  /** Altura inicial (y en [MT_Y_MIN, MT_Y_MAX]). */
+  y0: number;
+  /** Deriva vertical (y por segundo); 0 = vuelo recto. */
+  vy: number;
+  /** Progreso (0-1) en el que cambia el rumbo; null = sin cambio. */
+  turnAt: number | null;
+  /** Deriva tras el cambio de rumbo. */
+  vy2: number;
+  approachSec: number;
 }
 
-export type MtObstacleKind = "house" | "tree" | "cloud" | "tower" | "balloon";
-
-export interface MtObstacle {
-  x: number;
-  /** Semiancho de la caja de colisión (unidades de x). */
-  half: number;
-  /**
-   * Semialto de la caja como fracción de `half`, medido en pantalla (1 = caja
-   * cuadrada). Opcional: sin valor, la caja es cuadrada.
-   */
-  depth?: number;
-  kind: MtObstacleKind;
+/** Refleja `y` dentro de [MT_Y_MIN, MT_Y_MAX] (rebote en los bordes). */
+export function reflectY(y: number): number {
+  const lo = MT_Y_MIN;
+  const span = MT_Y_MAX - MT_Y_MIN;
+  let r = (y - lo) % (2 * span);
+  if (r < 0) r += 2 * span;
+  return lo + (r <= span ? r : 2 * span - r);
 }
 
-/**
- * Huella de colisión de cada tipo de obstáculo, medida sobre su sprite 3D:
- * `w` multiplica el semiancho del nivel (`obstacleHalf`) y `depth` es la
- * proporción alto/ancho de la caja en pantalla. La caja cubre la base/el
- * cuerpo visible (copa del árbol, casa, nube, globo, base de la antena), nunca
- * la sombra ni partes finas (punta, cesta): no hay choques «invisibles».
- */
-export const MT_OBSTACLE_SHAPE: Record<MtObstacleKind, { w: number; depth: number }> = {
-  tree: { w: 0.85, depth: 0.87 },
-  house: { w: 1.05, depth: 0.79 },
-  cloud: { w: 1.1, depth: 0.79 },
-  balloon: { w: 0.9, depth: 0.8 },
-  tower: { w: 0.3, depth: 2.2 },
-};
-
-export interface MtWave {
-  obstacles: MtObstacle[];
-  /** Segundos hasta la siguiente oleada. */
-  nextInSec: number;
-}
-
-/** Bolsa ponderada de tipos (árboles, casas y nubes más frecuentes). */
-const OBSTACLE_KINDS: readonly MtObstacleKind[] = [
-  "tree",
-  "house",
-  "cloud",
-  "tree",
-  "balloon",
-  "house",
-  "cloud",
-  "tower",
-];
-
-/** Obstáculo del tipo `kind` con su caja de colisión para el nivel. */
-export function mtObstacle(kind: MtObstacleKind, x: number, levelHalf: number): MtObstacle {
-  const shape = MT_OBSTACLE_SHAPE[kind];
-  return { x, half: levelHalf * shape.w, depth: shape.depth, kind };
-}
-
-/**
- * Oleada de obstáculos. Simple: un obstáculo en x ∈ [-0.85, 0.85]. Doble:
- * dos obstáculos con un paso libre (borde a borde de sus cajas) ≥ `minGap`,
- * siempre mayor que el ancho de la aeronave: nunca hay oleadas imposibles.
- */
-export function generateWave(rng: Rng, p: MtFlightParams): MtWave {
-  const nextInSec = p.spawnSec * (0.8 + rng() * 0.4);
-  if (rng() < p.pairProb) {
-    const gap = Math.max(p.minGap, 2 * MT_PLANE_HALF + 0.2) + rng() * 0.15;
-    const gc = (rng() * 2 - 1) * 0.55;
-    const a = mtObstacle(pick(rng, OBSTACLE_KINDS), 0, p.obstacleHalf);
-    const b = mtObstacle(pick(rng, OBSTACLE_KINDS), 0, p.obstacleHalf);
-    a.x = gc - gap / 2 - a.half;
-    b.x = gc + gap / 2 + b.half;
-    return { nextInSec, obstacles: [a, b] };
+/** Altura del avión en el progreso `p` (0-1) de su aproximación. */
+export function planeY(plane: MtPlane, p: number): number {
+  const q = Math.max(0, Math.min(1, p));
+  const T = plane.approachSec;
+  let y: number;
+  if (plane.turnAt === null || q <= plane.turnAt) {
+    y = plane.y0 + plane.vy * T * q;
+  } else {
+    y = plane.y0 + plane.vy * T * plane.turnAt + plane.vy2 * T * (q - plane.turnAt);
   }
-  const kind = pick(rng, OBSTACLE_KINDS);
-  return {
-    nextInSec,
-    obstacles: [mtObstacle(kind, (rng() * 2 - 1) * 0.85, p.obstacleHalf)],
-  };
+  return reflectY(y);
 }
 
-/** Paso libre (borde a borde) entre los obstáculos de una oleada doble. */
-export function waveGap(w: MtWave): number | null {
-  if (w.obstacles.length < 2) return null;
-  const [a, b] = [...w.obstacles].sort((m, n) => m.x - n.x);
-  return b.x - b.half - (a.x + a.half);
+export function generatePlane(rng: Rng, p: MtLandingParams): MtPlane {
+  const y0 = MT_Y_MIN + 0.04 + rng() * (MT_Y_MAX - MT_Y_MIN - 0.08);
+  const vy = p.drift > 0 ? (rng() < 0.5 ? -1 : 1) * p.drift * (0.5 + rng() * 0.5) : 0;
+  let turnAt: number | null = null;
+  let vy2 = vy;
+  if (p.drift > 0 && rng() < p.turnProb) {
+    turnAt = 0.4 + rng() * 0.35;
+    vy2 = -Math.sign(vy || 1) * p.drift * (0.6 + rng() * 0.4);
+  }
+  return { y0, vy, turnAt, vy2, approachSec: p.approachSec };
 }
 
-/** Semialto (unidades de y) de la caja de un obstáculo. */
-export function mtObstacleHalfY(ob: { half: number; depth?: number }): number {
-  return mtXToY(ob.half * (ob.depth ?? 1));
+/** Limita el centro de la pista para que no se salga de la franja. */
+export function clampRunway(y: number, half: number): number {
+  return Math.max(half, Math.min(1 - half, y));
 }
 
-/**
- * ¿La aeronave en `planeX` toca el obstáculo situado en `obY`? La aeronave es
- * una caja cuadrada de semiancho `MT_PLANE_HALF`; el obstáculo, una caja de
- * semiancho `half` y semialto `half · depth` (en pantalla).
- */
-export function mtCollides(
-  planeX: number,
-  ob: { x: number; y: number; half: number; depth?: number },
-): boolean {
-  const dx = Math.abs(planeX - ob.x);
-  const dy = Math.abs(MT_PLANE_Y - ob.y);
-  return dx < ob.half + MT_PLANE_HALF && dy < mtObstacleHalfY(ob) + mtXToY(MT_PLANE_HALF);
+/** ¿El avión a la altura `py` toca la pista centrada en `ry`? */
+export function landsOn(py: number, ry: number, half: number): boolean {
+  return Math.abs(py - ry) <= half;
 }
 
-/** El obstáculo ya rebasó por completo la línea de la aeronave. */
-export function mtPassedPlane(obY: number, half: number, depth = 1): boolean {
-  return obY - mtXToY(half * depth) > MT_PLANE_Y + mtXToY(MT_PLANE_HALF);
-}
+/* ───────────────────────────── Operación ─────────────────────────────── */
 
-/**
- * Holgura lateral (unidades de x) entre la aeronave y un obstáculo: < 0 si las
- * cajas se solapan en x. Sirve para el «zumbido» de paso cercano.
- */
-export function mtClearance(planeX: number, ob: { x: number; half: number }): number {
-  return Math.abs(planeX - ob.x) - ob.half - MT_PLANE_HALF;
-}
-
-/* ───────────────────────────── Cálculo ───────────────────────────────── */
-
-export interface MtStep {
-  sign: 1 | -1;
-  value: number;
-}
-
-export interface MtOperation {
-  first: number;
-  steps: MtStep[];
-  correct: number;
-  shown: number;
-  /** true = el resultado mostrado es el correcto. */
+export interface MtEquation {
+  left: string;
+  right: string;
+  leftValue: number;
+  rightValue: number;
+  /** true = la igualdad se cumple. */
   isCorrect: boolean;
 }
 
-export function evalOperation(first: number, steps: readonly MtStep[]): number {
-  return steps.reduce((acc, s) => acc + s.sign * s.value, first);
+const MINUS = "−";
+const TIMES = "×";
+
+export function formatEquation(eq: Pick<MtEquation, "left" | "right">): string {
+  return `${eq.left} = ${eq.right}`;
 }
 
-function fmtNum(n: number): string {
-  return n < 0 ? `−${Math.abs(n)}` : String(n);
-}
-
-/** «4 − 5 + 7 + 9 − 2 = 13» (signo menos tipográfico). */
-export function formatOperation(op: Pick<MtOperation, "first" | "steps" | "shown">): string {
-  const chain = op.steps.map((s) => `${s.sign > 0 ? "+" : "−"} ${s.value}`).join(" ");
-  return `${op.first} ${chain} = ${fmtNum(op.shown)}`;
-}
-
-/** Candidatos de resultado incorrecto según el tipo de distractor. */
-export function wrongResult(
-  rng: Rng,
-  p: MtCalcParams,
-  first: number,
-  steps: readonly MtStep[],
-): number {
-  const correct = evalOperation(first, steps);
-  const sgn = () => (rng() < 0.5 ? -1 : 1);
-  const cands: number[] = [];
-  const d = p.distractor;
-  if (d.kind === "offset") {
-    cands.push(correct + sgn() * randInt(rng, d.min, d.max));
-  } else {
-    const near = [1, -1, 2, -2, 10, -10];
-    cands.push(correct + pick(rng, near));
-    if (d.kind === "tough") {
-      // Error de signo: una resta tomada como suma (o al revés).
-      const s = pick(rng, steps);
-      cands.push(correct - 2 * s.sign * s.value);
-      // Olvido del último término.
-      const last = steps[steps.length - 1];
-      cands.push(correct - last.sign * last.value);
-      // Cifras traspuestas (31 ↔ 13).
-      const abs = Math.abs(correct);
-      if (abs >= 10 && abs < 100 && abs % 10 !== Math.floor(abs / 10)) {
-        const swapped = (abs % 10) * 10 + Math.floor(abs / 10);
-        cands.push(correct < 0 ? -swapped : swapped);
+/** Expresión del lado izquierdo con su valor (siempre ≥ 0). */
+function leftExpression(rng: Rng, p: MtCalcParams): { text: string; value: number } {
+  if (p.kind === "sum" || p.kind === "mixed") {
+    const n = randInt(rng, p.termsMin, p.termsMax);
+    const first = randInt(rng, 1, p.operandMax);
+    let total = first;
+    let text = String(first);
+    let hasMinus = false;
+    for (let i = 1; i < n; i++) {
+      let v = randInt(rng, 1, p.operandMax);
+      let minus = p.kind === "mixed" && rng() < 0.45;
+      // En «mixed» fuerza al menos una resta (en el último término si hace falta).
+      if (p.kind === "mixed" && !hasMinus && i === n - 1) minus = true;
+      if (minus && total - v < 0) {
+        if (total >= 1) v = randInt(rng, 1, total);
+        else minus = false;
       }
-      cands.push(correct + pick(rng, near));
+      if (minus) hasMinus = true;
+      total += minus ? -v : v;
+      text += ` ${minus ? MINUS : "+"} ${v}`;
     }
+    return { text, value: total };
   }
-  const valid = cands.filter((c) => c !== correct && (p.allowNegative || c >= 0));
-  if (valid.length > 0) return pick(rng, valid);
-  // Respaldo: desplazamiento positivo pequeño (siempre ≠ correcto y ≥ 0).
-  return correct + randInt(rng, 1, 3);
-}
-
-/** Genera una cadena con exactamente `isCorrect` como verdad. */
-export function generateOperation(rng: Rng, p: MtCalcParams, isCorrect: boolean): MtOperation {
-  const ops = randInt(rng, p.opsMin, p.opsMax);
-  const signs: (1 | -1)[] = Array.from({ length: ops }, () => (rng() < 0.5 ? -1 : 1));
-  // Siempre mezcla sumas y restas.
-  if (ops >= 2 && signs.every((s) => s === signs[0])) {
-    const i = randInt(rng, 0, ops - 1);
-    signs[i] = signs[i] === 1 ? -1 : 1;
+  // Producto con suma/resta: cuatro patrones.
+  const pattern = randInt(rng, 0, 3);
+  const c = randInt(rng, 2, 9);
+  if (pattern === 0) {
+    const a = randInt(rng, 1, p.operandMax);
+    const b = randInt(rng, 1, Math.max(1, Math.round(p.operandMax / 2)));
+    return { text: `(${a} + ${b}) ${TIMES} ${c}`, value: (a + b) * c };
   }
-  const first = randInt(rng, p.operandMin, p.operandMax);
-  let total = first;
-  const steps: MtStep[] = signs.map((sign) => {
-    let value = randInt(rng, p.operandMin, p.operandMax);
-    let s = sign;
-    if (!p.allowNegative && s < 0 && total - value < 0) {
-      if (total >= p.operandMin) value = randInt(rng, p.operandMin, total);
-      else s = 1;
-    }
-    total += s * value;
-    return { sign: s, value };
-  });
-  const correct = total;
-  const shown = isCorrect ? correct : wrongResult(rng, p, first, steps);
-  return { first, steps, correct, shown, isCorrect };
+  if (pattern === 1) {
+    const a = randInt(rng, 3, p.operandMax);
+    const b = randInt(rng, 1, a - 1);
+    return { text: `(${a} ${MINUS} ${b}) ${TIMES} ${c}`, value: (a - b) * c };
+  }
+  const a = randInt(rng, 2, Math.min(12, p.operandMax));
+  const prod = a * c;
+  const d = randInt(rng, 1, p.operandMax);
+  if (pattern === 2 || d > prod) {
+    return { text: `${a} ${TIMES} ${c} + ${d}`, value: prod + d };
+  }
+  return { text: `${a} ${TIMES} ${c} ${MINUS} ${d}`, value: prod - d };
 }
 
-/* ───────────────────────────── Símbolos ──────────────────────────────── */
-
-export type MtShape =
-  | "circle"
-  | "ring"
-  | "square"
-  | "diamond"
-  | "cross"
-  | "star"
-  | "hexagon"
-  | "pentagon"
-  | "triangle"
-  | "arrow"
-  | "ell"
-  | "half"
-  | "flag"
-  | "chevron";
-
-export type MtRot = 0 | 90 | 180 | 270;
-
-export interface MtSymbol {
-  shape: MtShape;
-  rot: MtRot;
+/** Lado derecho: número (o suma de dos números en «both») que vale `value`. */
+function rightExpression(rng: Rng, p: MtCalcParams, value: number): string {
+  if (p.kind !== "both" || value < 4) return String(value);
+  const a = randInt(rng, 1, value - 1);
+  const b = value - a;
+  return `${a} + ${b}`;
 }
 
-/** Figuras básicas (siempre sin giro). */
-export const MT_BASIC_SHAPES: readonly MtShape[] = [
-  "circle",
-  "ring",
-  "square",
-  "diamond",
-  "cross",
-  "star",
-  "hexagon",
-  "pentagon",
-  "triangle",
+/** Genera una igualdad cuya verdad es exactamente `isCorrect`. */
+export function generateEquation(rng: Rng, p: MtCalcParams, isCorrect: boolean): MtEquation {
+  const left = leftExpression(rng, p);
+  let rightValue = left.value;
+  if (!isCorrect) {
+    const d = pick(rng, p.wrongDeltas);
+    const sign = rng() < 0.5 || left.value - d < 0 ? 1 : -1;
+    rightValue = left.value + sign * d;
+  }
+  return {
+    left: left.text,
+    right: rightExpression(rng, p, rightValue),
+    leftValue: left.value,
+    rightValue,
+    isCorrect,
+  };
+}
+
+/* ───────────────────────────── Letras ────────────────────────────────── */
+
+/** Alfabeto base (sin Ñ: formato original en inglés). */
+export const MT_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+/** Grupos de letras visualmente parecidas (distractores en L3+). */
+export const MT_SIMILAR_GROUPS: readonly string[][] = [
+  ["O", "Q", "C", "G", "D"],
+  ["P", "R", "B"],
+  ["E", "F"],
+  ["M", "N", "W"],
+  ["I", "J", "L", "T"],
+  ["U", "V", "Y"],
+  ["K", "X"],
 ];
-/** Figuras asimétricas: cada giro de 90° es un símbolo distinto. */
-export const MT_ROT_SHAPES: readonly MtShape[] = [
-  "triangle",
-  "arrow",
-  "ell",
-  "half",
-  "flag",
-  "chevron",
-];
-const ROTS: readonly MtRot[] = [0, 90, 180, 270];
-/** Pares visualmente parecidos (distractores sencillos). */
-const NEAR_PAIRS: readonly [MtShape, MtShape][] = [
-  ["square", "diamond"],
-  ["hexagon", "pentagon"],
-  ["circle", "ring"],
-  ["star", "cross"],
-];
-const ROTATION_SENSITIVE = new Set<MtShape>(["arrow", "ell", "half", "flag", "chevron"]);
 
-/** Identidad de un símbolo: forma + orientación (si la orientación importa). */
-export function symbolKey(s: MtSymbol): string {
-  if (ROTATION_SENSITIVE.has(s.shape) || (s.shape === "triangle" && s.rot !== 0)) {
-    return `${s.shape}@${s.rot}`;
-  }
-  return s.shape;
-}
-
-export function hasDuplicate(symbols: readonly MtSymbol[]): boolean {
-  const seen = new Set<string>();
-  for (const s of symbols) {
-    const k = symbolKey(s);
-    if (seen.has(k)) return true;
-    seen.add(k);
-  }
-  return false;
-}
-
-export interface MtSymbolSet {
-  symbols: MtSymbol[];
+export interface MtLetterSet {
+  letters: string[];
+  /** true = hay una letra repetida → la respuesta correcta es «Correcto». */
   hasRepeat: boolean;
 }
 
-/**
- * Genera un conjunto con o sin exactamente un símbolo repetido. En niveles con
- * variantes giradas, toma familias completas (p. ej. 3 giros de la misma
- * flecha) para que los distractores sean parecidos de verdad.
- */
-export function generateSymbolSet(rng: Rng, p: MtSymbolParams, hasRepeat: boolean): MtSymbolSet {
-  const distinct = hasRepeat ? p.count - 1 : p.count;
-  const rotatedCount = Math.min(distinct, Math.round(distinct * p.rotatedShare));
-  const chosen: MtSymbol[] = [];
-  const keys = new Set<string>();
-  const add = (s: MtSymbol) => {
-    const k = symbolKey(s);
-    if (keys.has(k) || chosen.length >= distinct) return;
-    keys.add(k);
-    chosen.push(s);
-  };
-  if (rotatedCount > 0) {
-    const families = shuffle(rng, MT_ROT_SHAPES).slice(0, Math.max(1, Math.ceil(rotatedCount / 3)));
-    const variants = shuffle(
-      rng,
-      families.flatMap((shape) => ROTS.map((rot) => ({ shape, rot }))),
-    ).filter((s) => s.shape !== "triangle" || s.rot !== 0);
-    for (const v of variants) {
-      if (chosen.length >= rotatedCount) break;
-      add(v);
-    }
-  }
-  const basics = shuffle(rng, MT_BASIC_SHAPES);
-  if (p.nearPairs) {
-    const [a, b] = pick(rng, NEAR_PAIRS);
-    add({ shape: a, rot: 0 });
-    add({ shape: b, rot: 0 });
-  }
-  for (const shape of basics) add({ shape, rot: 0 });
-  // Si aún faltan (conjuntos muy grandes), completa con variantes giradas.
-  for (const shape of MT_ROT_SHAPES) for (const rot of ROTS) add({ shape, rot });
-
-  let symbols = shuffle(rng, chosen);
-  if (hasRepeat) {
-    const dup = symbols[randInt(rng, 0, symbols.length - 1)];
-    const pos = randInt(rng, 0, symbols.length);
-    symbols.splice(pos, 0, { ...dup });
-    if (p.spreadRepeat) symbols = spreadDuplicate(symbols);
-  }
-  return { symbols, hasRepeat };
+export function hasRepeatedLetter(letters: readonly string[]): boolean {
+  return new Set(letters).size !== letters.length;
 }
 
-/** Separa el par repetido si quedó adyacente: lleva la copia al extremo opuesto. */
-function spreadDuplicate(symbols: MtSymbol[]): MtSymbol[] {
-  const out = symbols.slice();
-  for (let i = 0; i < out.length - 1; i++) {
-    if (symbolKey(out[i]) !== symbolKey(out[i + 1])) continue;
-    const [copy] = out.splice(i + 1, 1);
-    if (i >= out.length / 2) out.unshift(copy);
-    else out.push(copy);
-    break;
+/**
+ * Cadena de `length` letras. Con repetición: exactamente una letra aparece dos
+ * veces, separada al menos `minRepeatGap` posiciones. Con `similar`, incluye
+ * parte de un grupo de letras parecidas (p. ej. O y Q) sin repetirlas.
+ */
+export function generateLetterSet(rng: Rng, p: MtLetterParams, hasRepeat: boolean): MtLetterSet {
+  const distinct = hasRepeat ? p.length - 1 : p.length;
+  const chosen: string[] = [];
+  const used = new Set<string>();
+  const add = (l: string) => {
+    if (used.has(l) || chosen.length >= distinct) return;
+    used.add(l);
+    chosen.push(l);
+  };
+  if (p.similar) {
+    const group = shuffle(rng, pick(rng, MT_SIMILAR_GROUPS));
+    for (const l of group.slice(0, Math.min(3, Math.max(2, Math.floor(distinct / 3))))) add(l);
   }
-  return out;
+  for (const l of shuffle(rng, MT_ALPHABET)) add(l);
+  const letters = shuffle(rng, chosen);
+  if (hasRepeat) {
+    // Coloca la copia a ≥ minRepeatGap posiciones del original.
+    const gap = Math.min(p.minRepeatGap, letters.length);
+    const i = randInt(rng, 0, letters.length - 1);
+    const slots: number[] = [];
+    for (let pos = 0; pos <= letters.length; pos++) {
+      // Insertar en `pos` deja la copia a distancia |pos − i| (o |pos − i| + 1 si pos > i).
+      const dist = pos > i ? pos - i : i + 1 - pos;
+      if (dist >= gap) slots.push(pos);
+    }
+    const pos = slots.length > 0 ? pick(rng, slots) : letters.length;
+    letters.splice(pos, 0, letters[i]);
+  }
+  return { letters, hasRepeat };
+}
+
+/** Distancia (en posiciones) entre las dos apariciones de la letra repetida. */
+export function repeatGap(letters: readonly string[]): number | null {
+  const seen = new Map<string, number>();
+  for (let i = 0; i < letters.length; i++) {
+    const prev = seen.get(letters[i]);
+    if (prev !== undefined) return i - prev;
+    seen.set(letters[i], i);
+  }
+  return null;
 }
 
 /* ───────────────────────────── Fuentes de estímulos ──────────────────── */
 
-/**
- * Bolsa equilibrada: cada 4 extracciones hay exactamente 2 verdaderas y 2
- * falsas, en orden aleatorio. Garantiza ~50% sin patrón alterno predecible.
- */
+/** Bolsa equilibrada: cada 4 extracciones, 2 verdaderas y 2 falsas. */
 export function createBalancedBag(rng: Rng): () => boolean {
   let bag: boolean[] = [];
   return () => {
@@ -617,107 +419,71 @@ export function createBalancedBag(rng: Rng): () => boolean {
 
 export interface MtSource {
   params(level: number): MtLevelParams;
-  nextOperation(level: number): MtOperation;
-  nextSymbols(level: number): MtSymbolSet;
-  nextWave(level: number): MtWave;
+  nextEquation(level: number): MtEquation;
+  nextLetters(level: number): MtLetterSet;
+  nextPlane(level: number): MtPlane;
 }
 
 /** Fuente real: tres RNG independientes derivados de la seed. */
 export function createMtSource(seed: number): MtSource {
   const calcRng = mulberry32(seed ^ 0x1a2b3c4d);
-  const symRng = mulberry32(seed ^ 0x5e6f7a8b);
-  const flightRng = mulberry32(seed ^ 0x13579bdf);
+  const letterRng = mulberry32(seed ^ 0x5e6f7a8b);
+  const planeRng = mulberry32(seed ^ 0x13579bdf);
   const calcBag = createBalancedBag(calcRng);
-  const symBag = createBalancedBag(symRng);
+  const letterBag = createBalancedBag(letterRng);
   return {
     params: mtLevelParams,
-    nextOperation: (level) => generateOperation(calcRng, byLevel(MT_CALC, level), calcBag()),
-    nextSymbols: (level) => generateSymbolSet(symRng, byLevel(MT_SYMBOLS, level), symBag()),
-    nextWave: (level) => generateWave(flightRng, byLevel(MT_FLIGHT, level)),
+    nextEquation: (level) => generateEquation(calcRng, byLevel(MT_CALC, level), calcBag()),
+    nextLetters: (level) => generateLetterSet(letterRng, byLevel(MT_LETTERS, level), letterBag()),
+    nextPlane: (level) => generatePlane(planeRng, byLevel(MT_LANDING, level)),
   };
 }
 
-const st = (sign: 1 | -1, value: number): MtStep => ({ sign, value });
+const eq = (left: string, right: number): MtEquation => {
+  // Evalúa sólo sumas/restas simples de los ejemplos fijos.
+  const tokens = left.split(" ");
+  let v = Number(tokens[0]);
+  for (let i = 1; i < tokens.length; i += 2) {
+    const n = Number(tokens[i + 1]);
+    v += tokens[i] === "+" ? n : -n;
+  }
+  return { left, right: String(right), leftValue: v, rightValue: right, isCorrect: v === right };
+};
 
 /** Ejemplos fijos del tutorial (no salen del generador real). */
-export const MT_TUTORIAL_OPERATIONS: readonly MtOperation[] = [
-  {
-    first: 4,
-    steps: [st(-1, 5), st(1, 7), st(1, 9), st(-1, 2)],
-    correct: 13,
-    shown: 13,
-    isCorrect: true,
-  },
-  { first: 6, steps: [st(1, 3), st(-1, 4)], correct: 5, shown: 7, isCorrect: false },
-  { first: 8, steps: [st(-1, 2), st(1, 5), st(-1, 1)], correct: 10, shown: 10, isCorrect: true },
-  { first: 3, steps: [st(1, 6), st(-1, 2), st(1, 4)], correct: 11, shown: 14, isCorrect: false },
+export const MT_TUTORIAL_EQUATIONS: readonly MtEquation[] = [
+  eq("8 + 4 + 7 + 5", 24),
+  eq("6 + 3 + 9", 17),
+  eq("5 + 2 + 8 + 1", 16),
+  eq("9 + 6 + 4", 21),
 ];
 
-export const MT_TUTORIAL_SYMBOLS: readonly MtSymbolSet[] = [
-  {
-    hasRepeat: true,
-    symbols: [
-      { shape: "triangle", rot: 0 },
-      { shape: "circle", rot: 0 },
-      { shape: "square", rot: 0 },
-      { shape: "triangle", rot: 0 },
-    ],
-  },
-  {
-    hasRepeat: false,
-    symbols: [
-      { shape: "star", rot: 0 },
-      { shape: "diamond", rot: 0 },
-      { shape: "hexagon", rot: 0 },
-      { shape: "circle", rot: 0 },
-    ],
-  },
-  {
-    hasRepeat: true,
-    symbols: [
-      { shape: "cross", rot: 0 },
-      { shape: "ring", rot: 0 },
-      { shape: "cross", rot: 0 },
-      { shape: "pentagon", rot: 0 },
-    ],
-  },
-  {
-    hasRepeat: false,
-    symbols: [
-      { shape: "square", rot: 0 },
-      { shape: "triangle", rot: 0 },
-      { shape: "ring", rot: 0 },
-      { shape: "star", rot: 0 },
-    ],
-  },
+export const MT_TUTORIAL_LETTERS: readonly MtLetterSet[] = [
+  { letters: "OPMUIQU".split(""), hasRepeat: true },
+  { letters: "KTRAZE".split(""), hasRepeat: false },
+  { letters: "BHSBNL".split(""), hasRepeat: true },
+  { letters: "WCYFDJ".split(""), hasRepeat: false },
 ];
 
-const TUTORIAL_OBSTACLE_X: readonly [number, MtObstacleKind][] = [
-  [0, "tree"],
-  [-0.55, "house"],
-  [0.5, "cloud"],
-  [-0.2, "tower"],
-  [0.65, "balloon"],
-  [-0.7, "cloud"],
-];
+const TUTORIAL_PLANE_Y = [0.5, 0.25, 0.75, 0.4, 0.82, 0.18];
 
 /** Fuente del tutorial: recorre los ejemplos fijos en bucle, ritmo lento. */
 export function createMtTutorialSource(): MtSource {
-  let iOp = 0;
-  let iSym = 0;
-  let iWave = 0;
+  let iEq = 0;
+  let iLet = 0;
+  let iPlane = 0;
   const P = MT_TUTORIAL_PARAMS;
   return {
     params: () => P,
-    nextOperation: () => MT_TUTORIAL_OPERATIONS[iOp++ % MT_TUTORIAL_OPERATIONS.length],
-    nextSymbols: () => MT_TUTORIAL_SYMBOLS[iSym++ % MT_TUTORIAL_SYMBOLS.length],
-    nextWave: () => {
-      const [x, kind] = TUTORIAL_OBSTACLE_X[iWave++ % TUTORIAL_OBSTACLE_X.length];
-      return {
-        obstacles: [mtObstacle(kind, x, P.flight.obstacleHalf)],
-        nextInSec: P.flight.spawnSec,
-      };
-    },
+    nextEquation: () => MT_TUTORIAL_EQUATIONS[iEq++ % MT_TUTORIAL_EQUATIONS.length],
+    nextLetters: () => MT_TUTORIAL_LETTERS[iLet++ % MT_TUTORIAL_LETTERS.length],
+    nextPlane: () => ({
+      y0: TUTORIAL_PLANE_Y[iPlane++ % TUTORIAL_PLANE_Y.length],
+      vy: 0,
+      turnAt: null,
+      vy2: 0,
+      approachSec: P.landing.approachSec,
+    }),
   };
 }
 
@@ -727,15 +493,15 @@ export interface MtTally {
   calcCorrect: number;
   calcIncorrect: number;
   calcOmitted: number;
-  symCorrect: number;
-  symIncorrect: number;
-  symOmitted: number;
-  /** Conjuntos con repetición presentados y los identificados como «Repetida». */
+  letCorrect: number;
+  letIncorrect: number;
+  letOmitted: number;
+  /** Cadenas con letra repetida presentadas y las marcadas «Correcto». */
   repeatSets: number;
   repeatHits: number;
-  /** Obstáculos que llegaron a la línea de la aeronave y choques (uno por obstáculo). */
-  obstacles: number;
-  collisions: number;
+  /** Aviones que llegaron a la franja y los que tocaron la pista. */
+  planes: number;
+  landed: number;
 }
 
 export function emptyMtTally(): MtTally {
@@ -743,49 +509,70 @@ export function emptyMtTally(): MtTally {
     calcCorrect: 0,
     calcIncorrect: 0,
     calcOmitted: 0,
-    symCorrect: 0,
-    symIncorrect: 0,
-    symOmitted: 0,
+    letCorrect: 0,
+    letIncorrect: 0,
+    letOmitted: 0,
     repeatSets: 0,
     repeatHits: 0,
-    obstacles: 0,
-    collisions: 0,
+    planes: 0,
+    landed: 0,
   };
 }
 
-export const MT_WEIGHTS = { calc: 0.4, sym: 0.3, flight: 0.3 } as const;
+export const MT_WEIGHTS = { landing: 0.4, calc: 0.3, letters: 0.3 } as const;
+
+/**
+ * Crédito de rapidez de una respuesta correcta: 1 si se respondió en el primer
+ * 25% de la ventana; baja linealmente hasta 0 al final de la ventana.
+ */
+export function speedCredit(rtSec: number, windowSec: number): number {
+  if (windowSec <= 0) return 0;
+  return Math.max(0, Math.min(1, (windowSec - rtSec) / (0.75 * windowSec)));
+}
 
 export interface MtScore {
-  /** Fracciones 0-1 de cada tarea (null = la tarea no tuvo eventos). */
+  landing: number | null;
   calc: number | null;
-  sym: number | null;
-  flight: number | null;
+  letters: number | null;
   /** 0-100. */
   score: number;
-  /** Tarea con peor desempeño (para el consejo del reporte). */
-  weakest: "calc" | "sym" | "flight" | null;
+  weakest: keyof typeof MT_WEIGHTS | null;
+}
+
+/**
+ * Puntuación de una tarea de juicio: precisión × (0.7 + 0.3 · rapidez), con
+ * precisión = aciertos / presentados (errores y omisiones restan) y rapidez =
+ * media del `speedCredit` de los aciertos.
+ */
+export function judgementScore(correct: number, presented: number, credits: number[]): number {
+  if (presented <= 0) return 0;
+  const acc = correct / presented;
+  const speed = credits.length > 0 ? (mean(credits) ?? 0) : 0;
+  return acc * (0.7 + 0.3 * speed);
 }
 
 /**
  * Score de atención dividida (0-100):
- *   calc   = aciertos de cálculo / operaciones presentadas (errores y omisiones restan)
- *   sym    = aciertos de símbolos / conjuntos presentados
- *   flight = obstáculos superados sin choque / obstáculos encontrados
- *   score  = 100 · (0.40·calc + 0.30·sym + 0.30·flight)
- * Si una tarea no tuvo eventos (sesión abortada muy pronto), su peso se
- * reparte entre las demás. No hay bonificación por velocidad: el tiempo de
- * reacción se informa como métrica aparte.
+ *   landing = aviones aterrizados / aviones que llegaron a la franja
+ *   calc    = judgementScore(operación)
+ *   letters = judgementScore(letras)
+ *   score   = 100 · (0.40·landing + 0.30·calc + 0.30·letters)
+ * Tareas sin eventos reparten su peso entre las demás.
  */
-export function scoreMultitarea(t: MtTally): MtScore {
+export function scoreMultitarea(
+  t: MtTally,
+  creditsCalc: number[] = [],
+  creditsLet: number[] = [],
+): MtScore {
   const calcN = t.calcCorrect + t.calcIncorrect + t.calcOmitted;
-  const symN = t.symCorrect + t.symIncorrect + t.symOmitted;
-  const calc = calcN > 0 ? t.calcCorrect / calcN : null;
-  const sym = symN > 0 ? t.symCorrect / symN : null;
-  const flight = t.obstacles > 0 ? Math.max(0, t.obstacles - t.collisions) / t.obstacles : null;
+  const letN = t.letCorrect + t.letIncorrect + t.letOmitted;
+  const landing = t.planes > 0 ? t.landed / t.planes : null;
+  const calc = calcN > 0 ? judgementScore(t.calcCorrect, calcN, creditsCalc) : null;
+  const letters = letN > 0 ? judgementScore(t.letCorrect, letN, creditsLet) : null;
   const parts: [keyof typeof MT_WEIGHTS, number | null][] = [
+    ["landing", landing],
     ["calc", calc],
-    ["sym", sym],
-    ["flight", flight],
+    ["letters", letters],
   ];
   let wSum = 0;
   let acc = 0;
@@ -801,92 +588,88 @@ export function scoreMultitarea(t: MtTally): MtScore {
     }
   }
   const score = wSum > 0 ? Math.round((100 * acc) / wSum) : 0;
-  return { calc, sym, flight, score: Math.max(0, Math.min(100, score)), weakest };
+  return { landing, calc, letters, score: Math.max(0, Math.min(100, score)), weakest };
 }
 
 const TASK_NAME = {
-  calc: "Cálculo mental",
-  sym: "Símbolos",
-  flight: "Control de aeronave",
+  landing: "Aterrizaje",
+  calc: "Operaciones",
+  letters: "Letras",
 } as const;
 
 export interface MtOutcomeInput {
   tally: MtTally;
   rtCalc: number[];
-  rtSym: number[];
+  rtLet: number[];
+  /** Créditos de rapidez de los aciertos (ver `speedCredit`). */
+  creditsCalc: number[];
+  creditsLet: number[];
+  /** Desvío |avión − centro de pista| / semialto de pista, por avión. */
+  landingErrors: number[];
   durationSec: number;
   levelReached: AonLevel;
   interruptions: number;
-  /** Filas extra del desglose (p. ej. «Nivel» en Examen). */
   extraRows?: AonBreakdownRow[];
 }
 
 /**
- * Convierte el conteo de la sesión en `AonOutcome`. total/correct/incorrect/
- * omitted cubren cálculo + símbolos; las colisiones van en métricas y en la
- * fila «Control de aeronave» (superados sin choque / encontrados).
+ * Convierte el conteo en `AonOutcome`. total/correct/incorrect/omitted cubren
+ * operaciones + letras; el aterrizaje va en su fila del desglose y en métricas.
  */
 export function buildMtOutcome(input: MtOutcomeInput): AonOutcome {
   const t = input.tally;
-  const sc = scoreMultitarea(t);
+  const sc = scoreMultitarea(t, input.creditsCalc, input.creditsLet);
   const calcN = t.calcCorrect + t.calcIncorrect + t.calcOmitted;
-  const symN = t.symCorrect + t.symIncorrect + t.symOmitted;
-  const clean = Math.max(0, t.obstacles - t.collisions);
+  const letN = t.letCorrect + t.letIncorrect + t.letOmitted;
+  const meanErr = mean(input.landingErrors);
   const metrics: AonMetric[] = [
     {
+      key: "landing_rate",
+      label: "Aterrizajes en pista",
+      value: `${pct(t.landed, t.planes)}%`,
+      hint: `${t.landed}/${t.planes} aviones aterrizados · ${t.planes - t.landed} fuera de pista`,
+      higherIsBetter: true,
+    },
+    {
+      key: "landing_error",
+      label: "Desvío medio de pista",
+      value: meanErr === null ? "—" : `${Math.round(meanErr * 100)}%`,
+      hint: "Distancia media del avión al centro de la pista (100% = justo en el borde).",
+      higherIsBetter: false,
+    },
+    {
       key: "calc_accuracy",
-      label: "Precisión en cálculo",
+      label: "Precisión en operaciones",
       value: `${pct(t.calcCorrect, calcN)}%`,
       hint: `${t.calcCorrect}/${calcN} correctas · ${t.calcIncorrect} errores · ${t.calcOmitted} omisiones`,
       higherIsBetter: true,
     },
     {
-      key: "symbol_accuracy",
-      label: "Identificación de símbolos",
-      value: `${pct(t.symCorrect, symN)}%`,
-      hint: `${t.symCorrect}/${symN} correctas · ${t.symIncorrect} errores · ${t.symOmitted} omisiones`,
+      key: "letters_accuracy",
+      label: "Precisión en letras",
+      value: `${pct(t.letCorrect, letN)}%`,
+      hint: `${t.letCorrect}/${letN} correctas · ${t.letIncorrect} errores · ${t.letOmitted} omisiones`,
       higherIsBetter: true,
     },
     {
       key: "repeat_hits",
-      label: "Repetidas detectadas",
+      label: "Repeticiones detectadas",
       value: `${t.repeatHits}/${t.repeatSets}`,
-      hint: "Conjuntos con símbolo repetido identificados como «Repetida».",
+      hint: "Cadenas con una letra repetida marcadas como «Correcto».",
       higherIsBetter: true,
     },
     {
-      key: "errors",
-      label: "Errores (cálculo + símbolos)",
-      value: String(t.calcIncorrect + t.symIncorrect),
-      hint: `Cálculo ${t.calcIncorrect} · Símbolos ${t.symIncorrect}`,
-      higherIsBetter: false,
-    },
-    {
-      key: "omissions",
-      label: "Omisiones (cálculo + símbolos)",
-      value: String(t.calcOmitted + t.symOmitted),
-      hint: `Cálculo ${t.calcOmitted} · Símbolos ${t.symOmitted}`,
-      higherIsBetter: false,
-    },
-    {
-      key: "collisions",
-      label: "Colisiones",
-      value: String(t.collisions),
-      hint: `${clean}/${t.obstacles} obstáculos superados sin choque`,
-      higherIsBetter: false,
-    },
-    {
       key: "rt_calc",
-      label: "Tiempo de reacción · cálculo",
+      label: "Tiempo de respuesta · operaciones",
       value: fmtSec(mean(input.rtCalc)),
       hint: "Media desde que aparece la operación hasta tu respuesta.",
       higherIsBetter: false,
     },
     {
-      key: "rt_symbols",
-      label: "Tiempo de reacción · símbolos",
-      value: fmtSec(mean(input.rtSym)),
-      hint: "Media desde que aparece el conjunto hasta tu respuesta.",
+      key: "rt_letters",
+      label: "Tiempo de respuesta · letras",
+      value: fmtSec(mean(input.rtLet)),
+      hint: "Media desde que aparece la cadena hasta tu respuesta.",
       higherIsBetter: false,
     },
     {
@@ -894,23 +677,23 @@ export function buildMtOutcome(input: MtOutcomeInput): AonOutcome {
       label: "Atención dividida (global)",
       value: `${sc.score}/100`,
       hint: sc.weakest
-        ? `40% cálculo · 30% símbolos · 30% vuelo. Tarea más débil: ${TASK_NAME[sc.weakest]}.`
-        : "40% cálculo · 30% símbolos · 30% vuelo.",
+        ? `40% aterrizaje · 30% operaciones · 30% letras. Tarea más débil: ${TASK_NAME[sc.weakest]}.`
+        : "40% aterrizaje · 30% operaciones · 30% letras.",
       higherIsBetter: true,
     },
   ];
   const breakdown: AonBreakdownRow[] = [
+    { group: "Tarea", label: TASK_NAME.landing, correct: t.landed, total: t.planes },
     { group: "Tarea", label: TASK_NAME.calc, correct: t.calcCorrect, total: calcN },
-    { group: "Tarea", label: TASK_NAME.sym, correct: t.symCorrect, total: symN },
-    { group: "Tarea", label: TASK_NAME.flight, correct: clean, total: t.obstacles },
+    { group: "Tarea", label: TASK_NAME.letters, correct: t.letCorrect, total: letN },
     ...(input.extraRows ?? []),
   ];
   return {
-    total: calcN + symN,
-    correct: t.calcCorrect + t.symCorrect,
-    incorrect: t.calcIncorrect + t.symIncorrect,
-    omitted: t.calcOmitted + t.symOmitted,
-    responseTimesSec: [...input.rtCalc, ...input.rtSym],
+    total: calcN + letN,
+    correct: t.calcCorrect + t.letCorrect,
+    incorrect: t.calcIncorrect + t.letIncorrect,
+    omitted: t.calcOmitted + t.letOmitted,
+    responseTimesSec: [...input.rtCalc, ...input.rtLet],
     durationSec: input.durationSec,
     levelReached: input.levelReached,
     metrics,
@@ -919,11 +702,12 @@ export function buildMtOutcome(input: MtOutcomeInput): AonOutcome {
     interruptions: input.interruptions,
     raw: {
       ...t,
+      landingScore: Math.round((sc.landing ?? 0) * 100),
       calcScore: Math.round((sc.calc ?? 0) * 100),
-      symScore: Math.round((sc.sym ?? 0) * 100),
-      flightScore: Math.round((sc.flight ?? 0) * 100),
+      lettersScore: Math.round((sc.letters ?? 0) * 100),
       meanRtCalc: mean(input.rtCalc) ?? -1,
-      meanRtSym: mean(input.rtSym) ?? -1,
+      meanRtLetters: mean(input.rtLet) ?? -1,
+      meanLandingError: meanErr ?? -1,
     },
   };
 }
