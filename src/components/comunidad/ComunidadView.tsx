@@ -48,6 +48,8 @@ const ORDEN_DESGLOSE = [
   "flashcards",
   "material",
   "pathy",
+  "aon",
+  "ingles",
   "racha",
   "logro",
 ];

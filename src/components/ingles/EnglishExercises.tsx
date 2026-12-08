@@ -9,6 +9,7 @@
  * se recupera tras recargar la página con el tiempo y las reproducciones que
  * ya llevaba; si el tiempo se agotó mientras tanto, se cierra y se reporta.
  */
+import { premiarSesionModulo } from "@/lib/fp/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
@@ -310,7 +311,7 @@ function finishSession(
       plays: p.exerciseId === "atc" ? 0 : undefined,
     })),
   ];
-  return saveEnglishSession({
+  const record = saveEnglishSession({
     userId,
     exerciseId: id,
     mode,
@@ -319,6 +320,8 @@ function finishSession(
     answers: filled,
     planned: plan.length,
   });
+  premiarSesionModulo();
+  return record;
 }
 
 /* ── Hub ─────────────────────────────────────────────────────────────── */

@@ -41,6 +41,7 @@ import { AonFxProvider } from "@/components/aon/fx";
 import { AonCountdown } from "@/components/aon/AonCountdown";
 import { gameAudio } from "@/lib/game-audio";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { premiarSesionModulo } from "@/lib/fp/client";
 import { PlanLockNote } from "@/components/shared/PlanLockNote";
 
 export const Route = createFileRoute("/dashboard/aon")({
@@ -144,6 +145,7 @@ function AonPage() {
       outcome,
     });
     if (mode === "exam") gameAudio.play("exam_end");
+    premiarSesionModulo();
     setFase({ t: "report", record, fresh: true });
   };
 

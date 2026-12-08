@@ -162,6 +162,8 @@ export const FP_ACTIVITY_LABEL: Record<string, string> = {
   rtari: "RTARI",
   compass: "Compass",
   compass_bateria: "Simulacro Compass",
+  aon: "AON",
+  ingles: "Inglés",
   materia: "Materias completas",
   cuestionario: "Cuestionarios",
   flashcards: "Flashcards",

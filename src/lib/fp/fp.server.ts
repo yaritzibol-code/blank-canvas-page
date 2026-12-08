@@ -9,7 +9,10 @@
  * recompensar en caliente que para hacer el backfill histórico.
  */
 import { LP_CATEGORIES, findLp, legacyAircraftSubject, subjectSequence } from "@/lib/lp/taxonomy";
+import { LOGROS_POR_ID, REGLA_RECOMPENSA } from "@/lib/logros/catalog";
+import { buildAirlineCtx } from "@/lib/logros/airline";
 import { diaMx, sumaDias, type FpProgram } from "./shared";
+import { derivarEventosModulos } from "./modules-rewards";
 
 type Row = Record<string, unknown>;
 
@@ -88,9 +91,19 @@ interface Estado {
   flash: Row[];
   logros: Row[];
   studyDays: Record<string, number>;
+  /** Sesiones AON e Inglés sincronizadas (`aon_sessions`, `english_sessions`). */
+  aon?: Row[];
+  english?: Row[];
 }
 
-export function derivarEventos(estado: Estado, rules: RuleMap): FpEvento[] {
+/** Sesiones AON/Inglés con más de este número de recompensas en un día se marcan. */
+const MAX_SESIONES_MODULO_DIA = 40;
+
+export function derivarEventos(
+  estado: Estado,
+  rules: RuleMap,
+  nowMs: number = Date.now(),
+): FpEvento[] {
   const out: FpEvento[] = [];
 
   /* ── Materiales y temas de módulo (tema_progress sin prefijo lp:) ── */
@@ -382,26 +395,58 @@ export function derivarEventos(estado: Estado, rules: RuleMap): FpEvento[] {
     });
   });
 
-  /* ── Logros ── */
-  const fpLogro = fpDe(rules, "logro");
-  if (fpLogro) {
-    estado.logros.forEach((l) => {
-      const logroId = String(l["logroId"] ?? "");
-      if (!logroId) return;
-      out.push({
-        eventKey: `logro:${logroId}`,
-        ruleKey: "logro",
-        kind: "logro",
-        amount: fpLogro,
-        program: "GENERAL",
-        activityType: "logro",
-        activityId: logroId,
-        activityLabel: "Logro desbloqueado",
-        detail: logroId,
-        occurredAt: String(l["at"] ?? new Date().toISOString()),
-      });
+  /* ── AON e Inglés: sólo saldo general (el ranking por ejercicio no cambia) ── */
+  const porDiaModulo = new Map<string, number>();
+  derivarEventosModulos(estado.aon ?? [], estado.english ?? [], rules, nowMs)
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+    .forEach((e) => {
+      let sospecha = e.sospecha;
+      if (e.kind === "base" && !sospecha) {
+        const k = `${e.activityType}:${diaMx(e.occurredAt)}`;
+        const n = (porDiaModulo.get(k) ?? 0) + 1;
+        porDiaModulo.set(k, n);
+        if (n > MAX_SESIONES_MODULO_DIA)
+          sospecha = `Más de ${MAX_SESIONES_MODULO_DIA} sesiones premiadas en un día`;
+      }
+      out.push({ ...e, amount: sospecha ? 0 : e.amount, sospecha });
     });
-  }
+
+  /* ── Logros: monto según su recompensa (25 / 50 / 75 / 100 en fp_rules) ── */
+  const airline = buildAirlineCtx(estado.aon ?? [], estado.english ?? [], nowMs);
+  const pagados = new Set<string>();
+  const pagarLogro = (logroId: string, fecha: string) => {
+    const def = LOGROS_POR_ID.get(logroId);
+    // Logros retirados en V2 o ids desconocidos: no generan FP nuevos.
+    if (!def || pagados.has(logroId)) return;
+    // Los Elite se verifican con el historial sincronizado; si aún no cuadra,
+    // no se crea el evento y se reintenta en la siguiente sincronización.
+    if (def.aerolinea && !def.aerolinea(airline)) return;
+    const ruleKey = REGLA_RECOMPENSA[def.recompensa];
+    const fp = fpDe(rules, ruleKey);
+    if (!fp) return;
+    pagados.add(logroId);
+    out.push({
+      eventKey: `logro:${logroId}`,
+      ruleKey,
+      kind: "logro",
+      amount: fp,
+      program: "GENERAL",
+      activityType: "logro",
+      activityId: logroId,
+      activityLabel: "Logro desbloqueado",
+      detail: def.nombre,
+      occurredAt: fecha,
+    });
+  };
+  estado.logros.forEach((l) => {
+    const logroId = String(l["logroId"] ?? "");
+    if (logroId) pagarLogro(logroId, String(l["at"] ?? new Date(nowMs).toISOString()));
+  });
+  // Asignación retroactiva: un logro Elite ya cumplido se paga aunque el
+  // alumno no haya vuelto a abrir la app (el navegador lo mostrará al entrar).
+  LOGROS_POR_ID.forEach((def) => {
+    if (def.aerolinea && airline.ultimaFecha) pagarLogro(def.id, airline.ultimaFecha);
+  });
 
   return out;
 }

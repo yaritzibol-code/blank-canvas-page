@@ -17,6 +17,9 @@ import {
   getMateriales,
 } from "@/lib/store/domain";
 import { getLpCompleted } from "@/lib/store/lp-nav";
+import { getAonSessions } from "@/lib/store/aon";
+import { getEnglishSessions } from "@/lib/store/english";
+import { buildAirlineCtx } from "./airline";
 import { LP_CATEGORIES, subjectSequence } from "@/lib/lp/taxonomy";
 import { LOGROS, LOGROS_POR_ID } from "./catalog";
 import type { LogroCtx, LogroEstado } from "./types";
@@ -276,6 +279,13 @@ export function buildLogroCtx(userId: string): LogroCtx {
   const diasConActividadReal = new Set(activity.map((a) => dayOf(a.date)));
   const semanaPerfecta = rachaMaxima(diasConActividadReal) >= 7;
 
+  /* «Ponme a prueba»: se registra como sesión con Pathy con esa etiqueta. */
+  const diasPrueba = new Set(
+    activity
+      .filter((a) => a.kind === "pathy_session" && a.label === "Ponme a prueba")
+      .map((a) => dayOf(a.date)),
+  );
+
   const minutosTotales = Math.round(
     Object.values(studyDays).reduce((s, v) => s + v, 0) / 60,
   );
@@ -343,6 +353,9 @@ export function buildLogroCtx(userId: string): LogroCtx {
 
     bibliotecaRecursos: bibliotecaLabels.size,
     bibliotecaMaterias: bibliotecaMaterias.size,
+
+    pruebaRachaMax: rachaMaxima(diasPrueba),
+    aerolinea: buildAirlineCtx(getAonSessions(userId), getEnglishSessions(userId)),
   };
 }
 
