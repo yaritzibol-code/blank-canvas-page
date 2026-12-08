@@ -1,4 +1,4 @@
-/** Panel Admin — Accesos y membresías (PRD 9.8): quién entra a FlightPath, por qué y hasta cuándo. */
+/** Panel Admin — Vencimientos (antes "Accesos y membresías", PRD 9.8): quién entra a FlightPath, por qué y hasta cuándo. */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
@@ -162,10 +162,14 @@ function AdminAccesosPage() {
   const pageSafe = Math.min(page, totalPages - 1);
   const visibles = filtered.slice(pageSafe * PAGE_SIZE, (pageSafe + 1) * PAGE_SIZE);
 
-  const actions = (u: User, k: StudentClassification, wrap = false) => {
+  const actions = (u: User, k: StudentClassification, card = false) => {
     const name = u.nombre || u.email;
+    // En tarjeta (móvil): tres botones de la misma altura, con texto.
     return (
-      <div className="adm-btn-row" style={{ flexWrap: wrap ? "wrap" : "nowrap", gap: 6 }}>
+      <div
+        className={card ? "adm-card-actions" : "adm-btn-row"}
+        style={card ? undefined : { flexWrap: "nowrap", gap: 6 }}
+      >
         <Button
           size="sm"
           variant="primary"
@@ -181,14 +185,16 @@ function AdminAccesosPage() {
           {...access.handlersFor(u)}
           onExtend={undefined}
           profileId={undefined}
+          triggerLabel={card ? "Más" : undefined}
         />
         <Link
           to="/admin/estudiantes/perfil"
           search={{ id: u.id }}
-          className="adm-icon-btn is-sm"
+          className={card ? buttonClass("secondary", "sm") : "adm-icon-btn is-sm"}
           title={`Perfil · ${SOURCE_LABEL[k.source]}`}
           aria-label={`Abrir perfil de ${name}`}
         >
+          {card && "Perfil"}
           <Icon n="chevR" size={15} />
         </Link>
       </div>
@@ -277,7 +283,7 @@ function AdminAccesosPage() {
 
   return (
     <AdminShell
-      title="Accesos y membresías"
+      title="Vencimientos"
       active="accesos"
       maxWidth={1320}
       description="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Extender y activar cambian solo el acceso guardado en el perfil; al pausar o cancelar puedes cancelar también la suscripción de Stripe (la casilla aparece si tiene una)."
@@ -363,7 +369,7 @@ function AdminAccesosPage() {
 
         <div>
           <DataTable
-            caption="Accesos y membresías, ordenados por vencimiento"
+            caption="Accesos y vencimientos, ordenados por vencimiento"
             columns={columns}
             rows={visibles}
             rowKey={(r) => r.u.id}
@@ -405,11 +411,7 @@ function AdminAccesosPage() {
                     </Pill>
                   )}
                 </div>
-                <div
-                  style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--adm-line)" }}
-                >
-                  {actions(u, k, true)}
-                </div>
+                {actions(u, k, true)}
               </>
             )}
           />

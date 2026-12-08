@@ -296,7 +296,7 @@ function UsuariosActivosPage() {
             {live.text}
           </Pill>
           <Link to="/admin/analitica/comportamiento" className={buttonClass("secondary")}>
-            Activity Ratio
+            Comportamiento
           </Link>
         </>
       }

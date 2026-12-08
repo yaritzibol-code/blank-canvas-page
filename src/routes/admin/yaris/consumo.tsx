@@ -204,7 +204,8 @@ function ConsumoIaPage() {
         <Section
           eyebrow="Yaris, RTARI y modelos"
           title="Inteligencia artificial"
-          description={`Costo estimado con las tarifas del modelo y $${USD_MXN} MXN/USD de referencia; no sustituye la factura.`}
+          description="Costo estimado, no es la factura."
+          help={`Costo estimado con las tarifas del modelo y $${USD_MXN} MXN/USD de referencia; no sustituye la factura.`}
           actions={
             <Link to="/admin/yaris/prompt" className={buttonClass("secondary", "sm")}>
               <Icon n="settings" size={14} /> Configurar Yaris

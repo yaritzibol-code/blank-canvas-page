@@ -277,7 +277,7 @@ function StripeEventsPage() {
       title="Eventos de Stripe"
       active="operaciones_stripe"
       maxWidth={1320}
-      description={`Cada webhook que manda Stripe y cómo lo procesó FlightPath. Si uno falla, revisa el error y reprocésalo. Ambiente: ${env === "live" ? "real (live)" : "pruebas (sandbox)"}, se cambia en Ajustes › Sistema o en Ingresos › Resumen.`}
+      description={`Cada webhook que manda Stripe y cómo lo procesó FlightPath. Si uno falla, revisa el error y reprocésalo. Ambiente: ${env === "live" ? "real (live)" : "pruebas (sandbox)"}, se cambia en Ajustes › Sistema.`}
       actions={
         <Button
           icon="refresh"
@@ -677,7 +677,8 @@ function BillingAuditCard({ env, demo }: { env: "sandbox" | "live"; demo: boolea
     <Panel
       icon="list"
       title="Bitácora de facturación (app)"
-      subtitle="Lo que hizo la app de su lado: checkout, portal, cambios y sincronización de plan, webhooks. Sirve para explicar diferencias entre lo que ve el alumno y lo que dice Stripe."
+      subtitle="Lo que hizo la app de su lado."
+      help="Lo que hizo la app de su lado: checkout, portal, cambios y sincronización de plan, webhooks. Sirve para explicar diferencias entre lo que ve el alumno y lo que dice Stripe."
     >
       <div className="adm-stack" style={{ gap: 12 }}>
         <div className="adm-toolbar">

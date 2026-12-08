@@ -64,7 +64,7 @@ function SistemaPage() {
   const [verErrores, setVerErrores] = useState(false);
   const demo = !cloudEnabled();
 
-  // Ambiente de cobros: lo usan Ingresos, Stripe, el detalle por día y las
+  // Ambiente de cobros (única fuente; Ingresos solo lo muestra y enlaza aquí): lo usan Ingresos, Stripe, el detalle por día y las
   // revisiones de salud. Se guarda en este navegador.
   const [env, setEnv] = useState<"live" | "sandbox">(() => getAdminEnv());
   const setEnvPersist = (v: "live" | "sandbox") => {
@@ -145,7 +145,7 @@ function SistemaPage() {
       <div className="adm-stack-lg">
         {err && <ErrorState detail={err} onRetry={() => setReload((n) => n + 1)} />}
 
-        <Section eyebrow="Cobros" title="Ambiente de Stripe">
+        <Section id="ambiente" eyebrow="Cobros" title="Ambiente de Stripe">
           <Panel
             icon="cloud"
             title="Qué ambiente lee el panel"
@@ -168,7 +168,7 @@ function SistemaPage() {
               </Notice>
             ) : (
               <p className="adm-muted" style={{ margin: 0, fontSize: 13 }}>
-                Leyendo cobros reales. También puedes cambiarlo desde{" "}
+                Leyendo cobros reales. Este es el único lugar donde se cambia; lo ves en{" "}
                 <Link to="/admin/ingresos" className="adm-link">
                   Ingresos › Resumen
                 </Link>
@@ -305,7 +305,8 @@ function SistemaPage() {
             icon="alert"
             iconTone={errores && errores.length > 0 ? "warning" : undefined}
             title="Últimos errores registrados"
-            subtitle="Fallos de JavaScript que la app reportó desde el navegador, con la ruta donde ocurrieron."
+            subtitle="Fallos de JavaScript en el navegador."
+            help="Fallos de JavaScript que la app reportó desde el navegador, con la ruta donde ocurrieron."
             actions={
               errores && errores.length > 0 ? (
                 <Pill tone="warning" size="sm">

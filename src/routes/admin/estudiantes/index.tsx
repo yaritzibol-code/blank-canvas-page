@@ -350,6 +350,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "comunidad",
+      detail: true,
       header: "Nombre en Comunidad",
       cell: (r) =>
         r.com ? (
@@ -403,6 +404,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "registro",
+      detail: true,
       header: "Registro",
       sortable: true,
       cell: (r) => (
@@ -419,6 +421,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "racha",
+      detail: true,
       header: "Racha",
       numeric: true,
       cell: (r) => {
@@ -433,6 +436,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "avance",
+      detail: true,
       header: "Avance",
       cell: (r) => (
         <Meter value={metrics.get(r.u.id)?.progress ?? 0} width={96} label="Avance del curso" />
@@ -490,7 +494,7 @@ function AdminEstudiantesPage() {
       description="Busca a cualquier estudiante, filtra por plan con un clic y abre su vista rápida sin salir de la lista."
       actions={
         <Link to="/admin/estudiantes/vencimientos" className={buttonClass("secondary")}>
-          <Icon n="shield" size={16} /> Accesos y vencimientos
+          <Icon n="shield" size={16} /> Vencimientos
         </Link>
       }
     >
@@ -538,14 +542,15 @@ function AdminEstudiantesPage() {
               placeholder="Nombre, correo, WhatsApp, escuela o indicativo"
               label="Buscar estudiante"
             />
-            <div className="adm-mobile-only" style={{ flex: "1 1 100%" }}>
+            {/* Orden visible siempre: Registro vive en el expansor de la fila. */}
+            <span className="adm-sort-slot">
               <SortControl
                 options={SORT_LABEL}
                 value={orden}
                 dir={dir}
                 onChange={(o, d) => setSearch({ orden: o, dir: d })}
               />
-            </div>
+            </span>
             <Button
               icon="filter"
               onClick={() => setShowMore((v) => !v)}
@@ -656,7 +661,7 @@ function AdminEstudiantesPage() {
             rowLabel={(r) => `Vista rápida de ${r.u.nombre || r.u.email}`}
             selectedKey={openId}
             dense={density === "compacto"}
-            minWidth={960}
+            minWidth={820}
             empty={{
               icon: rows.length === 0 ? "users" : "search",
               title: rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados",

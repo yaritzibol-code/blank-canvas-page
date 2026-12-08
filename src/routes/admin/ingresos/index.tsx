@@ -13,7 +13,7 @@ import {
   Panel,
   Pill,
   Section,
-  Segmented,
+  buttonClass,
 } from "@/components/admin/ui";
 import { DayBars } from "@/components/admin/ui-extra-ops";
 import {
@@ -24,7 +24,7 @@ import {
   type MrrDailyPoint,
   type TotalGanado,
 } from "@/lib/admin.functions";
-import { getAdminEnv, setAdminEnv } from "@/lib/admin-env";
+import { getAdminEnv } from "@/lib/admin-env";
 import { driftKind, fmtMoney, subStatus } from "@/lib/admin/ops-presentation";
 import { cloudEnabled } from "@/lib/store";
 
@@ -44,15 +44,11 @@ function OperacionesPage() {
   const [reload, setReload] = useState(0);
   const navigate = useNavigate();
   const demo = !cloudEnabled();
-  // El panel debe mostrar dinero real por defecto: el ambiente de datos se
-  // elige aquí (no se deriva del token del preview, que siempre es de prueba).
-  // Mismo valor que Ajustes › Sistema (se guarda en este navegador).
-
-  const [env, setEnv] = useState<"live" | "sandbox">(() => getAdminEnv());
-  const setEnvPersist = (v: "live" | "sandbox") => {
-    setEnv(v);
-    setAdminEnv(v);
-  };
+  // El panel debe mostrar dinero real por defecto. El ambiente de datos se
+  // elige en un solo lugar, Ajustes › Sistema (se guarda en este navegador);
+  // aquí solo se lee y se enlaza (no se deriva del token del preview, que
+  // siempre es de prueba).
+  const [env] = useState<"live" | "sandbox">(() => getAdminEnv());
 
   const goDay = (day: string) => navigate({ to: "/admin/ingresos/dia/$day", params: { day } });
 
@@ -105,18 +101,21 @@ function OperacionesPage() {
       title="Ingresos"
       active="operaciones"
       maxWidth={1240}
-      description="Ingresos y suscripciones, y la salud de los cobros en Stripe. Toca un día en cualquier gráfica para ver su detalle. El consumo de IA está en Yaris e IA › Consumo y límites; las revisiones automáticas y la plataforma, en Ajustes › Sistema."
+      description="Ingresos y suscripciones, y la salud de los cobros en Stripe. Toca un día en cualquier gráfica para ver su detalle. El ambiente de Stripe (real o pruebas) se cambia en Ajustes › Sistema. El consumo de IA está en Yaris e IA › Consumo y límites; las revisiones automáticas y la plataforma, en Ajustes › Sistema."
       actions={
         <>
-          <Segmented<"live" | "sandbox">
-            label="Ambiente de cobros"
-            value={env}
-            onChange={setEnvPersist}
-            options={[
-              { value: "live", label: "Real (live)" },
-              { value: "sandbox", label: "Pruebas (sandbox)" },
-            ]}
-          />
+          <Link
+            to="/admin/ajustes/sistema"
+            hash="ambiente"
+            className={buttonClass("ghost")}
+            title="El ambiente de cobros se cambia en Ajustes › Sistema"
+          >
+            <Icon n="cloud" size={15} /> Stripe:{" "}
+            {env === "live" ? "Real (live)" : "Pruebas (sandbox)"}
+            <span className="adm-muted" style={{ fontWeight: 600 }}>
+              · Cambiar
+            </span>
+          </Link>
           <Button
             icon="refresh"
             loading={loading && !demo}
@@ -131,7 +130,10 @@ function OperacionesPage() {
       <div className="adm-stack-lg">
         {env === "sandbox" && !demo && (
           <Notice tone="warn" title="Estás viendo el ambiente de pruebas">
-            Las cifras de cobros vienen de Stripe sandbox, no de dinero real.
+            Las cifras de cobros vienen de Stripe sandbox, no de dinero real.{" "}
+            <Link to="/admin/ajustes/sistema" hash="ambiente" className="adm-link">
+              Cambiar en Ajustes › Sistema
+            </Link>
           </Notice>
         )}
         {err && <ErrorState detail={err} onRetry={() => setReload((n) => n + 1)} />}

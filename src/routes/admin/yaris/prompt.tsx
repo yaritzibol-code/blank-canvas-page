@@ -163,7 +163,8 @@ function YarisAdminPage() {
             <Panel
               icon="brain"
               title="Prompt base"
-              subtitle="Común a las tres personalidades. Debajo se agregan el bloque de la voz elegida y el de longitud."
+              subtitle="Común a las tres personalidades."
+              help="Común a las tres personalidades. Debajo se agregan el bloque de la voz elegida y el de longitud."
               actions={
                 <Pill size="sm" tone="gold" mono>
                   v{version}

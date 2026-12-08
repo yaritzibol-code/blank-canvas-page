@@ -17,6 +17,7 @@ import {
   EmptyState,
   ErrorState,
   FilterChip,
+  HelpTip,
   FormField,
   KpiGrid,
   KpiTile,
@@ -424,9 +425,9 @@ function GamificacionPage() {
                   <strong>{reglasVisibles.length}</strong> de <strong>{reglas.length}</strong>{" "}
                   reglas · <strong>{activas}</strong> activas
                 </span>
-                <span>
+                <HelpTip size="sm" label="Cómo se editan las reglas">
                   Cambia el monto y pulsa Guardar (o Enter). El interruptor guarda al momento.
-                </span>
+                </HelpTip>
               </p>
               <DataTable
                 caption="Reglas de FlightPoints"
@@ -632,7 +633,8 @@ function GamificacionPage() {
               <Panel
                 icon="plus"
                 title="Ajuste manual"
-                subtitle="Suma o resta FP a un alumno, con motivo. Queda en su historial como “Ajuste manual del equipo”."
+                subtitle="Suma o resta FP con motivo."
+                help="Suma o resta FP a un alumno, con motivo. Queda en su historial como “Ajuste manual del equipo”."
                 footer={
                   <Button
                     variant="primary"
@@ -707,7 +709,8 @@ function GamificacionPage() {
                 iconTone="danger"
                 tone="danger"
                 title="Revertir transacción"
-                subtitle="Crea una transacción inversa y marca la original como revertida. El saldo del alumno se recalcula."
+                subtitle="Deshace una transacción."
+                help="Crea una transacción inversa y marca la original como revertida. El saldo del alumno se recalcula."
                 footer={
                   <Button
                     variant="danger"

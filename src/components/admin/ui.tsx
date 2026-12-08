@@ -12,6 +12,7 @@
 import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import {
+  Fragment,
   useEffect,
   useId,
   useRef,
@@ -293,6 +294,7 @@ export function Section({
   eyebrow,
   title,
   description,
+  help,
   actions,
   children,
   id,
@@ -300,7 +302,10 @@ export function Section({
 }: {
   eyebrow?: ReactNode;
   title?: ReactNode;
+  /** Subtítulo visible: una línea corta. Lo largo va en `help`. */
   description?: ReactNode;
+  /** Explicación de la sección, detrás de un "?" junto al título. */
+  help?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   id?: string;
@@ -322,6 +327,14 @@ export function Section({
             {title && (
               <h2 id={headingId} className="adm-section-title">
                 {title}
+                {help && (
+                  <HelpTip
+                    size="sm"
+                    label={`Qué es ${typeof title === "string" ? title : "esta sección"}`}
+                  >
+                    {help}
+                  </HelpTip>
+                )}
               </h2>
             )}
             {description && <p className="adm-section-desc">{description}</p>}
@@ -339,6 +352,7 @@ export type PanelTone = "default" | "highlight" | "warning" | "danger" | "flat";
 export function Panel({
   title,
   subtitle,
+  help,
   eyebrow,
   icon,
   iconTone,
@@ -353,7 +367,10 @@ export function Panel({
   as: Tag = "section",
 }: {
   title?: ReactNode;
+  /** Subtítulo visible: una línea corta. Lo largo va en `help`. */
   subtitle?: ReactNode;
+  /** Explicación del panel, detrás de un "?" junto al título. */
+  help?: ReactNode;
   eyebrow?: ReactNode;
   icon?: FPIconName;
   iconTone?: AdminTone;
@@ -391,6 +408,14 @@ export function Panel({
               {title && (
                 <h2 id={headingId} className="adm-panel-title">
                   {title}
+                  {help && (
+                    <HelpTip
+                      size="sm"
+                      label={`Qué es ${typeof title === "string" ? title : "este panel"}`}
+                    >
+                      {help}
+                    </HelpTip>
+                  )}
                 </h2>
               )}
               {subtitle && <p className="adm-panel-sub">{subtitle}</p>}
@@ -1092,13 +1117,20 @@ export interface Column<T> {
   srHeader?: boolean;
   /** Los clics dentro de la celda no activan la fila (botones/enlaces). */
   stopRowClick?: boolean;
+  /**
+   * Dato secundario: no ocupa columna; se ve al expandir la fila (botón ▸ en
+   * la primera celda). Así la tabla muestra ≤6 columnas sin perder datos.
+   */
+  detail?: boolean;
 }
 
 /**
  * Tabla única del panel: encabezado fijo, orden por teclado (los
  * encabezados son botones y llevan aria-sort), fila clicable/seleccionada,
  * modo denso, scroll horizontal DENTRO del contenedor y tarjetas en móvil
- * (`renderCard`), con estados de carga, error y vacío integrados.
+ * (`renderCard`), con estados de carga, error y vacío integrados. Las
+ * columnas `detail` se muestran en un expansor bajo la fila (y, si hay
+ * tarjetas, en un "Más datos" plegable dentro de cada tarjeta).
  */
 export function DataTable<T>({
   columns,
@@ -1114,6 +1146,7 @@ export function DataTable<T>({
   error,
   empty,
   renderCard,
+  cardDetails = true,
   minWidth = 720,
   caption,
   maxHeight,
@@ -1133,12 +1166,35 @@ export function DataTable<T>({
   empty?: { title: string; text?: ReactNode; icon?: FPIconName; action?: ReactNode };
   /** Tarjeta para ≤760 px. Sin ella, la tabla hace scroll dentro de su caja. */
   renderCard?: (row: T) => ReactNode;
+  /** Añade "Más datos" (columnas `detail`) a cada tarjeta; `false` si la tarjeta ya los pinta. */
+  cardDetails?: boolean;
   minWidth?: number;
   caption?: string;
   /** Alto máximo con scroll vertical y encabezado fijo (p. ej. "60vh"). */
   maxHeight?: string;
 }) {
   const showEmpty = !loading && !error && rows.length === 0;
+  const detailCols = columns.filter((c) => c.detail);
+  const mainCols = detailCols.length ? columns.filter((c) => !c.detail) : columns;
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const detailBaseId = useId();
+  const toggleRow = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const detailList = (r: T, i: number) => (
+    <dl className="adm-row-detail-list">
+      {detailCols.map((c) => (
+        <div key={c.key} className="adm-row-detail-item">
+          <dt>{c.header}</dt>
+          <dd className={cx(c.numeric && "is-num")}>{c.cell(r, i)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   const state = loading ? (
     <SkeletonRows rows={5} />
   ) : error ? (
@@ -1164,7 +1220,7 @@ export function DataTable<T>({
           {caption && <caption className="adm-sr-only">{caption}</caption>}
           <thead>
             <tr>
-              {columns.map((c) => {
+              {mainCols.map((c) => {
                 const sorted = sort && sort.key === c.key ? sort.dir : null;
                 return (
                   <th
@@ -1219,7 +1275,7 @@ export function DataTable<T>({
             {state ? (
               <tr>
                 <td
-                  colSpan={columns.length}
+                  colSpan={mainCols.length}
                   className="adm-table-state"
                   style={{ whiteSpace: "normal" }}
                 >
@@ -1230,41 +1286,70 @@ export function DataTable<T>({
               rows.map((r, i) => {
                 const key = rowKey(r);
                 const click = onRowClick ? () => onRowClick(r) : undefined;
+                const isOpen = detailCols.length > 0 && expanded.has(key);
+                const detailId = `${detailBaseId}-${i}`;
                 return (
-                  <tr
-                    key={key}
-                    className={cx(click && "is-clickable")}
-                    data-selected={selectedKey === key ? "true" : undefined}
-                    tabIndex={click ? 0 : undefined}
-                    aria-label={click && rowLabel ? rowLabel(r) : undefined}
-                    onClick={click}
-                    onKeyDown={
-                      click
-                        ? (e) => {
-                            if (e.target !== e.currentTarget) return;
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              click();
+                  <Fragment key={key}>
+                    <tr
+                      data-expanded={isOpen ? "true" : undefined}
+                      className={cx(click && "is-clickable")}
+                      data-selected={selectedKey === key ? "true" : undefined}
+                      tabIndex={click ? 0 : undefined}
+                      aria-label={click && rowLabel ? rowLabel(r) : undefined}
+                      onClick={click}
+                      onKeyDown={
+                        click
+                          ? (e) => {
+                              if (e.target !== e.currentTarget) return;
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                click();
+                              }
                             }
-                          }
-                        : undefined
-                    }
-                  >
-                    {columns.map((c) => (
-                      <td
-                        key={c.key}
-                        className={cx(
-                          c.align === "right" && "is-right",
-                          c.align === "center" && "is-center",
-                          c.numeric && "is-num",
-                          c.wrap && "is-wrap",
-                        )}
-                        onClick={c.stopRowClick ? (e) => e.stopPropagation() : undefined}
-                      >
-                        {c.cell(r, i)}
-                      </td>
-                    ))}
-                  </tr>
+                          : undefined
+                      }
+                    >
+                      {mainCols.map((c, ci) => (
+                        <td
+                          key={c.key}
+                          className={cx(
+                            c.align === "right" && "is-right",
+                            c.align === "center" && "is-center",
+                            c.numeric && "is-num",
+                            c.wrap && "is-wrap",
+                          )}
+                          onClick={c.stopRowClick ? (e) => e.stopPropagation() : undefined}
+                        >
+                          {ci === 0 && detailCols.length > 0 ? (
+                            <span className="adm-row-exp-cell">
+                              <button
+                                type="button"
+                                className="adm-row-exp"
+                                aria-expanded={isOpen}
+                                aria-controls={detailId}
+                                aria-label={isOpen ? "Ocultar más datos" : "Ver más datos"}
+                                title={isOpen ? "Ocultar más datos" : "Ver más datos"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleRow(key);
+                                }}
+                              >
+                                <Icon n="chevR" size={13} sw={2} />
+                              </button>
+                              <span className="adm-row-exp-main">{c.cell(r, i)}</span>
+                            </span>
+                          ) : (
+                            c.cell(r, i)
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                    {detailCols.length > 0 && (
+                      <tr id={detailId} className="adm-row-detail" hidden={!isOpen}>
+                        <td colSpan={mainCols.length}>{isOpen && detailList(r, i)}</td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })
             )}
@@ -1276,9 +1361,20 @@ export function DataTable<T>({
           {state ? (
             <div className="adm-panel">{state}</div>
           ) : (
-            rows.map((r) => {
+            rows.map((r, i) => {
               const key = rowKey(r);
               const click = onRowClick ? () => onRowClick(r) : undefined;
+              const more =
+                cardDetails && detailCols.length > 0 ? (
+                  <details
+                    className="adm-card-more"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <summary>Más datos</summary>
+                    {detailList(r, i)}
+                  </details>
+                ) : null;
               return click ? (
                 <div
                   key={key}
@@ -1297,10 +1393,12 @@ export function DataTable<T>({
                   }}
                 >
                   {renderCard(r)}
+                  {more}
                 </div>
               ) : (
                 <div key={key} className="adm-card-row">
                   {renderCard(r)}
+                  {more}
                 </div>
               );
             })

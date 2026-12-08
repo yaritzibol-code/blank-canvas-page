@@ -230,7 +230,7 @@ function AdminDisputasPage() {
           <span className="adm-muted">{d.email ?? "—"}</span>
         ),
     },
-    { key: "motivo", header: "Motivo", cell: (d) => disputeReason(d.reason) },
+    { key: "motivo", header: "Motivo", detail: true, cell: (d) => disputeReason(d.reason) },
     {
       key: "monto",
       header: "Monto",
@@ -348,7 +348,8 @@ function AdminDisputasPage() {
         <Panel
           icon="shield"
           title="Disputas de Stripe"
-          subtitle="Llegan solas por webhook (charge.dispute.*). Abre el expediente de la persona con un clic."
+          subtitle="Llegan solas por webhook."
+          help="Llegan solas por webhook (charge.dispute.*). Abre el expediente de la persona con un clic."
         >
           <DataTable
             caption="Disputas de Stripe"
@@ -356,7 +357,8 @@ function AdminDisputasPage() {
             rows={disputes}
             rowKey={(d) => d.id}
             loading={disputesLoading && !demo}
-            minWidth={900}
+            minWidth={780}
+            cardDetails={false}
             empty={{
               icon: "shield",
               title: demo ? "Disponible con la base real" : "Sin disputas registradas",
@@ -419,7 +421,8 @@ function AdminDisputasPage() {
         <Panel
           icon="doc"
           title="Generar expediente de defensa"
-          subtitle="Reúne el ledger de evidencias (registro, términos aceptados, logins con IP, uso real), la bitácora de facturación, los eventos de Stripe con señal de riesgo (Radar, 3DS) y el historial de soporte, en orden cronológico y con score de ganabilidad."
+          subtitle="Todo lo necesario para defender un cargo."
+          help="Reúne el ledger de evidencias (registro, términos aceptados, logins con IP, uso real), la bitácora de facturación, los eventos de Stripe con señal de riesgo (Radar, 3DS) y el historial de soporte, en orden cronológico y con score de ganabilidad."
         >
           <form
             className="adm-toolbar"
@@ -701,8 +704,17 @@ function AdminDisputasPage() {
                       </span>
                     ),
                   },
-                  { key: "3ds", header: "3DS", cell: (c) => c.threeDSecure ?? "—" },
-                  { key: "cvc", header: "CVC", cell: (c) => c.cvcCheck ?? "—" },
+                  {
+                    // 3DS y CVC en una columna (≤6 columnas; también se imprime).
+                    key: "3ds",
+                    header: "3DS / CVC",
+                    cell: (c) => (
+                      <span>
+                        <span className="adm-muted">3DS</span> {c.threeDSecure ?? "—"}
+                        <span className="adm-muted"> · CVC</span> {c.cvcCheck ?? "—"}
+                      </span>
+                    ),
+                  },
                   {
                     key: "disputado",
                     header: "Disputado",
@@ -754,7 +766,8 @@ function AdminDisputasPage() {
             <Panel
               icon="clock"
               title={`Línea de tiempo (${dossier.timeline.length} eventos)`}
-              subtitle="Todo lo que pasó con la cuenta, en orden cronológico. Filtra por fuente."
+              subtitle="Todo lo que pasó, en orden."
+              help="Todo lo que pasó con la cuenta, en orden cronológico. Filtra por fuente."
             >
               <div className="adm-toolbar-row" style={{ marginBottom: 12 }} data-print-hide>
                 {SOURCES.map((s) => (

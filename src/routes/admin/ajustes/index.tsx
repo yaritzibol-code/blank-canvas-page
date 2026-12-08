@@ -265,6 +265,19 @@ function AdminConfiguracionPage() {
                 icon="cloud"
                 iconTone={nube ? "success" : "warning"}
                 title="Base de datos en la nube"
+                help={
+                  nube ? (
+                    <>
+                      Conectada a <strong>Lovable Cloud (Supabase)</strong>: cuentas, progreso y
+                      contenido se guardan en la nube y se sincronizan entre dispositivos.
+                    </>
+                  ) : (
+                    <>
+                      Modo local: los datos viven en este navegador. En el sitio publicado con
+                      Lovable Cloud la sincronización se activa automáticamente.
+                    </>
+                  )
+                }
                 actions={
                   <Pill size="sm" tone={nube ? "success" : "warning"} dot>
                     {nube ? "Conectada" : "Modo local"}
@@ -274,15 +287,10 @@ function AdminConfiguracionPage() {
                 <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
                   {nube ? (
                     <>
-                      Conectada a <strong className="adm-strong">Lovable Cloud (Supabase)</strong>:
-                      cuentas, progreso y contenido se guardan en la nube y se sincronizan entre
-                      dispositivos.
+                      Conectada a <strong className="adm-strong">Lovable Cloud (Supabase)</strong>.
                     </>
                   ) : (
-                    <>
-                      Modo local: los datos viven en este navegador. En el sitio publicado con
-                      Lovable Cloud la sincronización se activa automáticamente.
-                    </>
+                    <>Modo local: los datos viven en este navegador.</>
                   )}
                 </p>
               </Panel>
@@ -290,6 +298,13 @@ function AdminConfiguracionPage() {
                 icon="star"
                 iconTone="gold"
                 title="Precio de FlightPath Pro"
+                help={
+                  <>
+                    Se lee de Stripe (<code className="adm-cm-code">{PRO_MONTHLY_LOOKUP_KEY}</code>
+                    ), que es lo que realmente se cobra. Para cambiarlo, edita el precio en Stripe:
+                    la app lo toma de ahí.
+                  </>
+                }
                 actions={
                   <Pill size="sm" tone={proPrice && setupPrice ? "success" : "neutral"}>
                     {proPrice && setupPrice ? "Stripe" : "Respaldo"}
@@ -299,9 +314,7 @@ function AdminConfiguracionPage() {
                 <div className="adm-stack" style={{ gap: 8 }}>
                   <div className="adm-cm-readonly-value">{proPriceLabel}</div>
                   <p className="adm-muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.55 }}>
-                    Se lee de Stripe (<code className="adm-cm-code">{PRO_MONTHLY_LOOKUP_KEY}</code>
-                    ), que es lo que realmente se cobra. Para cambiarlo, edita el precio en Stripe:
-                    la app lo toma de ahí.
+                    Se lee de Stripe; se cambia allá.
                   </p>
                 </div>
               </Panel>
@@ -311,7 +324,29 @@ function AdminConfiguracionPage() {
               icon="calendar"
               iconTone={promoActiva ? "success" : "neutral"}
               title="Promoción de inscripción"
-              subtitle="Escalera de precios de la inscripción. Se cambia en src/lib/pricing.ts."
+              subtitle="Escalera de precios de la inscripción."
+              help={
+                <>
+                  <span style={{ display: "block", marginBottom: 8 }}>
+                    Escalera de precios de la inscripción. Se cambia en src/lib/pricing.ts.
+                  </span>
+                  {promoActiva && (
+                    <span style={{ display: "block", marginBottom: 8 }}>
+                      Activa: sin costo de inscripción. El checkout de Pro (mensual y anual) no
+                      agrega la inscripción; el alumno sólo paga su suscripción. Quien se suscribe
+                      ahora queda con la inscripción cubierta para siempre.
+                    </span>
+                  )}
+                  <span style={{ display: "block" }}>
+                    Precio de la inscripción en Stripe (
+                    <code className="adm-cm-code">{PRO_SETUP_LOOKUP_KEY}</code>):{" "}
+                    {formatPrice(setupPrice ?? PRO_SETUP_FALLBACK)}
+                    {setupPrice ? "" : " (respaldo)"}. El checkout aplica solo un cupón por la
+                    diferencia, así que no hay que editar Stripe. La fecha y los importes viven en{" "}
+                    <code className="adm-cm-code">src/lib/pricing.ts</code>.
+                  </span>
+                </>
+              }
               actions={
                 <Pill tone={promoActiva ? "success" : "neutral"} dot>
                   {promoActiva ? "Activa" : "Terminó"}
@@ -323,9 +358,7 @@ function AdminConfiguracionPage() {
                   {promoActiva ? (
                     <>
                       <strong className="adm-strong">Activa: sin costo de inscripción.</strong> El
-                      checkout de Pro (mensual y anual) no agrega la inscripción; el alumno sólo
-                      paga su suscripción. Quien se suscribe ahora queda con la inscripción cubierta
-                      para siempre.
+                      alumno sólo paga su suscripción.
                     </>
                   ) : (
                     <>
@@ -415,12 +448,8 @@ function AdminConfiguracionPage() {
                   ]}
                 />
                 <p className="adm-muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.6 }}>
-                  Precio de la inscripción en Stripe (
-                  <code className="adm-cm-code">{PRO_SETUP_LOOKUP_KEY}</code>):{" "}
-                  {formatPrice(setupPrice ?? PRO_SETUP_FALLBACK)}
-                  {setupPrice ? "" : " (respaldo)"}. El checkout aplica solo un cupón por la
-                  diferencia, así que no hay que editar Stripe. La fecha y los importes viven en{" "}
-                  <code className="adm-cm-code">src/lib/pricing.ts</code>.
+                  Inscripción en Stripe: {formatPrice(setupPrice ?? PRO_SETUP_FALLBACK)}
+                  {setupPrice ? "" : " (respaldo)"}.
                 </p>
               </div>
             </Panel>
@@ -654,11 +683,14 @@ function AdminConfiguracionPage() {
             </ul>
           </Panel>
 
-          <Panel icon="doc" title="Documentos legales">
+          <Panel
+            icon="doc"
+            title="Documentos legales"
+            help="Los avisos de privacidad, términos y condiciones publicados a los estudiantes viven en la sección legal pública."
+          >
             <div className="adm-stack" style={{ gap: 12 }}>
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-                Los avisos de privacidad, términos y condiciones publicados a los estudiantes viven
-                en la sección legal pública.
+                Privacidad y términos publicados.
               </p>
               <div>
                 <Link to="/legal" className={buttonClass("secondary", "sm")}>

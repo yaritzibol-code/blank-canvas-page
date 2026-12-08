@@ -3559,3 +3559,204 @@ button.adm-card-row:hover {
     min-height: 44px;
   }
 }
+
+/* ───────────────────────── Fase 5: menos texto, tablas compactas, filtros en móvil ───────────────────────── */
+/* "?" junto al título de un panel o sección (`help`). */
+.adm-panel-title > .adm-help,
+.adm-section-title > .adm-help {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+.adm-section-title > .adm-help .adm-help-pop,
+.adm-panel-title > .adm-help .adm-help-pop {
+  font-family: var(--adm-font);
+  font-weight: 500;
+}
+
+/* Expansor de fila (columnas `detail` de DataTable). */
+.adm-row-exp-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.adm-row-exp-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.adm-row-exp {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--adm-text-3);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+.adm-row-exp:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+.adm-row-exp:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 1px;
+}
+.adm-row-exp[aria-expanded="true"] {
+  color: var(--adm-gold-2);
+  transform: rotate(90deg);
+}
+.adm-table tr[data-expanded="true"] td {
+  border-bottom-color: transparent;
+}
+.adm-table tr.adm-row-detail td {
+  padding: 0 14px 14px 46px;
+  background: rgba(3, 10, 24, 0.35);
+  white-space: normal;
+}
+.adm-table tr.adm-row-detail:hover td {
+  background: rgba(3, 10, 24, 0.35);
+}
+.adm-row-detail-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--adm-line);
+}
+.adm-row-detail-item {
+  min-width: 0;
+}
+.adm-row-detail-item dt {
+  margin-bottom: 4px;
+  color: var(--adm-text-3);
+  font: 600 9.5px var(--adm-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.adm-row-detail-item dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--adm-text);
+  font-size: 12.5px;
+}
+.adm-row-detail-item dd.is-num {
+  font-family: var(--adm-mono);
+  font-variant-numeric: tabular-nums;
+}
+.adm-card-more {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--adm-line);
+}
+.adm-card-more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--adm-text-2);
+  font: 700 12px var(--adm-font);
+  cursor: pointer;
+  list-style: none;
+}
+.adm-card-more > summary::-webkit-details-marker {
+  display: none;
+}
+.adm-card-more > summary::after {
+  content: "▸";
+  margin-left: 6px;
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+.adm-card-more[open] > summary::after {
+  transform: rotate(90deg);
+}
+.adm-card-more .adm-row-detail-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 0;
+  padding-top: 6px;
+}
+
+/* Acciones de una tarjeta (móvil): misma altura, la principal ocupa el resto. */
+.adm-card-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-card-actions > * {
+  min-height: 40px;
+}
+.adm-card-actions > .adm-btn:first-child {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.adm-card-actions > .adm-btn,
+.adm-card-actions > .adm-access-trigger {
+  height: auto;
+  min-height: 40px;
+}
+
+/* Móvil: los filtros dejan de ser una tarjeta y los grupos de chips hacen scroll horizontal. */
+@media (max-width: 760px) {
+  .adm-filter-panel {
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .adm-filter-panel .adm-filter-extra {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .adm-filter-extra[role="group"],
+  .adm-toolbar-row[role="group"],
+  .adm-chip-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -16px;
+    padding: 2px 16px 4px;
+    scrollbar-width: none;
+    scroll-padding-inline: 16px;
+  }
+  .adm-filter-extra[role="group"]::-webkit-scrollbar,
+  .adm-toolbar-row[role="group"]::-webkit-scrollbar,
+  .adm-chip-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .adm-filter-extra[role="group"] > *,
+  .adm-toolbar-row[role="group"] > *,
+  .adm-chip-scroll > * {
+    flex: none;
+  }
+  .adm-toolbar > .adm-seg {
+    max-width: 100%;
+  }
+}
+/* Orden junto a "Más filtros" (Estudiantes): en móvil comparten fila. */
+.adm-sort-slot {
+  display: flex;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .adm-sort-slot {
+    flex: 1 1 180px;
+  }
+  .adm-sort-slot > span {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .adm-sort-slot .adm-select {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+}

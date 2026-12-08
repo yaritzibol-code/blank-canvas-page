@@ -1,4 +1,4 @@
-/** Panel Admin — Activity Ratio: bounce rate y comportamiento real de uso. */
+/** Panel Admin — Analítica › Comportamiento (antes "Activity Ratio"): bounce rate y comportamiento real de uso. */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
@@ -44,7 +44,7 @@ import {
 export const Route = createFileRoute("/admin/analitica/comportamiento")({
   component: ActivityRatioPage,
   head: () => ({
-    meta: [{ title: "Activity Ratio | Panel admin FlightPath" }],
+    meta: [{ title: "Comportamiento | Panel admin FlightPath" }],
   }),
 });
 
@@ -320,6 +320,7 @@ function ActivityRatioPage() {
     },
     {
       key: "onboarding",
+      detail: true,
       header: "Onboarding",
       cell: (u) => (
         <Pill size="sm" dot tone={u.onboarding_done ? "success" : "warning"}>
@@ -329,6 +330,7 @@ function ActivityRatioPage() {
     },
     {
       key: "last",
+      detail: true,
       header: "Última pantalla",
       cell: (u) => (
         <span className="adm-truncate" style={{ display: "block", maxWidth: 200 }}>
@@ -352,10 +354,10 @@ function ActivityRatioPage() {
 
   return (
     <AdminShell
-      title="Activity Ratio"
+      title="Comportamiento"
       active="activity_ratio"
       maxWidth={1240}
-      description="Cómo se comporta la gente dentro de la app: cuánto rebota, cuánto tiempo pone atención, hasta dónde llega en el onboarding y qué hizo cada persona."
+      description="Cómo se comporta la gente dentro de la app (antes «Activity Ratio»): cuánto rebota, cuánto tiempo pone atención, hasta dónde llega en el onboarding y qué hizo cada persona."
       actions={
         <>
           <Segmented<Rango>
@@ -428,7 +430,8 @@ function ActivityRatioPage() {
         <Panel
           icon="arrowDown"
           title="Rebote por pantalla de entrada"
-          subtitle="Dónde llega la gente y se va sin hacer nada. Ordena por cualquier columna."
+          subtitle="Dónde llega la gente y se va sin hacer nada."
+          help="Dónde llega la gente y se va sin hacer nada. Ordena por cualquier columna."
         >
           <DataTable
             caption="Rebote por pantalla de entrada"
@@ -481,7 +484,8 @@ function ActivityRatioPage() {
         <Panel
           icon="target"
           title="Embudo de onboarding y abandonos"
-          subtitle="Personas que llegaron a cada hito en el rango. Las barras se comparan con el hito más alcanzado."
+          subtitle="Personas que llegaron a cada hito."
+          help="Personas que llegaron a cada hito en el rango. Las barras se comparan con el hito más alcanzado."
         >
           {loadingFirst && !demo ? (
             <SkeletonRows rows={4} />
@@ -563,7 +567,7 @@ function ActivityRatioPage() {
               rowLabel={(u) => `Ver la línea de tiempo de ${u.nombre || u.email}`}
               selectedKey={abierto?.user_id ?? null}
               loading={loadingFirst && !demo}
-              minWidth={980}
+              minWidth={820}
               maxHeight="70vh"
               empty={{
                 icon: "users",

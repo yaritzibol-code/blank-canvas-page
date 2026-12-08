@@ -1,4 +1,9 @@
-/** Panel Admin — Analítica general (PRD 9.11): uso, avance y desempeño global. */
+/**
+ * Panel Admin — Analítica › Estudio (antes "Analítica general", PRD 9.11): uso,
+ * avance y desempeño global. Desde la fase 5 integra las métricas calculadas en
+ * la base (`adminResumen`, antes un bloque aparte) como una segunda fuente de
+ * la sección "Qué se ha estudiado y dónde reforzar".
+ */
 import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AdminShell, timeAgo } from "@/components/admin/AdminShell";
@@ -8,13 +13,16 @@ import {
   KpiGrid,
   KpiTile,
   Meter,
+  Notice,
   Panel,
   Pill,
   Section,
+  Segmented,
   Timeline,
+  useLocalPref,
 } from "@/components/admin/ui";
 import { BarList, DayBars } from "@/components/admin/ui-extra-ops";
-import { EstudioBaseReal } from "@/components/admin/EstudioBaseReal";
+import { materiaNombre, useEstudioBaseReal } from "@/components/admin/EstudioBaseReal";
 import { computeStudentCounters } from "@/lib/admin/student-status";
 import {
   countByDay,
@@ -37,13 +45,15 @@ export const Route = createFileRoute("/admin/analitica/")({
   component: AdminAnaliticaPage,
   head: () => ({
     meta: [
-      { title: "Analítica general | Panel admin FlightPath" },
+      { title: "Estudio | Panel admin FlightPath" },
       { name: "description", content: "Uso, avance y desempeño de los estudiantes de FlightPath." },
     ],
   }),
 });
 
 const TREND_DAYS = 30;
+
+type Fuente = "panel" | "base";
 
 function AdminAnaliticaPage() {
   const version = useStoreVersion();
@@ -92,21 +102,29 @@ function AdminAnaliticaPage() {
   const totalUso = g.usoHerramientas.reduce((s, h) => s + h.count, 0);
   const peakPeople = Math.max(0, ...trend.people.map((b) => b.value));
 
+  // Segunda fuente: la base de datos (antes bloque "Calculado en la base de datos").
+  const base = useEstudioBaseReal();
+  const [fuentePref, setFuente] = useLocalPref<Fuente>("fp_admin_estudio_fuente", "panel");
+  const baseDisponible = base.cloud && !base.error;
+  const fuente: Fuente = baseDisponible ? fuentePref : "panel";
+  const real = fuente === "base" ? base.real : null;
+  const num = (n: number | undefined | null) =>
+    n === undefined || n === null ? "—" : n.toLocaleString("es-MX");
+  const materias =
+    fuente === "base"
+      ? (real?.weakest_materias ?? []).map((m) => ({ name: materiaNombre(m.name), avg: m.avg }))
+      : g.materias;
+
   return (
     <AdminShell
-      title="Analítica general"
+      title="Estudio"
       active="analitica"
       maxWidth={1240}
-      description="Cómo estudian los alumnos: cuántos están activos, qué herramientas usan, en qué materias fallan más y qué contenido reportan. Sin cuentas admin ni bajas pendientes."
+      description="Cómo estudian los alumnos: cuántos están activos, qué herramientas usan, en qué materias fallan más y qué contenido reportan. Sin cuentas admin ni bajas pendientes. Cuando hay base de datos, la sección de desempeño puede leerse también desde la base (todas las cuentas)."
       actions={
-        <>
-          <Link to="/admin/analitica/comportamiento" className={buttonClass("secondary")}>
-            Activity Ratio
-          </Link>
-          <Link to="/admin/estudiantes" className={buttonClass("primary")}>
-            Ver estudiantes
-          </Link>
-        </>
+        <Link to="/admin/estudiantes" className={buttonClass("primary")}>
+          Ver estudiantes
+        </Link>
       }
     >
       <div className="adm-stack-lg">
@@ -153,7 +171,8 @@ function AdminAnaliticaPage() {
         <Panel
           icon="stats"
           title="Actividad de estudio"
-          subtitle={`Eventos registrados por día en los últimos ${TREND_DAYS} días (cuestionarios, simuladores, clases, flashcards…).`}
+          subtitle={`Eventos por día, últimos ${TREND_DAYS} días.`}
+          help={`Eventos registrados por día en los últimos ${TREND_DAYS} días (cuestionarios, simuladores, clases, flashcards…).`}
         >
           <div className="adm-stack">
             <DayBars
@@ -197,135 +216,197 @@ function AdminAnaliticaPage() {
           </div>
         </Panel>
 
-        {/* ───────── Desempeño (base real: antes en Resumen) ───────── */}
-        <EstudioBaseReal />
-
+        {/* ───────── Desempeño y volumen (panel o base de datos) ───────── */}
         <Section
           eyebrow="Desempeño académico"
-          title="Dónde reforzar"
-          description="Calculado con los datos cargados en el panel, sin admins."
+          title="Qué se ha estudiado y dónde reforzar"
+          description={
+            fuente === "base"
+              ? "Calculado en la base de datos, todas las cuentas."
+              : "Calculado con los datos del panel, sin admins."
+          }
+          help={
+            <>
+              <strong>Datos del panel</strong>: lo cargado en el panel, sin admins; incluye todas
+              las materias, Learning Paths, clases y flashcards. <strong>Base de datos</strong>:
+              sale directo de la base (todas las cuentas de estudiante); el acierto promedio es de
+              cuestionarios, promediado por alumno, y la lista por materia muestra las de menor
+              desempeño. Learning Paths, clases, flashcards, uso de herramientas y avance solo
+              existen en los datos del panel.
+            </>
+          }
+          actions={
+            baseDisponible ? (
+              <Segmented<Fuente>
+                label="Fuente de las cifras"
+                value={fuente}
+                onChange={setFuente}
+                options={[
+                  { value: "panel", label: "Datos del panel" },
+                  { value: "base", label: "Base de datos" },
+                ]}
+              />
+            ) : undefined
+          }
         >
-          <div className="adm-grid-2">
-            <Panel
-              icon="book"
-              title="Desempeño por materia"
-              subtitle="Promedio de acierto por alumno, de la materia más fallada a la más dominada."
-            >
-              {g.materias.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon="book"
-                  title="Aún sin datos suficientes"
-                  text="Aparecerán cuando haya cuestionarios o simuladores."
-                />
-              ) : (
-                <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 11 }}>
-                  {g.materias.map((m, i) => (
-                    <li
-                      key={m.name}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "24px minmax(0,1fr) minmax(110px, 42%)",
-                        gap: 10,
-                        alignItems: "center",
-                      }}
-                    >
-                      <span className="adm-num adm-muted" style={{ fontSize: 11 }}>
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <span
-                        className="adm-truncate"
-                        style={{ color: "var(--adm-text)", fontSize: 13 }}
-                        title={m.name}
-                      >
-                        {m.name}
-                      </span>
-                      <Meter value={m.avg} tone={scoreTone(m.avg)} label={`Acierto en ${m.name}`} />
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </Panel>
+          <div className="adm-stack">
+            {base.cloud && base.error && (
+              <Notice tone="warn" title="Métricas académicas de la base sin conexión">
+                No se pudieron leer de la base ({base.error}). Las cifras de esta pantalla se
+                calculan con los datos cargados en el panel.
+              </Notice>
+            )}
 
-            <div className="adm-stack">
+            {/* Volumen */}
+            <KpiGrid compact>
+              <KpiTile
+                compact
+                icon="help"
+                tone="info"
+                label={fuente === "base" ? "Reactivos respondidos" : "Preguntas respondidas"}
+                value={fuente === "base" ? num(real?.answered) : num(g.answered)}
+              />
+              <KpiTile
+                compact
+                icon="cards"
+                tone="info"
+                label="Cuestionarios"
+                value={fuente === "base" ? num(real?.quiz_count) : num(g.quizCount)}
+              />
+              <KpiTile
+                compact
+                icon="sim"
+                tone="violet"
+                label="Simuladores"
+                value={fuente === "base" ? num(real?.sim_count) : num(g.simCount)}
+              />
+              {fuente === "base" && (
+                <KpiTile
+                  compact
+                  icon="target"
+                  tone="gold"
+                  label="Acierto promedio"
+                  value={real ? `${real.avg_score}%` : "—"}
+                  hint="Cuestionarios, promedio por alumno"
+                />
+              )}
+              <KpiTile
+                compact
+                icon="map"
+                tone="gold"
+                label="Learning Paths completados"
+                value={num(g.temasDone)}
+                hint={fuente === "base" ? "Datos del panel" : undefined}
+              />
+              <KpiTile
+                compact
+                icon="play"
+                tone="neutral"
+                label="Clases vistas"
+                value={num(g.clasesVistas)}
+                hint={fuente === "base" ? "Datos del panel" : undefined}
+              />
+              <KpiTile
+                compact
+                icon="brain"
+                tone="neutral"
+                label="Flashcards repasadas"
+                value={num(g.flashRepasadas)}
+                hint={fuente === "base" ? "Datos del panel" : undefined}
+              />
+            </KpiGrid>
+
+            <div className="adm-grid-2">
               <Panel
-                icon="gauge"
-                title="Uso de herramientas"
-                subtitle="Eventos por herramienta, de todos los tiempos."
+                icon="book"
+                title={fuente === "base" ? "Materias con menor desempeño" : "Desempeño por materia"}
+                subtitle="De la más fallada a la más dominada."
+                help={
+                  fuente === "base"
+                    ? "Calculado en la base: las materias con menor acierto promedio."
+                    : "Promedio de acierto por alumno, de la materia más fallada a la más dominada."
+                }
               >
-                {totalUso === 0 ? (
-                  <EmptyState compact icon="gauge" title="Sin uso registrado todavía" />
-                ) : (
-                  <BarList
-                    label="Uso de herramientas de estudio"
-                    rows={g.usoHerramientas.map((h) => ({
-                      key: h.kind,
-                      label: h.label,
-                      value: h.count,
-                      aside: `${percent(h.count, totalUso) ?? 0}%`,
-                      tone: h.count === 0 ? "neutral" : "gold",
-                    }))}
+                {fuente === "base" && !real ? (
+                  <EmptyState compact icon="book" title="Consultando la base…" />
+                ) : materias.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon="book"
+                    title="Aún sin datos suficientes"
+                    text="Aparecerán cuando haya cuestionarios o simuladores."
                   />
+                ) : (
+                  <ol
+                    style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 11 }}
+                  >
+                    {materias.map((m, i) => (
+                      <li
+                        key={m.name}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "24px minmax(0,1fr) minmax(110px, 42%)",
+                          gap: 10,
+                          alignItems: "center",
+                        }}
+                      >
+                        <span className="adm-num adm-muted" style={{ fontSize: 11 }}>
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <span
+                          className="adm-truncate"
+                          style={{ color: "var(--adm-text)", fontSize: 13 }}
+                          title={m.name}
+                        >
+                          {m.name}
+                        </span>
+                        <Meter
+                          value={m.avg}
+                          tone={scoreTone(m.avg)}
+                          label={`Acierto en ${m.name}`}
+                        />
+                      </li>
+                    ))}
+                  </ol>
                 )}
               </Panel>
 
-              <Panel
-                icon="chart"
-                title="Avance del curso"
-                subtitle="Promedio de todos los alumnos."
-              >
-                <Meter value={g.avgCourseProgress} tone="info" label="Avance promedio del curso" />
-              </Panel>
+              <div className="adm-stack">
+                <Panel
+                  icon="gauge"
+                  title="Uso de herramientas"
+                  subtitle="Eventos por herramienta, de todos los tiempos."
+                >
+                  {totalUso === 0 ? (
+                    <EmptyState compact icon="gauge" title="Sin uso registrado todavía" />
+                  ) : (
+                    <BarList
+                      label="Uso de herramientas de estudio"
+                      rows={g.usoHerramientas.map((h) => ({
+                        key: h.kind,
+                        label: h.label,
+                        value: h.count,
+                        aside: `${percent(h.count, totalUso) ?? 0}%`,
+                        tone: h.count === 0 ? "neutral" : "gold",
+                      }))}
+                    />
+                  )}
+                </Panel>
+
+                <Panel
+                  icon="chart"
+                  title="Avance del curso"
+                  subtitle="Promedio de todos los alumnos."
+                >
+                  <Meter
+                    value={g.avgCourseProgress}
+                    tone="info"
+                    label="Avance promedio del curso"
+                  />
+                </Panel>
+              </div>
             </div>
           </div>
-        </Section>
-
-        {/* ───────── Volumen ───────── */}
-        <Section eyebrow="Volumen" title="Qué se ha estudiado" description="Totales acumulados.">
-          <KpiGrid compact>
-            <KpiTile
-              compact
-              icon="help"
-              tone="info"
-              label="Preguntas respondidas"
-              value={g.answered.toLocaleString("es-MX")}
-            />
-            <KpiTile
-              compact
-              icon="cards"
-              tone="info"
-              label="Cuestionarios"
-              value={g.quizCount.toLocaleString("es-MX")}
-            />
-            <KpiTile
-              compact
-              icon="sim"
-              tone="violet"
-              label="Simuladores"
-              value={g.simCount.toLocaleString("es-MX")}
-            />
-            <KpiTile
-              compact
-              icon="map"
-              tone="gold"
-              label="Learning Paths completados"
-              value={g.temasDone.toLocaleString("es-MX")}
-            />
-            <KpiTile
-              compact
-              icon="play"
-              tone="neutral"
-              label="Clases vistas"
-              value={g.clasesVistas.toLocaleString("es-MX")}
-            />
-            <KpiTile
-              compact
-              icon="brain"
-              tone="neutral"
-              label="Flashcards repasadas"
-              value={g.flashRepasadas.toLocaleString("es-MX")}
-            />
-          </KpiGrid>
         </Section>
 
         {/* ───────── Reportes de contenido ───────── */}
@@ -333,7 +414,8 @@ function AdminAnaliticaPage() {
           icon="alert"
           iconTone={g.preguntasReportadas > 0 ? "danger" : "success"}
           title="Preguntas y contenido reportado"
-          subtitle="Lo que los alumnos marcaron como pregunta mal redactada, respuesta o explicación incorrecta."
+          subtitle="Lo que marcaron los alumnos."
+          help="Lo que los alumnos marcaron como pregunta mal redactada, respuesta o explicación incorrecta."
           actions={
             <>
               {g.preguntasReportadas > 0 && (

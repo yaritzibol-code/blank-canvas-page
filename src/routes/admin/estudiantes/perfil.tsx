@@ -1305,7 +1305,8 @@ function StudentProfile({ student }: { student: User }) {
           <Panel
             icon="settings"
             title="Acciones de administración"
-            subtitle="Cambian el acceso guardado en el perfil y quedan en el historial. Pausar, cancelar o bajar a Básica ofrecen cancelar también en Stripe."
+            subtitle="Cambian el acceso guardado."
+            help="Cambian el acceso guardado en el perfil y quedan en el historial. Pausar, cancelar o bajar a Básica ofrecen cancelar también en Stripe."
           >
             <div className="adm-action-groups">
               <ActionGroup

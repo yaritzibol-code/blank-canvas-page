@@ -376,8 +376,7 @@ function AdminWhatsappPage() {
               </a>
             }
           >
-            El envío real requiere conectar el proveedor de WhatsApp Business (abajo, en Valores
-            sugeridos).
+            Falta conectar WhatsApp Business (abajo, en Valores sugeridos).
           </Notice>
         )}
 
