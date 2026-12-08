@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TowerRadio } from "./TowerRadio";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, CaretRight, Moon, AirplaneTakeoff, Sun, X } from "@phosphor-icons/react";
 import {
@@ -300,6 +301,7 @@ export function Director() {
           </strong>
         </div>
         <p className="fd-destination-description">{destination.description}</p>
+        <TowerRadio code={destination.code} />
         <div className="fd-flight-stats">
           <div>
             <small>{selected === 1 ? "ÚLTIMO SIMULACRO" : "TU PROGRESO"}</small>

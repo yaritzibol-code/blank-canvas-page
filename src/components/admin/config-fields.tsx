@@ -56,6 +56,7 @@ export const CONFIG_LABEL: Record<ConfigKey, string> = {
   recordatorioDias: "Días sugeridos",
   diasPrueba: "Días del acceso de prueba",
   soporteAutoRespuesta: "Respuesta automática de soporte",
+  torreStreams: "Radio de torre",
 };
 
 export function cambiosDelicados(antes: InternalConfig, ahora: InternalConfig): ReactNode[] {

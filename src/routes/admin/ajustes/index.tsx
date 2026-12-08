@@ -1,4 +1,5 @@
 /** Panel Admin — Configuración interna (PRD 9.12). */
+import { TorreStreamsPanel } from "@/components/admin/TorreStreamsPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
@@ -540,6 +541,8 @@ function AdminConfiguracionPage() {
                 </FormField>
               </div>
             </Panel>
+
+            <TorreStreamsPanel />
 
             <Panel
               id="cfg-mensajes"

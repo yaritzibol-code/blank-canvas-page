@@ -457,4 +457,9 @@ export interface InternalConfig {
   diasPrueba: number; // duración del acceso de prueba
   // Soporte
   soporteAutoRespuesta: string; // respuesta automática al recibir un reporte
+  /**
+   * Stream de la torre de control por aeropuerto del home (código IATA →
+   * URL directa del audio, p. ej. la que entrega LiveATC). Vacío = sin radio.
+   */
+  torreStreams?: Record<string, string>;
 }

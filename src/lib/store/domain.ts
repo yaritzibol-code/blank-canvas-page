@@ -439,6 +439,7 @@ export const DEFAULT_CONFIG: InternalConfig = {
   diasPrueba: 14,
   soporteAutoRespuesta:
     "¡Gracias por tu reporte! Lo revisamos y te respondemos lo antes posible — el equipo FlightPath.",
+  torreStreams: {},
 };
 
 export function getConfig(): InternalConfig {
