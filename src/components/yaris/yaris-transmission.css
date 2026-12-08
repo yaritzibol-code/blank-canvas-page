@@ -1,0 +1,547 @@
+/* Yaris · transmisión en vivo (ytx-*).
+   Pantalla de radio de cabina: panel marino, esquinas doradas y lecturas en
+   JetBrains Mono. Las texturas (líneas, grano, viñeta) viven sólo en el fondo,
+   detrás de Yaris; sobre ella no hay nada salvo durante una interferencia. */
+
+.ytx {
+  --ytx-gold: rgba(199, 160, 82, 0.78);
+  --ytx-gold-soft: rgba(199, 160, 82, 0.24);
+  --ytx-sig: 150, 214, 232; /* cian de señal, en rgb para usar con alfa */
+  --ytx-live: #4fd1a5;
+  --ytx-ink: rgba(236, 229, 212, 0.82);
+  --ytx-delay: 0s;
+}
+
+/* ── Variante completa ───────────────────────────────────────────────── */
+.ytx--full {
+  container: ytx / inline-size;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: clamp(9px, 6cqi, 18px);
+  background:
+    radial-gradient(120% 80% at 50% 0%, #10305a 0%, transparent 60%),
+    linear-gradient(180deg, #0a2142 0%, #061430 58%, #030a1a 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--ytx-gold-soft),
+    0 18px 38px -20px rgba(0, 0, 0, 0.85);
+}
+
+.ytx .ytx-screen {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  transform-origin: 50% 50%;
+  animation: ytx-tune 0.55s cubic-bezier(0.2, 0.75, 0.2, 1) var(--ytx-delay) both;
+}
+
+/* Fondo detrás de Yaris: brillo dorado al pecho, cian frío desde abajo, viñeta,
+   líneas de barrido y grano casi imperceptibles. Todo estático. */
+.ytx .ytx-glow {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  background:
+    radial-gradient(48% 42% at 50% 46%, rgba(227, 196, 127, 0.2), transparent 72%),
+    radial-gradient(75% 48% at 50% 104%, rgba(var(--ytx-sig), 0.2), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 58%, rgba(2, 6, 16, 0.45) 100%),
+    repeating-linear-gradient(180deg, rgba(var(--ytx-sig), 0.025) 0 1px, transparent 1px 3px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Un poco de aire arriba: Yaris entra por el borde inferior, como en cámara. */
+.ytx .ytx-subject {
+  position: absolute;
+  inset: 6% 3% 0;
+  display: block;
+  margin: 0;
+}
+.ytx .ytx-subject > .yf {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Interferencia: ráfagas breves (~0.25 s) cada 5–6 s y al cambiar de emoción.
+   Entre ráfagas Yaris queda limpia: nada se dibuja encima de ella. */
+.ytx .ytx-tear {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 9%;
+  display: block;
+  margin: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(var(--ytx-sig), 0.14) 40%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(var(--ytx-sig), 0.14) 60%,
+    transparent
+  );
+  transform: translateY(-100%);
+  opacity: 0;
+  animation: ytx-tear 0.26s linear forwards;
+}
+.ytx[data-glitch="a"] .ytx-subject {
+  animation: ytx-jit-a 0.24s linear;
+}
+.ytx[data-glitch="b"] .ytx-subject {
+  animation: ytx-jit-b 0.24s linear;
+}
+
+/* Línea de sintonía: se abre de lado a lado antes de que aparezca la imagen. */
+.ytx.ytx--full::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--ytx-sig), 0.9) 30%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(var(--ytx-sig), 0.9) 70%,
+    transparent
+  );
+  box-shadow: 0 0 8px rgba(var(--ytx-sig), 0.6);
+  opacity: 0;
+  animation: ytx-line 0.55s ease-out var(--ytx-delay) both;
+}
+
+/* Esquinas: ocho trazos en un solo fondo. */
+.ytx .ytx-frame {
+  --l: clamp(7px, 9cqi, 20px);
+  --t: 1.5px;
+  --c: linear-gradient(var(--ytx-gold), var(--ytx-gold));
+  position: absolute;
+  inset: clamp(4px, 3.6cqi, 11px);
+  display: block;
+  margin: 0;
+  pointer-events: none;
+  background:
+    var(--c) top left / var(--l) var(--t) no-repeat,
+    var(--c) top left / var(--t) var(--l) no-repeat,
+    var(--c) top right / var(--l) var(--t) no-repeat,
+    var(--c) top right / var(--t) var(--l) no-repeat,
+    var(--c) bottom left / var(--l) var(--t) no-repeat,
+    var(--c) bottom left / var(--t) var(--l) no-repeat,
+    var(--c) bottom right / var(--l) var(--t) no-repeat,
+    var(--c) bottom right / var(--t) var(--l) no-repeat;
+  animation: ytx-frame 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--ytx-delay) + 0.2s) both;
+}
+
+/* ── Lecturas ── */
+.ytx .ytx-hud {
+  position: absolute;
+  z-index: 2;
+  inset: clamp(4px, 3.6cqi, 11px);
+  padding: clamp(5px, 3.4cqi, 10px) clamp(6px, 4cqi, 12px);
+  display: block;
+  margin: 0;
+  pointer-events: none;
+  font:
+    500 clamp(8px, 2.9cqi, 10.5px) / 1 "JetBrains Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.12em;
+  color: var(--ytx-ink);
+  text-transform: uppercase;
+  animation: ytx-fade 0.4s ease-out calc(var(--ytx-delay) + 0.4s) both;
+}
+.ytx .ytx-hud > span {
+  position: absolute;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+.ytx .ytx-live {
+  top: clamp(5px, 3.4cqi, 10px);
+  left: clamp(6px, 4cqi, 12px);
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.ytx .ytx-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--ytx-live);
+  box-shadow: 0 0 6px rgba(79, 209, 165, 0.8);
+  animation: ytx-pulse 2.4s ease-in-out infinite;
+}
+.ytx .ytx-txt {
+  display: block;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+.ytx .ytx-bars {
+  top: clamp(5px, 3.4cqi, 10px);
+  right: clamp(6px, 4cqi, 12px);
+  height: 9px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ytx .ytx-bars > span {
+  display: block;
+  width: 2px;
+  margin: 0;
+  border-radius: 1px;
+  background: rgba(var(--ytx-sig), 0.85);
+  transform-origin: 50% 100%;
+  animation: ytx-bar 2.8s ease-in-out infinite alternate;
+}
+.ytx .ytx-bars > span:nth-child(1) {
+  height: 35%;
+  animation-duration: 3.1s;
+}
+.ytx .ytx-bars > span:nth-child(2) {
+  height: 55%;
+  animation-duration: 2.3s;
+  animation-delay: -0.8s;
+}
+.ytx .ytx-bars > span:nth-child(3) {
+  height: 78%;
+  animation-duration: 3.7s;
+  animation-delay: -1.9s;
+}
+.ytx .ytx-bars > span:nth-child(4) {
+  height: 100%;
+  animation-name: ytx-bar-last;
+  animation-duration: 5.3s;
+  animation-delay: -2.4s;
+}
+.ytx .ytx-freq,
+.ytx .ytx-call {
+  bottom: clamp(5px, 3.4cqi, 10px);
+  z-index: 1;
+  display: block;
+  /* Pastilla oscura: legible aunque quede sobre el uniforme de Yaris. */
+  padding: 0.45em 0.6em 0.4em;
+  border-radius: 4px;
+  background: rgba(3, 10, 26, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(199, 160, 82, 0.16);
+}
+.ytx .ytx-freq {
+  left: clamp(6px, 4cqi, 12px);
+  color: rgba(var(--ytx-sig), 0.9);
+  font-variant-numeric: tabular-nums;
+}
+.ytx .ytx-unit {
+  display: inline;
+  text-transform: none;
+  margin: 0;
+  font: inherit;
+  color: var(--ytx-ink);
+  opacity: 0.6;
+}
+.ytx .ytx-call {
+  right: clamp(6px, 4cqi, 12px);
+  color: rgba(227, 196, 127, 0.9);
+  font-weight: 700;
+}
+
+/* Tamaños chicos: sólo esquinas y punto en vivo. */
+@container ytx (max-width: 219px) {
+  .ytx .ytx-freq,
+  .ytx .ytx-call {
+    display: none;
+  }
+}
+@container ytx (max-width: 149px) {
+  .ytx .ytx-txt,
+  .ytx .ytx-bars {
+    display: none;
+  }
+  .ytx .ytx-live {
+    top: 4px;
+    left: 4px;
+  }
+  .ytx .ytx-dot {
+    width: 5px;
+    height: 5px;
+  }
+}
+
+/* ── Variante compacta: aro con brillo + punto en vivo ───────────────── */
+.ytx.ytx--compact {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  isolation: isolate;
+  vertical-align: middle;
+}
+.ytx.ytx--compact > :not(.ytx-disc, .ytx-pip) {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+}
+.ytx.ytx--compact > img {
+  background: transparent !important;
+}
+.ytx .ytx-disc {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(60% 55% at 50% 42%, rgba(227, 196, 127, 0.28), transparent 75%),
+    radial-gradient(circle at 50% 100%, #12345f, #061328 72%);
+  box-shadow:
+    0 0 0 1.5px var(--ytx-gold),
+    0 0 12px 1px rgba(var(--ytx-sig), 0.3);
+}
+.ytx .ytx-pip {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  width: max(7px, 22%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ytx-live);
+  box-shadow: 0 0 0 2px #050f22;
+}
+.ytx .ytx-pip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ytx-live);
+  opacity: 0;
+  animation: ytx-ping 2.8s ease-out 0.6s infinite;
+}
+
+/* ── Integraciones (los selectores originales viven en yaris.css) ─────── */
+/* Cabecera del chat de ayuda: la pantalla reemplaza a la caja gris. */
+.yb-head .ytx.yb-head-art {
+  border: 0;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 1px var(--ytx-gold-soft),
+    0 12px 24px -12px rgba(0, 0, 0, 0.8);
+}
+/* Botón flotante: fondo marino en vez de blanco, el aro lo pone la transmisión. */
+.yb-fab.ytx-fab-host {
+  background: #061328;
+}
+/* Presentación: el marco exterior pasa a ser la pantalla. */
+.yi-yaris-face.ytx-host {
+  border: 0;
+  border-radius: 20px;
+  box-shadow:
+    0 30px 60px -24px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(199, 160, 82, 0.1),
+    0 0 60px -10px rgba(var(--ytx-sig, 150, 214, 232), 0.18);
+}
+.yi-yaris-face.ytx-host > .ytx {
+  border-radius: inherit;
+}
+
+/* ── Keyframes ───────────────────────────────────────────────────────── */
+@keyframes ytx-tune {
+  /* Sólo en Y: YarisFace mide su lienzo con getBoundingClientRect (ancho), y
+     un scaleX aquí lo dejaría con baja resolución. */
+  0% {
+    transform: scaleY(0.008);
+    opacity: 0;
+  }
+  16% {
+    transform: scaleY(0.008);
+    opacity: 1;
+  }
+  46% {
+    transform: scaleY(1);
+  }
+  54% {
+    opacity: 0.55;
+  }
+  60% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ytx-line {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  14% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  40% {
+    opacity: 0.7;
+    transform: scaleX(1) scaleY(2);
+  }
+  56%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1) scaleY(2);
+  }
+}
+@keyframes ytx-frame {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ytx-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ytx-tear {
+  0% {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(1100%);
+    opacity: 0;
+  }
+}
+@keyframes ytx-jit-a {
+  0% {
+    transform: translateX(-3px);
+    filter: drop-shadow(2px 0 0 rgba(255, 70, 110, 0.32))
+      drop-shadow(-2px 0 0 rgba(80, 220, 255, 0.32));
+  }
+  20% {
+    transform: translateX(2px);
+  }
+  40% {
+    transform: translateX(-1px);
+    filter: drop-shadow(1px 0 0 rgba(255, 70, 110, 0.22))
+      drop-shadow(-1px 0 0 rgba(80, 220, 255, 0.22));
+  }
+  60%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes ytx-jit-b {
+  0% {
+    transform: translateX(-3px);
+    filter: drop-shadow(2px 0 0 rgba(255, 70, 110, 0.32))
+      drop-shadow(-2px 0 0 rgba(80, 220, 255, 0.32));
+  }
+  20% {
+    transform: translateX(2px);
+  }
+  40% {
+    transform: translateX(-1px);
+    filter: drop-shadow(1px 0 0 rgba(255, 70, 110, 0.22))
+      drop-shadow(-1px 0 0 rgba(80, 220, 255, 0.22));
+  }
+  60%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes ytx-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ytx-bar {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0.6);
+  }
+}
+@keyframes ytx-bar-last {
+  0%,
+  60% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  80% {
+    transform: scaleY(0.7);
+    opacity: 0.3;
+  }
+  100% {
+    transform: scaleY(0.85);
+    opacity: 0.6;
+  }
+}
+@keyframes ytx-ping {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+
+/* ── Movimiento reducido: transmisión estática ───────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ytx .ytx-screen,
+  .ytx .ytx-frame,
+  .ytx .ytx-hud,
+  .ytx .ytx-dot,
+  .ytx .ytx-bars > span,
+  .ytx .ytx-subject,
+  .ytx .ytx-pip::after,
+  .ytx.ytx--full::after {
+    animation: none !important;
+  }
+  .ytx.ytx--full::after,
+  .ytx .ytx-tear {
+    display: none;
+  }
+}

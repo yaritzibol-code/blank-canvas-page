@@ -405,10 +405,12 @@ export const GUIDES: Guide[] = [
     ],
     steps: [
       {
-        path: "/dashboard",
-        target: [".fd-points"],
+        // En el Director del teléfono el contador está oculto; en Comunidad
+        // (donde se ve el ranking) aparece en la barra en todos los tamaños.
+        path: "/dashboard/comunidad",
+        target: [".fd-points", '[data-tour="hud"]'],
         title: "Tus Flight Points",
-        text: "Este contador muestra tus FP. Tócalo y ves el ranking.",
+        text: "Este contador de arriba muestra tus FP. Aquí en Comunidad ves el ranking: cada lección, entrevista o juego te sube.",
         cta: "¡Entendido!",
       },
     ],
@@ -608,7 +610,11 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         path: "/dashboard",
-        target: ['.fd-hub-nav a[href="/dashboard/configuracion"]', ".fd-avatar"],
+        target: [
+          '.fd-hub-nav a[href="/dashboard/configuracion"]',
+          '.fd-mobile-tabs a[href="/dashboard/configuracion"]',
+          ".fd-avatar",
+        ],
         title: "Configuración",
         text: "Desde aquí entras a ajustar tu cabina.",
       },

@@ -188,8 +188,8 @@ function ScaleDots({ value, onChange }: { value: number; onChange: (v: number) =
           key={n}
           onClick={() => onChange(n)}
           style={{
-            width: 28,
-            height: 28,
+            width: 34,
+            height: 34,
             borderRadius: "50%",
             border: `2px solid ${n <= value ? "#163D70" : "#EEE1C5"}`,
             background: n <= value ? "#163D70" : "var(--fd-panel, white)",
@@ -585,15 +585,16 @@ function BitacoraPage() {
             ].map((row) => (
               <div
                 key={row.key}
-                style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}
+                style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}
               >
                 <span
                   style={{
                     fontSize: ".82rem",
                     color: "var(--fd-text, #081A35)",
                     fontWeight: 500,
-                    width: 200,
-                    flexShrink: 0,
+                    flex: "1 1 160px",
+                    maxWidth: 200,
+                    minWidth: 0,
                   }}
                 >
                   {row.label}

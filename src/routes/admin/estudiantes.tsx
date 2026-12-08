@@ -327,13 +327,38 @@ function AdminEstudiantesPage() {
           <Avatar name={r.u.nombre || r.u.email} size={density === "compacto" ? 26 : 32} />
           <span style={{ minWidth: 0 }}>
             <span className="adm-cell-title">{r.u.nombre || "Sin nombre"}</span>
-            <span className="adm-cell-sub">
-              {r.u.email}
-              {r.com ? ` · ${r.com.callsign}` : ""}
-            </span>
+            <span className="adm-cell-sub">{r.u.email}</span>
           </span>
         </span>
       ),
+    },
+    {
+      key: "comunidad",
+      header: "Nombre en Comunidad",
+      cell: (r) =>
+        r.com ? (
+          <span
+            className="cm-root"
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}
+            title={`${r.com.callsign} · ${r.com.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}`}
+          >
+            <Insignia callsign={r.com.callsign} size={density === "compacto" ? 18 : 22} />
+            <span style={{ minWidth: 0 }}>
+              <span className="adm-cell-title" style={{ whiteSpace: "nowrap" }}>
+                <Callsign texto={r.com.callsign} />
+              </span>
+              {density !== "compacto" && (
+                <span className="adm-cell-sub">
+                  {r.com.privacidad === "nombre" ? "Muestra su nombre" : "Anónimo"}
+                </span>
+              )}
+            </span>
+          </span>
+        ) : (
+          <span className="adm-muted" style={{ fontSize: 12.5 }}>
+            —
+          </span>
+        ),
     },
     {
       key: "plan",

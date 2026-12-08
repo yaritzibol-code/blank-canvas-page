@@ -110,8 +110,13 @@ export const YARIS_EMOTION_PROMPT =
   "[neutra] respuestas breves o informativas sin emoción particular. " +
   "No escribas ninguna otra marca entre corchetes simples ni expliques la emoción.";
 
+/**
+ * Video con alfa "apilado" (512x1024): arriba el color premultiplicado,
+ * abajo la máscara. `YarisFace` lo compone en WebGL, así funciona igual en
+ * iPhone (Safari no reproduce WebM con transparencia).
+ */
 export function yarisVideo(e: YarisEmotion): string {
-  return `/yaris/${e}.mp4`;
+  return `/yaris/${e}-alpha.mp4`;
 }
 export function yarisPoster(e: YarisEmotion): string {
   return `/yaris/${e}.webp`;

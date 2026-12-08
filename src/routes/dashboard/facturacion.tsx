@@ -520,6 +520,7 @@ function FacturacionPage() {
       {confirmOpen && (
         <div
           onClick={(e) => { if (e.target === e.currentTarget) setConfirmOpen(false); }}
+          className="fd-modal-overlay"
           style={{ position: "fixed", inset: 0, background: "rgba(26,26,46,.6)", zIndex: 1200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
         >
           <div style={{ background: "var(--fd-panel, white)", borderRadius: "var(--fd-radius, 18px)", padding: 24, maxWidth: 460, width: "100%" }}>
@@ -554,6 +555,7 @@ function FacturacionPage() {
       {switchTo && (
         <div
           onClick={(e) => { if (e.target === e.currentTarget) setSwitchTo(null); }}
+          className="fd-modal-overlay"
           style={{ position: "fixed", inset: 0, background: "rgba(26,26,46,.6)", zIndex: 1200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
         >
           <div style={{ background: "var(--fd-panel, white)", borderRadius: "var(--fd-radius, 18px)", padding: 24, maxWidth: 460, width: "100%" }}>

@@ -2221,3 +2221,30 @@ html[data-theme="oscuro"] .cm-root.cm-cockpit {
   0% { background-position: 140% 0; }
   100% { background-position: -40% 0; }
 }
+
+/* Botones grandes de las páginas públicas: con `whitespace-nowrap` los textos
+   largos («¿Vas a selección? Entrena aptitudes tipo COMPASS») se salían de la
+   pantalla en iPhone. En móvil el texto pasa a dos líneas dentro del botón. */
+@media (max-width: 639px) {
+  .fp-button.h-\[52px\] {
+    max-width: 100%;
+    height: auto;
+    min-height: 52px;
+    padding-block: 10px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+}
+
+/* Modales centrados: si la tarjeta es más alta que la pantalla (iPhone en
+   horizontal, Safari con barras) se recortaba arriba y abajo sin scroll.
+   El margen automático centra cuando cabe y alinea arriba cuando no. */
+.fd-modal-overlay {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-items: flex-start !important;
+}
+.fd-modal-overlay > * {
+  margin-block: auto;
+}

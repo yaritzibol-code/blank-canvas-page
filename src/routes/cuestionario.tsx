@@ -38,6 +38,7 @@ import { QuizQuestionNavigator } from "@/components/banco/QuizQuestionNavigator"
 import { PlanLimitNotice } from "@/components/shared/PlanLimitNotice";
 import knowledgeQuestionImage from "@/assets/question-knowledge-default.jpg";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { sfx } from "@/lib/app-sfx";
 import { FREE_CIAAC_MAX, hasFreeLeft } from "@/lib/store/free-quota";
 
 import {
@@ -671,6 +672,24 @@ function CuestionarioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showResult, user]);
 
+  /** Acierto o error; cada 5 aciertos seguidos suena la racha. */
+  function playAnswerSound(res: (boolean | null)[], idx: number) {
+    if (!res[idx]) return sfx.wrong();
+    let seguidos = 0;
+    for (let i = idx; i >= 0 && res[i] === true; i--) seguidos++;
+    if (seguidos >= 5 && seguidos % 5 === 0) sfx.streak();
+    else sfx.correct();
+  }
+
+  // Resultado final: tono según el porcentaje de aciertos.
+  useEffect(() => {
+    if (!showResult) return;
+    const hechas = results.filter((r) => r !== null);
+    if (hechas.length === 0) return;
+    sfx.result((hechas.filter(Boolean).length / hechas.length) * 100);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showResult]);
+
   function handleOptionClick(optIdx: number) {
     if (answered || results[currentIdx] != null || currentIdx > highestVisitedIdx) return;
     const isCorrect = questions[currentIdx].options[optIdx].correct;
@@ -679,6 +698,7 @@ function CuestionarioPage() {
     const newResults = [...results];
     newResults[currentIdx] = isCorrect;
     feelYaris(isCorrect ? "guina" : "determinada");
+    playAnswerSound(newResults, currentIdx);
     setResults(newResults);
     setPicks((prev) => {
       const next = [...prev];
@@ -703,6 +723,7 @@ function CuestionarioPage() {
     const newResults = [...results];
     newResults[currentIdx] = isCorrect;
     feelYaris(isCorrect ? "guina" : "determinada");
+    playAnswerSound(newResults, currentIdx);
     setResults(newResults);
     setOpenResponses((prev) => {
       const next = [...prev];
@@ -1671,6 +1692,8 @@ function CuestionarioPage() {
                   borderRadius: "18px 18px 0 0",
                   boxShadow: "0 -18px 40px -16px rgba(15,26,51,0.35)",
                   overflow: "hidden",
+                  // Que el campo de texto no quede bajo la barra de inicio del iPhone.
+                  paddingBottom: "env(safe-area-inset-bottom, 0px)",
                 }
               : {
                   width: yarisOpen ? 340 : 0,

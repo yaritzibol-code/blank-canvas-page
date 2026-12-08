@@ -372,7 +372,7 @@ function ClasesPage() {
         `}</style>
         <div
           className="player-wrap"
-          style={{ margin: "-32px", display: "flex", height: "calc(100vh - 64px)", overflow: "hidden" }}
+          style={{ margin: "-32px", display: "flex", height: "calc(100dvh - 64px)", overflow: "hidden" }}
         >
           {/* Video side */}
           <div style={{ flex: 1, display: "flex", flexDirection: "column", background: "#081A35", overflow: "hidden", minWidth: 0 }}>
@@ -673,7 +673,7 @@ function ClasesPage() {
         <div
           style={{ background: "linear-gradient(135deg,#081A35,#2a2a4e)", borderRadius: "var(--fd-radius, 16px)", padding: "20px 24px", display: "flex", alignItems: "center", gap: 18, marginBottom: 28, cursor: "not-allowed", opacity: 0.5, position: "relative", overflow: "hidden" }}
         >
-          <div style={{ position: "absolute", top: 8, right: 12, background: "#C7A052", color: "var(--fd-gold, #7A5C1E)", fontSize: "0.68rem", fontWeight: 700, padding: "3px 10px", borderRadius: "var(--fd-radius, 20px)" }}>
+          <div style={{ position: "absolute", top: 8, right: 12, background: "#C7A052", color: "#02070F", fontSize: "0.68rem", fontWeight: 700, padding: "3px 10px", borderRadius: "var(--fd-radius, 20px)" }}>
             Próximamente
           </div>
           <div style={{ width: 80, height: 56, borderRadius: "var(--fd-radius, 10px)", background: "linear-gradient(135deg,#4facfe,#00f2fe)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, position: "relative", color: "white" }}>

@@ -14,6 +14,9 @@ import {
 } from "@/lib/store";
 import type { UserPrefs } from "@/lib/store";
 import { ReportProblemModal } from "@/components/shared/ReportProblemModal";
+import { gameAudio } from "@/lib/game-audio";
+import { sfx } from "@/lib/app-sfx";
+import { useAudioPrefs } from "@/components/aon/SoundControl";
 import { YARIS_TONOS, type YarisTono } from "@/lib/yaris-tonos";
 
 /** Longitud de respuesta de Yaris (solo se elige aquí, no en el onboarding). */
@@ -150,6 +153,7 @@ function ConfigRow({
 
 function ConfiguracionPage() {
   const navigate = useNavigate();
+  const audioPrefs = useAudioPrefs();
   const user = useSessionUser();
   const [toggles, setToggles] = useState<UserPrefs["toggles"]>(() => user?.prefs.toggles ?? defaultPrefs().toggles);
   const [theme, setThemeState] = useState<UserPrefs["theme"]>(() => user?.prefs.theme ?? "claro");
@@ -383,6 +387,36 @@ function ConfiguracionPage() {
               <option>Muy grande</option>
             </select>
           </div>
+          <ConfigRow
+            icon="audio"
+            label="Efectos de sonido"
+            sub="Aciertos, errores, resultados, logros y FlightPoints en toda la app"
+            right={
+              <Toggle
+                on={!audioPrefs.muted}
+                onToggle={() => {
+                  gameAudio.setPrefs({ muted: !audioPrefs.muted });
+                  if (audioPrefs.muted) window.setTimeout(() => sfx.correct(), 60);
+                }}
+              />
+            }
+          />
+          {!audioPrefs.muted && (
+            <ConfigRow
+              icon="headset"
+              label="Sonidos de la interfaz"
+              sub="Clic suave en botones, pestañas y ventanas"
+              right={
+                <Toggle
+                  on={audioPrefs.ui !== false}
+                  onToggle={() => {
+                    gameAudio.setPrefs({ ui: audioPrefs.ui === false });
+                    if (audioPrefs.ui === false) window.setTimeout(() => sfx.saved(), 60);
+                  }}
+                />
+              }
+            />
+          )}
           <ConfigRow icon="spark" label="Animaciones de Pathy" sub="Desactiva si prefieres menos movimiento" right={<Toggle on={toggles.pathy} onToggle={() => toggle("pathy")} />} />
           <ConfigRow
             icon="compass"
@@ -554,6 +588,7 @@ function ConfiguracionPage() {
       {modal && (
         <div
           onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+          className="fd-modal-overlay"
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--fd-panel, white)", borderRadius: "var(--fd-radius, 18px)", padding: 28, maxWidth: 420, width: "100%" }}>

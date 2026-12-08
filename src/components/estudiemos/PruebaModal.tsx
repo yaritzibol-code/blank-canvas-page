@@ -2,6 +2,7 @@
    Se conserva tal cual del módulo anterior; ahora vive como recurso propio. */
 import { useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { sfx } from "@/lib/app-sfx";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { pickPracticeQuestion, type BankQuestion } from "@/lib/store";
 import { useYarisAsk, toHistory } from "@/lib/yaris-ask";
@@ -33,6 +34,7 @@ export function PruebaModal({ mode, onClose }: { mode: PruebaMode; onClose: (int
 
   function answer(idx: number) {
     if (answered !== null) return;
+    if (question) sfx.answer(idx === question.correctIndex);
     setAnswered(idx);
     setInteractions((i) => i + 1);
   }

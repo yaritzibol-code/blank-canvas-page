@@ -68,9 +68,18 @@ export interface AudioPrefs {
   sfx: number;
   music: number;
   voice: number;
+  /** Sonidos de interfaz de la app (clics, pestañas, ventanas). */
+  ui: boolean;
 }
 
-const DEFAULT_PREFS: AudioPrefs = { muted: false, master: 0.9, sfx: 0.8, music: 0.35, voice: 1 };
+const DEFAULT_PREFS: AudioPrefs = {
+  muted: false,
+  master: 0.9,
+  sfx: 0.8,
+  music: 0.35,
+  voice: 1,
+  ui: true,
+};
 const PREFS_KEY = "fp.audio.prefs";
 const SFX_BASE = "/audio/sfx/";
 const MUSIC_BASE = "/audio/music/";

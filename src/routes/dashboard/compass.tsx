@@ -11,6 +11,7 @@
  * aerolínea, y el score no equivale a una calificación oficial.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { sfx } from "@/lib/app-sfx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { beginCompassPractice, markPracticeSession } from "@/lib/fp/practice.functions";
 import { rewardCompass } from "@/lib/fp/practice-client";
@@ -227,6 +228,7 @@ function CompassPage() {
   const alTerminar = async (cfg: CompassRunConfig, r: CompassResult) => {
     if (finishRef.current) return;
     finishRef.current = true;
+    sfx.result(r.score);
     const serverSessionId = runRef.current ?? undefined;
     runRef.current = null;
     const record = saveCompassSession({

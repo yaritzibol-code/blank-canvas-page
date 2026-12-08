@@ -650,4 +650,11 @@ const PROMO_CSS = `
 @media (max-width: 420px){
   .fp-cd--lg > span{min-width:54px!important}
 }
+/* 320–360 px: «Termina en» + 4 casillas no cabían en un renglón y el texto
+   se recortaba por la izquierda; la etiqueta pasa arriba del contador. */
+@media (max-width: 380px){
+  .fp-promo-timer{flex-wrap:wrap;justify-content:center;max-width:100%}
+  .fp-promo-timer-label{flex-basis:100%;text-align:center}
+  .fp-cd--sm > span{min-width:0!important;white-space:nowrap}
+}
 `;

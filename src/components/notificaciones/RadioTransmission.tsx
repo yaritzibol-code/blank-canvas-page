@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/fp-icon";
 import type { Notificacion } from "@/lib/store";
 import { tonoDeNotificacion } from "./opciones";
 import "./radio.css";
+import { sfx } from "@/lib/app-sfx";
 
 export type RadioNoti = Pick<Notificacion, "kind" | "title" | "body" | "data" | "createdAt">;
 type Fase = "sintonizando" | "hablando" | "fin";
@@ -67,6 +68,11 @@ export function RadioTransmission({
     noti.data.remitente?.trim() ||
     (noti.kind === "reporte" ? "Soporte FlightPath" : "Torre FlightPath");
 
+  // Squelch al abrir la frecuencia.
+  useEffect(() => {
+    sfx.radioIn();
+  }, []);
+
   // Sintoniza (estática) y luego "habla": el texto sale como teletipo.
   useEffect(() => {
     if (reducido) return;
@@ -108,6 +114,7 @@ export function RadioTransmission({
 
   const recibir = () => {
     if (saliendo) return;
+    sfx.radioOut();
     if (reducido) {
       recibidoRef.current();
       return;

@@ -219,7 +219,7 @@ function PerfilPage() {
           style={inputStyle}
         />
       ) : (
-        <div style={displayStyle}>{info[field]}</div>
+        <div style={displayStyle}>{info[field] || "—"}</div>
       )}
     </div>
   );
@@ -665,7 +665,7 @@ function PerfilPage() {
                 onClick={() => setFoco(r.id, focoMateria)}
                 style={{
                   flex: 1,
-                  minWidth: 200,
+                  minWidth: "min(200px, 100%)",
                   textAlign: "left",
                   padding: "12px 14px",
                   borderRadius: "var(--fd-radius, 12px)",
@@ -912,7 +912,7 @@ function PerfilPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))",
+          gridTemplateColumns: "repeat(auto-fill,minmax(min(320px,100%),1fr))",
           gap: 18,
           marginBottom: 24,
         }}

@@ -382,12 +382,12 @@ function BibliotecaPage() {
 
         {/* Segunda fila de filtros: materia, orden y resultado */}
         <div style={{ display: "flex", gap: 12, marginBottom: 24, flexWrap: "wrap", alignItems: "center" }}>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.78rem", fontWeight: 700, color: "var(--fd-muted, #4A5872)" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.78rem", fontWeight: 700, color: "var(--fd-muted, #4A5872)", maxWidth: "100%", minWidth: 0 }}>
             <Icon n="book" size={15} /> Materia
             <select
               value={materiaFilter}
               onChange={(e) => setMateriaFilter(e.target.value)}
-              style={{ border: "1px solid var(--fd-border, #EEE1C5)", borderRadius: "var(--fd-radius, 10px)", padding: "7px 10px", fontSize: "0.8rem", fontFamily: "'Manrope', sans-serif", color: "var(--fd-text, #081A35)", background: "var(--fd-panel, white)", outline: "none", cursor: "pointer", fontWeight: 600 }}
+              style={{ border: "1px solid var(--fd-border, #EEE1C5)", borderRadius: "var(--fd-radius, 10px)", padding: "7px 10px", fontSize: "0.8rem", fontFamily: "'Manrope', sans-serif", color: "var(--fd-text, #081A35)", background: "var(--fd-panel, white)", outline: "none", cursor: "pointer", fontWeight: 600, minWidth: 0, maxWidth: "100%", flex: "1 1 auto" }}
             >
               <option value="todas">Todas ({books.length})</option>
               {materiaOptions.map(([name, n]) => (
@@ -396,12 +396,12 @@ function BibliotecaPage() {
             </select>
           </label>
 
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.78rem", fontWeight: 700, color: "var(--fd-muted, #4A5872)" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.78rem", fontWeight: 700, color: "var(--fd-muted, #4A5872)", maxWidth: "100%", minWidth: 0 }}>
             <Icon n="chart" size={15} /> Orden
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as SortKey)}
-              style={{ border: "1px solid var(--fd-border, #EEE1C5)", borderRadius: "var(--fd-radius, 10px)", padding: "7px 10px", fontSize: "0.8rem", fontFamily: "'Manrope', sans-serif", color: "var(--fd-text, #081A35)", background: "var(--fd-panel, white)", outline: "none", cursor: "pointer", fontWeight: 600 }}
+              style={{ border: "1px solid var(--fd-border, #EEE1C5)", borderRadius: "var(--fd-radius, 10px)", padding: "7px 10px", fontSize: "0.8rem", fontFamily: "'Manrope', sans-serif", color: "var(--fd-text, #081A35)", background: "var(--fd-panel, white)", outline: "none", cursor: "pointer", fontWeight: 600, minWidth: 0, maxWidth: "100%", flex: "1 1 auto" }}
             >
               {SORTS.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
@@ -435,7 +435,7 @@ function BibliotecaPage() {
               <div style={{ position: "absolute", top: -60, right: -60, width: 200, height: 200, background: "radial-gradient(circle,rgba(90,134,203,0.3) 0%,transparent 70%)", borderRadius: "50%", pointerEvents: "none" }} />
               <FeaturedCover book={featured} />
               <div style={{ flex: 1, zIndex: 1 }}>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#C7A052", color: "var(--fd-gold, #7A5C1E)", padding: "3px 10px", borderRadius: "var(--fd-radius, 20px)", fontSize: "0.7rem", fontWeight: 700, marginBottom: 8 }}><Icon n="star" size={14} /> Más consultado</div>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#C7A052", color: "#02070F", padding: "3px 10px", borderRadius: "var(--fd-radius, 20px)", fontSize: "0.7rem", fontWeight: 700, marginBottom: 8 }}><Icon n="star" size={14} /> Más consultado</div>
                 <h3 style={{ fontFamily: "'Instrument Serif', serif", fontSize: "1.3rem", marginBottom: 6 }}>{featured.title}</h3>
                 <p style={{ fontSize: "0.84rem", opacity: 0.75, lineHeight: 1.5, marginBottom: 14 }}>Un buen punto de partida de la biblioteca. Ábrelo en el visor y estudia con Yaris a tu lado para resolver tus dudas al instante.</p>
                 <div style={{ display: "flex", gap: 16, fontSize: "0.78rem", opacity: 0.65, flexWrap: "wrap" }}>
@@ -448,7 +448,7 @@ function BibliotecaPage() {
                   </div>
                 )}
               </div>
-              <button style={{ padding: "10px 20px", background: "#C7A052", color: "var(--fd-gold, #7A5C1E)", border: "none", borderRadius: 8, fontSize: "0.85rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", flexShrink: 0 }}>
+              <button style={{ padding: "10px 20px", background: "#C7A052", color: "#02070F", border: "none", borderRadius: 8, fontSize: "0.85rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Manrope', sans-serif", flexShrink: 0 }}>
                 {readingProgress.some((entry) => entry.materialId === featured.id) ? "Continuar leyendo →" : "Leer ahora →"}
               </button>
             </div>

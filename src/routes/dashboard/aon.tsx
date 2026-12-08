@@ -42,6 +42,12 @@ import { AonCountdown } from "@/components/aon/AonCountdown";
 import { gameAudio } from "@/lib/game-audio";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
 import { premiarSesionModulo } from "@/lib/fp/client";
+import {
+  AON_OPEN_EVENT,
+  clearAonOpen,
+  peekAonOpen,
+  type AonOpenRequest,
+} from "@/lib/yaris-actions";
 import { PlanLockNote } from "@/components/shared/PlanLockNote";
 
 export const Route = createFileRoute("/dashboard/aon")({
@@ -91,6 +97,22 @@ function AonPage() {
   }, [runMode]);
   useEffect(() => () => gameAudio.music(null), []);
 
+  // Yaris puede abrir un ejercicio directamente («ábreme la práctica de Memoria»).
+  const yarisOpen = useRef<(r: AonOpenRequest) => void>(() => {});
+  const ready = !!user && !!stats;
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => {
+      const r = peekAonOpen();
+      if (!r) return;
+      clearAonOpen();
+      yarisOpen.current(r);
+    };
+    run();
+    window.addEventListener(AON_OPEN_EVENT, run);
+    return () => window.removeEventListener(AON_OPEN_EVENT, run);
+  }, [ready]);
+
   if (!user || !stats) return null;
 
   /**
@@ -114,6 +136,19 @@ function AonPage() {
     setLevel(Math.min(stats[id].suggestedLevel, maxLevel));
     preloadAonExercise(id);
     setFase({ t: "briefing", id, mode });
+  };
+
+  yarisOpen.current = ({ exercise, mode }) => {
+    if (mode === "tutorial") {
+      preloadAonExercise(exercise);
+      setFase({ t: "tutorial", id: exercise, mode: "practice" });
+    } else if (mode === "exam" && !paid) {
+      setUpgrade(
+        `El Examen de ${AON_EXERCISE_MAP[exercise].name} es parte de Pro. Con tu plan Básica tienes el tutorial y la Práctica en Nivel ${BASICA_AON_MAX_LEVEL}.`,
+      );
+    } else {
+      open(exercise, mode);
+    }
   };
 
   const start = (id: AonExerciseId, mode: AonMode, lvl: number) => {

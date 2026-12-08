@@ -3,6 +3,7 @@
  * falten. Sólo celebra lo que el servidor confirmó, agrupado en un aviso.
  */
 import { useEffect, useRef, useState } from "react";
+import { sfx } from "@/lib/app-sfx";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/fp-icon";
 import { useSessionUser, useStoreVersion } from "@/lib/store";
@@ -37,6 +38,11 @@ export function FpWatcher() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [user?.id, version]);
+
+  // Un "ding" de puntos cada vez que llega un lote nuevo.
+  useEffect(() => {
+    if (lote && lote.length > 0) sfx.points();
+  }, [lote]);
 
   useEffect(() => {
     if (!lote) return;

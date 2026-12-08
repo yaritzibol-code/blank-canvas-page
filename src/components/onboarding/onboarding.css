@@ -254,7 +254,9 @@
   position: relative;
   width: 220px;
   height: 130px;
-  margin: 8px auto 18px;
+  /* Margen superior = espacio para que el avión que despega no lo recorte el borde del
+     área con scroll (.ob-body) al final de su vuelo. */
+  margin: 14px auto 18px;
   perspective: 300px;
 }
 .ob-runway-strip {
@@ -945,7 +947,8 @@
 .ob-fp {
   position: absolute;
   right: 14px;
-  top: 10px;
+  /* Sube desde abajo: .ob-feedback recorta (anima su alto) y desde arriba se cortaba. */
+  bottom: 12px;
   font-weight: 800;
   font-size: 18px;
   color: var(--ob-gold-hi);
@@ -972,11 +975,9 @@
   min-height: 112px;
 }
 .ob-yaris-say .ob-yaris-face {
-  width: 84px;
-  height: 84px;
+  width: 96px;
+  height: 96px;
   border-radius: 12px;
-  border: 1.5px solid rgba(199, 160, 82, 0.45);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .ob-yaris-say p {
   position: relative;
@@ -1043,6 +1044,8 @@
 
 /* Final */
 .ob-final-pass {
+  /* Sin recorte: el sello «APROBADO» entra grande y girado y se cortaba en el borde. */
+  overflow: visible;
   width: 100%;
   max-width: 420px;
   padding: 18px 20px;
@@ -1160,7 +1163,7 @@
     transform: translate(-50%, -6px) rotate(-4deg) scale(1);
   }
   100% {
-    transform: translate(30%, -110px) rotate(-14deg) scale(0.6);
+    transform: translate(30%, var(--ob-fly, -84px)) rotate(-14deg) scale(0.6);
     opacity: 0;
   }
 }
@@ -1216,6 +1219,38 @@
   }
   .ob-pin strong {
     font-size: 10.5px;
+  }
+}
+/* Pantallas bajas (teléfono en horizontal): menos marco para dejar más alto al contenido. */
+@media (min-width: 680px) and (max-height: 560px) {
+  .ob-overlay {
+    padding: 8px;
+  }
+  .ob-card {
+    max-height: calc(100dvh - 16px);
+    padding: 12px 28px 12px;
+  }
+  .ob-body {
+    margin-top: 4px;
+    padding-bottom: 10px;
+  }
+  .ob-runway {
+    height: 96px;
+    margin: 12px auto 10px;
+  }
+  .ob-runway-strip {
+    height: 110px;
+  }
+  .ob-takeoff {
+    bottom: 12px;
+    --ob-fly: -56px;
+  }
+  .ob-nav {
+    padding-top: 8px;
+  }
+  .ob-back,
+  .ob-next {
+    height: 46px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

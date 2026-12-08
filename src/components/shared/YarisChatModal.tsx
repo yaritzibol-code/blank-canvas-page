@@ -6,6 +6,7 @@ import { setPresenceActivity } from "@/lib/presence";
  */
 import { useEffect, useRef, useState } from "react";
 import { YarisFace } from "@/components/yaris/YarisFace";
+import { YarisTransmission } from "@/components/yaris/YarisTransmission";
 import type { YarisEmotion } from "@/lib/yaris-emotion";
 import { Icon } from "@/components/ui/fp-icon";
 import { canUseAI, logYarisUse } from "@/lib/store";
@@ -181,7 +182,9 @@ export function YarisChatModal({
       >
         {/* Header */}
         <div style={{ background: "rgba(5,15,34,.92)", borderBottom: "1px solid rgba(199,160,82,.28)", color: "white", padding: "16px 18px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-          <YarisFace emotion={mood.e} playKey={mood.k} size={64} className="yf-chat-head" />
+          <YarisTransmission emotion={mood.e} playKey={mood.k} size={64}>
+            <YarisFace emotion={mood.e} playKey={mood.k} />
+          </YarisTransmission>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: DISPLAY, fontSize: ".98rem", fontWeight: 700, letterSpacing: "-0.01em" }}>Yaris IA</div>
             <div style={{ fontSize: ".7rem", opacity: 0.7 }}>Tutora académica</div>

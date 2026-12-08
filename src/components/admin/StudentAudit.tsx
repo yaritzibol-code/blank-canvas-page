@@ -26,10 +26,12 @@ import {
   Notice,
   Panel,
   Pill,
+  SearchInput,
   Segmented,
   SkeletonRows,
   TabPanel,
   Tabs,
+  buttonClass,
   type Column,
 } from "./ui";
 import {
@@ -271,40 +273,83 @@ function ResumenYaris({ userId, days }: { userId: string; days: number }) {
   );
 }
 
-function Conversaciones({
-  userId,
-  days,
-  period,
-}: {
-  userId: string;
-  days: number;
-  period: PeriodValue;
-}) {
+/** Todo el historial cabe en esta ventana (la bitácora empezó mucho después). */
+const HISTORIAL_DIAS = 3650;
+const PAGINA = 100;
+
+/**
+ * Historial completo de conversaciones de la estudiante con Yaris, del más
+ * reciente al más antiguo, en páginas de 100 con "Cargar más". Solo admins:
+ * `adminYarisLogs` valida el rol en el servidor.
+ */
+function Conversaciones({ userId }: { userId: string }) {
   const [rows, setRows] = useState<YarisLogRow[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [cargandoMas, setCargandoMas] = useState(false);
+  const [hayMas, setHayMas] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [buscar, setBuscar] = useState("");
+  const [consulta, setConsulta] = useState("");
+
+  // Busca al dejar de teclear, sin disparar una consulta por letra.
+  useEffect(() => {
+    const t = window.setTimeout(() => setConsulta(buscar.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [buscar]);
+
+  const pedir = useCallback(
+    (before?: string) =>
+      adminYarisLogs({
+        data: { days: HISTORIAL_DIAS, userId, query: consulta, limit: PAGINA, before },
+      }),
+    [userId, consulta],
+  );
 
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
     if (!cloudEnabled()) {
       setRows([]);
+      setHayMas(false);
       setCargando(false);
       return;
     }
     try {
-      const res = await adminYarisLogs({ data: { days, userId, limit: 200 } });
+      const res = await pedir();
       if ("error" in res) setError(res.error);
-      else setRows(res.rows);
+      else {
+        setRows(res.rows);
+        setHayMas(res.rows.length === PAGINA);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo leer la bitácora.");
     }
     setCargando(false);
-  }, [days, userId]);
+  }, [pedir]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  const cargarMas = async () => {
+    const ultimo = rows[rows.length - 1];
+    if (!ultimo || cargandoMas) return;
+    setCargandoMas(true);
+    try {
+      const res = await pedir(ultimo.created_at);
+      if ("error" in res) setError(res.error);
+      else {
+        setRows((prev) => {
+          const vistos = new Set(prev.map((r) => r.id));
+          return [...prev, ...res.rows.filter((r) => !vistos.has(r.id))];
+        });
+        setHayMas(res.rows.length === PAGINA);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo leer la bitácora.");
+    }
+    setCargandoMas(false);
+  };
 
   if (error)
     return (
@@ -317,20 +362,32 @@ function Conversaciones({
 
   return (
     <div className="adm-stack">
-      <ResumenYaris userId={userId} days={days} />
+      <ResumenYaris userId={userId} days={HISTORIAL_DIAS} />
+      <SearchInput
+        value={buscar}
+        onChange={setBuscar}
+        shortcut={false}
+        label="Buscar en las conversaciones"
+        placeholder="Buscar en preguntas y respuestas…"
+      />
       {cargando ? (
         <SkeletonRows rows={3} />
       ) : rows.length === 0 ? (
         <EmptyState
           icon="chat"
-          title="Sin conversaciones con Yaris"
-          text={`No hay intercambios en ${PERIOD_TEXT[period]}.`}
+          title={consulta ? "Sin coincidencias" : "Sin conversaciones con Yaris"}
+          text={
+            consulta
+              ? `Ningún intercambio contiene «${consulta}».`
+              : "Esta estudiante todavía no ha platicado con Yaris."
+          }
         />
       ) : (
         <>
           <div className="adm-result-line">
             <span>
-              <strong>{rows.length}</strong> intercambios
+              <strong>{rows.length}</strong>
+              {hayMas ? "+" : ""} intercambios · historial completo, del más reciente al más antiguo
             </span>
           </div>
           <div className="adm-stack" style={{ gap: 12 }}>
@@ -346,6 +403,11 @@ function Conversaciones({
                 }
                 actions={
                   <span className="adm-toolbar-row" style={{ gap: 5 }}>
+                    {r.seccion && (
+                      <Pill size="sm" tone="neutral">
+                        {r.seccion}
+                      </Pill>
+                    )}
                     <YarisTags row={r} />
                   </span>
                 }
@@ -370,6 +432,21 @@ function Conversaciones({
               </Panel>
             ))}
           </div>
+          {hayMas ? (
+            <button
+              type="button"
+              className={buttonClass("secondary", "md")}
+              style={{ alignSelf: "center" }}
+              onClick={() => void cargarMas()}
+              disabled={cargandoMas}
+            >
+              {cargandoMas ? "Cargando…" : "Cargar más antiguas"}
+            </button>
+          ) : (
+            <p className="adm-muted" style={{ fontSize: 12.5, textAlign: "center" }}>
+              Inicio del historial.
+            </p>
+          )}
         </>
       )}
     </div>
@@ -524,7 +601,7 @@ export function StudentAudit({ userId }: { userId: string }) {
       title="Auditoría del estudiante"
       subtitle="Cuestionarios respondidos, conversaciones con Yaris y entrevistas RTARI."
       actions={
-        tab !== "rtari" && (
+        tab === "quiz" && (
           <Segmented label="Periodo" value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />
         )
       }
@@ -550,7 +627,7 @@ export function StudentAudit({ userId }: { userId: string }) {
           <Cuestionarios userId={userId} days={days} period={period} />
         </TabPanel>
         <TabPanel idBase="student-audit" id="yaris" active={tab === "yaris"}>
-          <Conversaciones userId={userId} days={days} period={period} />
+          <Conversaciones userId={userId} />
         </TabPanel>
         <TabPanel idBase="student-audit" id="rtari" active={tab === "rtari"}>
           <EntrevistasRtari userId={userId} />

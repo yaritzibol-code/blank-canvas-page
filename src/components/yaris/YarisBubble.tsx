@@ -13,23 +13,33 @@
  * mapa y puede pedir un recorrido con `[[guia:id]]`.
  */
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowUp, Compass, Lifebuoy, MapPin, Sparkle, X } from "@phosphor-icons/react";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { setPresenceActivity } from "@/lib/presence";
-import { canUseAI, logYarisUse, type User } from "@/lib/store";
+import { canUseAI, logYarisUse, updateUser, type User } from "@/lib/store";
 import { hasFreeLeft } from "@/lib/store/free-quota";
 import { toHistory, useYarisStream } from "@/lib/yaris-ask";
 import { sanitizeHtml, yarisToHtml } from "@/lib/yaris-format";
 import {
   GUIDE_BY_ID,
   OPEN_YARIS_EVENT,
-  extractGuideTag,
   matchGuide,
   startGuide,
   type Guide,
 } from "@/lib/yaris-guide";
+import {
+  actionLabel,
+  extractActions,
+  matchAonRequest,
+  requestAonOpen,
+  type YarisAction,
+} from "@/lib/yaris-actions";
+import { buildYarisSnapshot, currentPageContext } from "@/lib/yaris-snapshot";
 import { YarisFace } from "./YarisFace";
+import { YarisTransmission } from "./YarisTransmission";
 import type { YarisEmotion } from "@/lib/yaris-emotion";
 import "./yaris.css";
 
@@ -38,6 +48,8 @@ type Msg = {
   /** HTML saneado para Yaris; texto plano para la persona. */
   text: string;
   guide?: Guide | null;
+  /** Acciones que Yaris propone (abrir ejercicio, ir a pantalla, ajustes). */
+  actions?: YarisAction[];
   streaming?: boolean;
   /** Mensaje creado aquí (no por la IA): no se manda como turno del modelo. */
   local?: boolean;
@@ -139,6 +151,37 @@ export function YarisBubble({
     window.setTimeout(() => startGuide(guide.id), 260);
   };
 
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  /** Ejecuta una acción de Yaris. Solo existen las de `yaris-actions`. */
+  const runAction = (a: YarisAction) => {
+    switch (a.kind) {
+      case "guia":
+        takeMe(a.guide);
+        return;
+      case "aon":
+        onOpenChange(false);
+        requestAonOpen({ exercise: a.exercise, mode: a.mode });
+        if (!location.pathname.startsWith("/dashboard/aon"))
+          void navigate({ to: "/dashboard/aon" });
+        return;
+      case "ir":
+        onOpenChange(false);
+        void navigate({ to: a.path as "/dashboard" });
+        return;
+      case "tono":
+        if (user) updateUser(user.id, { yarisTono: a.value });
+        say(
+          `Listo, desde ahora te hablo en tono <b>${a.value === "amiga" ? "Amiga Yaris" : a.value}</b>.`,
+        );
+        return;
+      case "largo":
+        if (user) updateUser(user.id, { yarisLargo: a.value });
+        say(`Hecho: mis respuestas serán <b>${a.value}s</b>.`);
+        return;
+    }
+  };
+
   async function send(raw?: string) {
     const text = (raw ?? input).trim();
     if (!text || busy) return;
@@ -146,7 +189,16 @@ export function YarisBubble({
     const withUser: Msg[] = [...messagesRef.current, { from: "user", text }];
     setMessages(withUser);
 
-    // 1) Mapa local de la plataforma.
+    // 1) Atajo directo: «ábreme la práctica de Memoria».
+    const direct = matchAonRequest(text);
+    if (direct) {
+      feel("guina");
+      say(`¡Va! Te abro <b>${actionLabel(direct).replace(/^Abrir /, "")}</b>. 👇`);
+      window.setTimeout(() => runAction(direct), 1100);
+      return;
+    }
+
+    // 2) Mapa local de la plataforma.
     const hit = matchGuide(text);
     if (hit?.kind === "guide") {
       feel(hit.navigate ? "guina" : "explica");
@@ -191,14 +243,19 @@ export function YarisBubble({
       let plain = "";
       const answer = await streamYaris({
         history,
-        ctx: { materiaName: "Ayuda de la plataforma FlightPath", platformHelp: true },
+        ctx: {
+          materiaName: "Ayuda de la plataforma FlightPath",
+          platformHelp: true,
+          userSnapshot: buildYarisSnapshot(user, queryClient),
+          pageContext: currentPageContext(),
+        },
         onEmotion: (e) => {
           felt = e;
           feel(e);
         },
         onDelta: (chunk) => {
           plain += chunk;
-          const html = extractGuideTag(yarisToHtml(plain)).html;
+          const html = extractActions(yarisToHtml(plain)).html;
           setMessages((m) => {
             const copy = [...m];
             if (copy[slot]) copy[slot] = { ...copy[slot], text: html, streaming: true };
@@ -207,12 +264,15 @@ export function YarisBubble({
         },
       });
       if (!felt) feel(answer.emotion ?? "explica");
-      const { html, guide } = extractGuideTag(answer.text);
+      const { html, actions } = extractActions(answer.text);
       setMessages((m) => {
         const copy = [...m];
-        if (copy[slot]) copy[slot] = { from: "yaris", text: html, guide };
+        if (copy[slot]) copy[slot] = { from: "yaris", text: html, actions };
         return copy;
       });
+      // Si la persona pidió que lo hiciera («ábreme…», «llévame…»), Yaris lo hace sola.
+      const auto = actions.find((x) => x.auto);
+      if (auto) window.setTimeout(() => runAction(auto), 1500);
     } finally {
       setBusy(false);
     }
@@ -249,14 +309,15 @@ export function YarisBubble({
               )}
             </AnimatePresence>
             <button
-              className="yb-fab"
+              className="yb-fab ytx-fab-host"
               data-yaris-bubble
               aria-label="Abrir ayuda de Yaris"
               onClick={() => onOpenChange(true)}
             >
               <span className="yb-fab-halo" aria-hidden="true" />
-              <YarisAvatar size={54} />
-              <span className="yb-fab-dot" aria-hidden="true" />
+              <YarisTransmission variant="compact">
+                <YarisAvatar size={54} />
+              </YarisTransmission>
             </button>
           </motion.div>
         )}
@@ -283,7 +344,9 @@ export function YarisBubble({
               transition={{ type: "spring", stiffness: 280, damping: 28 }}
             >
               <header className="yb-head">
-                <YarisFace emotion={mood.e} playKey={mood.k} className="yb-head-art" />
+                <YarisTransmission emotion={mood.e} playKey={mood.k} className="yb-head-art">
+                  <YarisFace emotion={mood.e} playKey={mood.k} />
+                </YarisTransmission>
                 <div>
                   <small>
                     <i /> EN LÍNEA · AYUDA FLIGHTPATH
@@ -385,6 +448,13 @@ export function YarisBubble({
                             Muéstrame dónde está {m.guide.label}
                           </button>
                         )}
+                        {!m.streaming &&
+                          m.actions?.map((a, k) => (
+                            <button key={k} className="yb-take" onClick={() => runAction(a)}>
+                              <MapPin size={16} weight="fill" />
+                              {actionLabel(a)}
+                            </button>
+                          ))}
                       </div>
                     </motion.div>
                   ),

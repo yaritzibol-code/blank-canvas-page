@@ -5,6 +5,7 @@
  * feedback, con opción de saltar (cuenta como omitida). Teclas 1-4 responden.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sfx } from "@/lib/app-sfx";
 import { buildCalcItem, calcTopicLabel, type CalcItem } from "@/modules/compass/calculo";
 import { scoreCalc } from "@/modules/compass/scoring";
 import type { CompassResult, CompassRunConfig } from "@/modules/compass/types";
@@ -134,6 +135,7 @@ export function CalculoGame({ cfg, onFinish, onQuit }: Props) {
     if (picked !== null) return;
     registerAnswer(i);
     if (esPractica) {
+      sfx.answer(i === item.correctIndex);
       setPicked(i);
       return;
     }
