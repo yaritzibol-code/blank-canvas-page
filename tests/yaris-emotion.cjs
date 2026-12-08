@@ -13,7 +13,7 @@ const { extractEmotion, normalizeEmotion, createEmotionStreamFilter, YARIS_EMOTI
 
 // Cada emoción tiene sus archivos.
 for (const e of YARIS_EMOTIONS) {
-  for (const f of [`${e}.mp4`, `${e}.webp`, `${e}-cara.webp`]) {
+  for (const f of [`${e}-alpha.mp4`, `${e}.webp`, `${e}-cara.webp`]) {
     assert.ok(fs.existsSync(path.join(__dirname, "../public/yaris", f)), `falta public/yaris/${f}`);
   }
 }

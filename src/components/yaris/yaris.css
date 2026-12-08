@@ -1064,15 +1064,16 @@
 }
 
 /* ── Yaris en video (YarisFace) ──────────────────────────────────────── */
+/* Yaris va recortada (fondo transparente): el marco lo pone quien la usa. */
 .yf {
   position: relative;
   display: block;
   overflow: hidden;
-  background: #7f7f7f;
+  background: transparent;
   flex-shrink: 0;
 }
 .yf > img,
-.yf > video {
+.yf > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1080,8 +1081,16 @@
   object-fit: cover;
   display: block;
 }
+.yf > canvas {
+  transition: opacity 0.2s ease;
+}
+/* El video con alfa apilado solo alimenta al canvas: nunca se ve. */
 .yf > video {
-  transition: opacity 0.25s ease;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 .yf-chat-head {
   border-radius: 10px;
