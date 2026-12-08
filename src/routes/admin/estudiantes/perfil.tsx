@@ -5,6 +5,7 @@ import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import {
   AdminShell,
   activityVisual,
+  cardStyle,
   Flash,
   fmtDate,
   fmtDateTime,
@@ -53,6 +54,7 @@ import { subsNotice, useAdminSubscriptions } from "@/components/admin/use-admin-
 import { StripeCancelOption, useStripeCancel } from "@/components/admin/StripeCancelOption";
 import { AccessActionsMenu } from "@/components/admin/AccessActions";
 import { StudentStripeEvents } from "@/components/admin/StudentStripeEvents";
+import { CompassLogCard } from "@/components/compass/CompassLogCard";
 import {
   adminAccessStatusFor,
   ACCESS_STATUS_LABEL,
@@ -344,7 +346,7 @@ function StudentProfile({ student }: { student: User }) {
       dx
         ? buildTimeline(dx, dossierNames)
             .filter((e) => e.kind !== "paginas" && e.kind !== "fp")
-            .slice(0, 5)
+            .slice(0, 6)
         : null,
     [dx, dossierNames],
   );
@@ -1182,6 +1184,7 @@ function StudentProfile({ student }: { student: User }) {
               <Panel
                 icon="clock"
                 title="Actividad reciente"
+                subtitle="Últimos 6 eventos."
                 actions={
                   <button
                     type="button"
@@ -1193,7 +1196,7 @@ function StudentProfile({ student }: { student: User }) {
                   </button>
                 }
               >
-                <Timeline items={activityItems.slice(0, 4)} />
+                <Timeline items={activityItems.slice(0, 6)} />
               </Panel>
             </div>
           </div>
@@ -1274,6 +1277,14 @@ function StudentProfile({ student }: { student: User }) {
               ]}
             />
           </Panel>
+
+          {/* Perfil de aptitudes COMPASS (radar, score por módulo y bitácora). Las
+              sesiones de otra cuenta llegan con el expediente; mientras carga (o
+              en demo) se usa el store local, como antes. `adm-compass-host` adapta
+              sus colores al tema oscuro del panel. */}
+          <div className="adm-compass-host">
+            <CompassLogCard userId={student.id} sessions={dx?.compass} style={{ ...cardStyle }} />
+          </div>
         </div>
       </TabPanel>
 

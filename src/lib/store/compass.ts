@@ -96,11 +96,11 @@ export function saveCompassSession(input: {
 }
 
 /** Sesiones comparables entre sí: mismo módulo, modo y versiones de motor/scoring. */
-function comparable(
-  sessions: CompassSessionRecord[],
+function comparable<T extends CompassStatsSession>(
+  sessions: T[],
   moduleId: CompassModuleId,
   mode?: CompassMode,
-): CompassSessionRecord[] {
+): T[] {
   return sessions.filter(
     (s) =>
       s.moduleId === moduleId &&
@@ -128,8 +128,32 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+/** Sesión con los campos que usan las estadísticas (sin input/raw/seed). */
+type CompassStatsSession = Pick<
+  CompassSessionRecord,
+  | "moduleId"
+  | "mode"
+  | "level"
+  | "score"
+  | "date"
+  | "durationSec"
+  | "moduleVersion"
+  | "scoringVersion"
+>;
+
 export function compassModuleStats(userId: string, moduleId: CompassModuleId): CompassModuleStats {
-  const all = comparable(getCompassSessions(userId), moduleId); // ya ordenadas desc
+  return compassModuleStatsFrom(getCompassSessions(userId), moduleId);
+}
+
+/**
+ * Igual que `compassModuleStats`, pero sobre una lista ya cargada (p. ej. la
+ * que el expediente admin lee del servidor para otra cuenta). Orden desc.
+ */
+export function compassModuleStatsFrom(
+  sessions: CompassStatsSession[],
+  moduleId: CompassModuleId,
+): CompassModuleStats {
+  const all = comparable(sessions, moduleId); // ya ordenadas desc
   const scores = all.map((s) => s.score);
   const last = all[0] ?? null;
 
@@ -174,7 +198,11 @@ export interface CompassProfile {
 const MODULE_IDS: CompassModuleId[] = COMPASS_MODULES.map((m) => m.id);
 
 export function compassProfile(userId: string): CompassProfile {
-  const sessions = getCompassSessions(userId);
+  return compassProfileFrom(getCompassSessions(userId));
+}
+
+/** Igual que `compassProfile`, sobre una lista ya cargada (orden desc). */
+export function compassProfileFrom(sessions: CompassStatsSession[]): CompassProfile {
   const porModulo = {} as Record<CompassModuleId, number | null>;
   for (const id of MODULE_IDS) {
     const recent = comparable(sessions, id)

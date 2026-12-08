@@ -175,7 +175,7 @@ function AdminSoportePage() {
 
   return (
     <AdminShell
-      title="Soporte y feedback"
+      title="Bandeja"
       active="soporte"
       maxWidth={1180}
       description="Reportes y comentarios de las estudiantes, del más reciente al más antiguo. Abre uno para leerlo completo, responderle a la alumna y dejar notas internas."

@@ -181,7 +181,12 @@ export function AccessActionsMenu({
               ? buttonClass("secondary", size, "adm-access-trigger")
               : cx("adm-icon-btn", size === "sm" && "is-sm", "adm-access-trigger")
           }
-          aria-label={`Acciones de acceso de ${name}`}
+          // El nombre accesible empieza con el texto visible ("Más"), WCAG 2.5.3.
+          aria-label={
+            triggerLabel
+              ? `${triggerLabel} acciones de acceso de ${name}`
+              : `Acciones de acceso de ${name}`
+          }
           title="Acciones de acceso"
         >
           {triggerLabel && <span>{triggerLabel}</span>}

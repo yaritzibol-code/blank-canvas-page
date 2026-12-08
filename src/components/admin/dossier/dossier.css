@@ -319,6 +319,13 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Fila de KPIs dentro de una sección (resumen de Yaris, voz RTARI). */
+.adm-dx-subkpis {
+  margin-bottom: 12px;
+}
+.adm-dx-subkpis .adm-kpi-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
 
 /* ───────── Tiempo por página ───────── */
 .adm-dx-pages {

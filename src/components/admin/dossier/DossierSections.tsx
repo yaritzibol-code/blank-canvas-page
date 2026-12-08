@@ -4,7 +4,7 @@
  * detalle en el mismo cajón (`onOpen(id, lista)`), así anterior/siguiente
  * recorre la lista desde la que se abrió.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import {
   clip,
@@ -30,12 +30,18 @@ import {
   EmptyState,
   ErrorState,
   FilterChip,
+  KpiGrid,
+  KpiTile,
   Panel,
+  Pill,
   SearchInput,
   Segmented,
   SkeletonRows,
 } from "../ui";
-import { agrupar, BucketBars, YarisTags } from "../ui-extra-audit";
+import { agrupar, BucketBars, fechaCompacta, fechaHora, YarisTags } from "../ui-extra-audit";
+import { adminYarisUsage, type YarisUsageSummary } from "@/lib/audit.functions";
+import { adminRtariGrabaciones, type AdminRtariGrabacion } from "@/lib/admin.functions";
+import { cloudEnabled } from "@/lib/store/cloud";
 import { EntryButton, KIND_ORDER, KIND_VISUAL, ScoreChip } from "./shared";
 import type { YarisPages } from "./use-yaris-pages";
 
@@ -534,11 +540,68 @@ const EX_MODULES: { id: ExModule; label: string }[] = [
   { id: "rtari", label: "RTARI" },
 ];
 
+/**
+ * Minutos hablados y costo real de voz de las entrevistas RTARI (todo el
+ * historial), con `adminRtariGrabaciones`. Es opcional: si falla, no se muestra.
+ */
+function RtariVoiceKpis({ userId }: { userId: string }) {
+  const [rows, setRows] = useState<AdminRtariGrabacion[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    if (!cloudEnabled()) return;
+    void adminRtariGrabaciones({ data: { userId } })
+      .then((r) => {
+        if (alive && !("error" in r)) setRows(r);
+      })
+      .catch(() => {
+        /* opcional */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+  if (!rows || rows.length === 0) return null;
+  const minutos = rows.reduce((a, f) => a + f.duration_sec, 0) / 60;
+  const costo = rows.reduce((a, f) => a + (f.cost_usd ?? 0), 0);
+  return (
+    <div className="adm-dx-subkpis" aria-label="Uso de voz RTARI (todo el historial)">
+      <KpiGrid compact>
+        <KpiTile
+          compact
+          icon="audio"
+          tone="gold"
+          label="Entrevistas grabadas"
+          value={rows.length}
+          hint="Todo el historial"
+        />
+        <KpiTile
+          compact
+          icon="timer"
+          tone="info"
+          label="Minutos hablados"
+          value={minutos.toFixed(1)}
+        />
+        <KpiTile
+          compact
+          icon="stats"
+          tone="neutral"
+          label="Costo real de voz"
+          value={costo > 0 ? `US$${costo.toFixed(2)}` : "—"}
+          hint={costo > 0 ? undefined : "Sin registro"}
+        />
+      </KpiGrid>
+    </div>
+  );
+}
+
 export function ExercisesPanel({
+  userId,
   entries,
   onOpen,
   selectedId,
 }: {
+  userId: string;
   entries: DossierEntry[];
   onOpen: OpenEntry;
   selectedId: string | null;
@@ -566,6 +629,7 @@ export function ExercisesPanel({
         />
       }
     >
+      {mod === "rtari" && <RtariVoiceKpis userId={userId} />}
       <ExerciseList
         key={mod}
         rows={rows}
@@ -647,7 +711,92 @@ export function QuizzesPanel({
 
 /* ───────────────────────── Yaris ───────────────────────── */
 
+/**
+ * Resumen de uso de Yaris en el periodo (`adminYarisUsage`): intercambios,
+ * llamadas al modelo, modo socrático, tokens, errores, último uso y uso por
+ * sección. Es opcional: sin él se muestra solo la lista de conversaciones.
+ */
+function YarisUsageKpis({ userId, days }: { userId: string; days: number }) {
+  const [sum, setSum] = useState<YarisUsageSummary | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setSum(null);
+    if (!cloudEnabled()) return;
+    void adminYarisUsage({ data: { userId, days } })
+      .then((res) => {
+        if (alive && !("error" in res)) setSum(res);
+      })
+      .catch(() => {
+        /* opcional */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId, days]);
+  if (!sum) return null;
+  return (
+    <div className="adm-dx-subkpis" aria-label="Resumen de uso de Yaris en el periodo">
+      <KpiGrid compact>
+        <KpiTile compact icon="chat" tone="gold" label="Intercambios" value={sum.conversaciones} />
+        <KpiTile compact icon="bolt" tone="info" label="Llamadas al modelo" value={sum.llamadas} />
+        <KpiTile
+          compact
+          icon="lightbulb"
+          tone="gold"
+          label="Modo socrático"
+          value={sum.socratico}
+        />
+        <KpiTile
+          compact
+          icon="stats"
+          tone="neutral"
+          label="Tokens"
+          value={sum.tokens.toLocaleString("es-MX")}
+        />
+        <KpiTile
+          compact
+          icon="alert"
+          tone={sum.errores > 0 ? "danger" : "success"}
+          label="Errores"
+          value={sum.errores}
+        />
+        <KpiTile
+          compact
+          icon="clock"
+          tone="neutral"
+          label="Último uso"
+          value={
+            <span style={{ fontSize: 15 }}>{sum.ultimo ? fechaCompacta(sum.ultimo) : "—"}</span>
+          }
+          title={sum.ultimo ? fechaHora(sum.ultimo) : undefined}
+        />
+      </KpiGrid>
+      {sum.porSeccion.length > 0 && (
+        <div
+          className="adm-toolbar-row"
+          style={{ gap: 6, marginTop: 10 }}
+          aria-label="Uso por sección"
+        >
+          {sum.porSeccion.map((x) => (
+            <Pill key={x.seccion} size="sm" tone="neutral">
+              {x.seccion} · <span className="adm-num">{x.total}</span>
+            </Pill>
+          ))}
+        </div>
+      )}
+      {sum.sinTranscripcion > 0 && (
+        <p className="adm-muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+          {sum.sinTranscripcion} usos de IA sin transcripción (anteriores a la bitácora o de
+          análisis de Pathy).
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function YarisPanel({
+  userId,
+  usageDays,
   entries,
   pages,
   search,
@@ -656,6 +805,9 @@ export function YarisPanel({
   onOpen,
   selectedId,
 }: {
+  userId: string;
+  /** Ventana del resumen de uso (sigue el periodo del expediente). */
+  usageDays: number;
   /** Entradas de Yaris de la lista paginada (sin búsqueda). */
   entries: DossierEntry[];
   pages: YarisPages;
@@ -680,6 +832,7 @@ export function YarisPanel({
       subtitle="Qué preguntó y qué le respondió la tutora. Se cargan por páginas, de la más reciente a la más antigua."
     >
       <div className="adm-stack" style={{ gap: 12 }}>
+        <YarisUsageKpis userId={userId} days={usageDays} />
         <SearchInput
           value={q}
           onChange={onQ}

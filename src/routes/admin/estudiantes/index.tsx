@@ -492,11 +492,6 @@ function AdminEstudiantesPage() {
       active="estudiantes"
       maxWidth={1320}
       description="Busca a cualquier estudiante, filtra por plan con un clic y abre su vista rápida sin salir de la lista."
-      actions={
-        <Link to="/admin/estudiantes/vencimientos" className={buttonClass("secondary")}>
-          <Icon n="shield" size={16} /> Vencimientos
-        </Link>
-      }
     >
       <Flash flash={flash} />
       <div className="adm-stack">
@@ -690,7 +685,21 @@ function AdminEstudiantesPage() {
                       </span>
                     </span>
                   </span>
-                  <Icon n="chevR" size={16} color="#8fa3c2" />
+                  {/* Mismo menú "⋯" que la fila de escritorio. El clic (también el de
+                      los elementos del menú, que burbujean por el portal) no abre
+                      la vista rápida de la tarjeta. */}
+                  <span
+                    className="adm-card-row-menu"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <AccessActionsMenu
+                      user={r.u}
+                      {...access.handlersFor(r.u)}
+                      onChangePlan={() => setOpenId(r.u.id)}
+                      profileId={undefined}
+                    />
+                  </span>
                 </div>
                 <div className="adm-card-row-meta">
                   <SegmentBadge k={r.k} />

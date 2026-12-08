@@ -287,11 +287,6 @@ function AdminAccesosPage() {
       active="accesos"
       maxWidth={1320}
       description="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Extender y activar cambian solo el acceso guardado en el perfil; al pausar o cancelar puedes cancelar también la suscripción de Stripe (la casilla aparece si tiene una)."
-      actions={
-        <Link to="/admin/estudiantes" className={buttonClass("secondary")}>
-          <Icon n="users" size={16} /> Lista de estudiantes
-        </Link>
-      }
     >
       <Flash flash={flash} />
       <div className="adm-stack">

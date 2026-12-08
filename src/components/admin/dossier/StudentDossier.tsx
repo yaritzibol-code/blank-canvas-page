@@ -552,7 +552,12 @@ export function DossierView({
         </DossierSection>
 
         <DossierSection id="ejercicios">
-          <ExercisesPanel entries={inPeriod} onOpen={open} selectedId={selectedId} />
+          <ExercisesPanel
+            userId={userId}
+            entries={inPeriod}
+            onOpen={open}
+            selectedId={selectedId}
+          />
         </DossierSection>
 
         <DossierSection id="cuestionarios">
@@ -561,6 +566,8 @@ export function DossierView({
 
         <DossierSection id="yaris">
           <YarisPanel
+            userId={userId}
+            usageDays={period === "todo" ? 3650 : Number(period)}
             entries={yarisEntries}
             pages={yaris}
             search={{ entries: searchEntries, pages: yarisSearch }}

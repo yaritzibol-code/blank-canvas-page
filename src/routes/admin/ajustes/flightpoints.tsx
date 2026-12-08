@@ -59,9 +59,9 @@ export const Route = createFileRoute("/admin/ajustes/flightpoints")({
   }),
   head: () => ({
     meta: [
-      { title: "Gamificación — Admin FlightPath" },
+      { title: "FlightPoints (gamificación) — Admin FlightPath" },
       { name: "description", content: "Reglas, economía y auditoría del sistema de FlightPoints." },
-      { property: "og:title", content: "Gamificación — Admin FlightPath" },
+      { property: "og:title", content: "FlightPoints (gamificación) — Admin FlightPath" },
       { property: "og:description", content: "Panel interno de FlightPoints." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -321,7 +321,7 @@ function GamificacionPage() {
 
   return (
     <AdminShell
-      title="Gamificación"
+      title="FlightPoints"
       active="gamificacion"
       maxWidth={1240}
       description="FlightPoints: cuánto vale cada actividad, cómo se mueve la economía, quién lidera y qué comportamientos raros detecta el sistema. Cambiar un monto no reescribe el pasado: cada transacción guarda la regla con la que se otorgó."

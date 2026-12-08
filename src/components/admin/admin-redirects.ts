@@ -16,6 +16,12 @@ export interface AdminRedirect {
   to: string;
   /** Qué era: para el test y para documentar. */
   label: string;
+  /**
+   * Anclas de la pantalla vieja que se mudaron a OTRA pantalla:
+   * `"ancla-vieja": "/ruta/nueva#ancla-nueva"`. Las demás anclas se conservan
+   * tal cual en `to`.
+   */
+  hashes?: Readonly<Record<string, string>>;
 }
 
 export const ADMIN_REDIRECTS = [
@@ -52,7 +58,18 @@ export const ADMIN_REDIRECTS = [
   { from: "/admin/banco", to: "/admin/contenido/banco", label: "Banco de preguntas" },
   { from: "/admin/contenido", to: "/admin/contenido/clases", label: "Clases y materiales" },
   { from: "/admin/gamificacion", to: "/admin/ajustes/flightpoints", label: "Gamificación" },
-  { from: "/admin/configuracion", to: "/admin/ajustes", label: "Configuración interna" },
+  {
+    from: "/admin/configuracion",
+    to: "/admin/ajustes",
+    label: "Configuración interna",
+    // Identidad, mensajes y operación siguen en Ajustes con la misma ancla;
+    // estas secciones se mudaron junto a lo que controlan.
+    hashes: {
+      "cfg-recordatorios": "/admin/comunicacion/whatsapp#wa-sugeridos",
+      "cfg-ia": "/admin/yaris/consumo#cfg-ia",
+      "cfg-soporte": "/admin/comunicacion#cfg-soporte",
+    },
+  },
 ] as const satisfies readonly AdminRedirect[];
 
 export type AdminRedirectFrom = (typeof ADMIN_REDIRECTS)[number]["from"];
@@ -61,6 +78,41 @@ export function adminRedirectTarget(from: AdminRedirectFrom): string {
   const hit = ADMIN_REDIRECTS.find((r) => r.from === from);
   if (!hit) throw new Error(`Sin redirección para ${from}`);
   return hit.to;
+}
+
+/**
+ * Destino de una ruta vieja para un ancla dada (con o sin `#`): la ruta y el
+ * ancla nuevas si esa sección se mudó (`hashes`), o `to` con la misma ancla.
+ */
+export function adminRedirectHashTarget(
+  from: AdminRedirectFrom,
+  hash: string | undefined,
+): { to: string; hash: string | undefined } {
+  const hit = ADMIN_REDIRECTS.find((r) => r.from === from) as AdminRedirect | undefined;
+  if (!hit) throw new Error(`Sin redirección para ${from}`);
+  const h = (hash ?? "").replace(/^#/, "");
+  const moved = h ? hit.hashes?.[h] : undefined;
+  if (moved) {
+    const [to, nh] = moved.split("#");
+    return { to, hash: nh || undefined };
+  }
+  return { to: hit.to, hash: h || undefined };
+}
+
+/**
+ * Para la pantalla canónica `path`: si `hash` es un ancla vieja que se mudó a
+ * otra pantalla, la URL nueva (`/ruta#ancla`); si no, `null`. Hace falta en el
+ * cliente porque el ancla no viaja al servidor: al abrir
+ * `/admin/configuracion#cfg-recordatorios` en una pestaña nueva, el servidor
+ * redirige a `/admin/ajustes` y el navegador conserva `#cfg-recordatorios`.
+ */
+export function movedHashUrl(path: string, hash: string | undefined): string | null {
+  const h = (hash ?? "").replace(/^#/, "");
+  if (!h) return null;
+  for (const r of ADMIN_REDIRECTS as readonly AdminRedirect[]) {
+    if (r.to === path && r.hashes?.[h]) return r.hashes[h];
+  }
+  return null;
 }
 
 /**
@@ -84,11 +136,12 @@ export function canonicalAdminUrl(url: string): string | null {
     );
     const hit = re.exec(path);
     if (!hit) continue;
-    let to: string = r.to;
+    const dest = adminRedirectHashTarget(r.from, m[3]);
+    let to: string = dest.to;
     names.forEach((n, i) => {
       to = to.replace(`$${n}`, hit[i + 1]);
     });
-    return to + (m[2] ?? "") + (m[3] ?? "");
+    return to + (m[2] ?? "") + (dest.hash ? `#${dest.hash}` : "");
   }
   return null;
 }

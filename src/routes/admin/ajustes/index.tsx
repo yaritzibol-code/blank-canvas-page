@@ -1,8 +1,9 @@
 /** Panel Admin — Configuración interna (PRD 9.12). */
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
+import { movedHashUrl } from "@/components/admin/admin-redirects";
 import {
   buttonClass,
   ConfirmDialog,
@@ -119,6 +120,16 @@ const EN_OTROS_MODULOS: { label: string; where: string; to: string; hash?: strin
 ];
 
 function AdminConfiguracionPage() {
+  // Enlaces guardados a secciones que se mudaron (p. ej.
+  // /admin/configuracion#cfg-recordatorios): el servidor no ve el ancla, así
+  // que se corrige aquí, ya en el navegador.
+  const navigate = useNavigate();
+  useEffect(() => {
+    const dest = movedHashUrl("/admin/ajustes", window.location.hash);
+    if (!dest) return;
+    const [to, hash] = dest.split("#");
+    void navigate({ to: to as "/admin", hash, replace: true });
+  }, [navigate]);
   const { flash, showFlash } = useFlash();
   const [cfg, setCfg] = useState<InternalConfig>(() => getConfig());
   // Lo último guardado: base para "sin guardar", descartar y confirmar.
@@ -229,7 +240,7 @@ function AdminConfiguracionPage() {
 
   return (
     <AdminShell
-      title="Ajustes generales"
+      title="General"
       active="configuracion"
       maxWidth={1180}
       description="Ajustes generales de FlightPath: identidad, mensajes, parámetros del simulador y accesos de prueba. Los cambios se aplican al guardar; precios y promoción se leen de Stripe y del código, por eso aquí solo se consultan. IA, recordatorios y respuesta de soporte se editan en su módulo."

@@ -17,9 +17,13 @@ function load(file) {
   return mod.exports;
 }
 
-const { ADMIN_REDIRECTS, adminRedirectTarget, canonicalAdminUrl } = load(
-  "src/components/admin/admin-redirects.ts",
-);
+const {
+  ADMIN_REDIRECTS,
+  adminRedirectTarget,
+  adminRedirectHashTarget,
+  canonicalAdminUrl,
+  movedHashUrl,
+} = load("src/components/admin/admin-redirects.ts");
 
 /* ───────── 1. El mapa es el de la auditoría (§8) ───────── */
 const EXPECTED = {
@@ -93,7 +97,8 @@ const helper = read("src/components/admin/admin-redirect-route.ts");
 for (const needle of [
   "params: params",
   "search: location.search",
-  "hash: location.hash",
+  "adminRedirectHashTarget(from, location.hash)",
+  "hash: dest.hash",
   "throw redirect(",
 ]) {
   assert.ok(helper.includes(needle), `admin-redirect-route.ts usa ${needle}`);
@@ -118,6 +123,53 @@ assert.equal(
   "/admin/ajustes/flightpoints?tab=alertas",
 );
 assert.equal(canonicalAdminUrl("/admin/yaris-chats?q=hola"), "/admin/yaris?q=hola");
+
+/* Anclas de /admin/configuracion que se mudaron a otra pantalla. */
+const MOVED_HASHES = {
+  "cfg-recordatorios": ["/admin/comunicacion/whatsapp", "wa-sugeridos"],
+  "cfg-ia": ["/admin/yaris/consumo", "cfg-ia"],
+  "cfg-soporte": ["/admin/comunicacion", "cfg-soporte"],
+};
+for (const [oldHash, [to, hash]] of Object.entries(MOVED_HASHES)) {
+  assert.deepEqual(
+    { ...adminRedirectHashTarget("/admin/configuracion", `#${oldHash}`) },
+    { to, hash },
+    `#${oldHash} lleva a ${to}#${hash}`,
+  );
+  assert.equal(canonicalAdminUrl(`/admin/configuracion#${oldHash}`), `${to}#${hash}`);
+  // El ancla nueva existe en el código de esa pantalla (o en sus campos compartidos).
+  const screen = read(routeIds.get(to));
+  const fields = read("src/components/admin/config-fields.tsx");
+  assert.ok(
+    screen.includes(`id="${hash}"`) ||
+      (fields.includes(`id="${hash}"`) && screen.includes("config-fields")),
+    `${to} tiene el ancla #${hash}`,
+  );
+}
+// El ancla no llega al servidor: Ajustes corrige en el navegador las que se mudaron.
+for (const [oldHash, [to, hash]] of Object.entries(MOVED_HASHES))
+  assert.equal(movedHashUrl("/admin/ajustes", `#${oldHash}`), `${to}#${hash}`);
+assert.equal(movedHashUrl("/admin/ajustes", "#cfg-identidad"), null);
+assert.equal(movedHashUrl("/admin/ajustes", ""), null);
+assert.ok(
+  read("src/routes/admin/ajustes/index.tsx").includes(
+    'movedHashUrl("/admin/ajustes", window.location.hash)',
+  ),
+  "Ajustes corrige las anclas viejas en el cliente",
+);
+// Las anclas que siguen en Ajustes se conservan.
+assert.equal(
+  canonicalAdminUrl("/admin/configuracion#cfg-identidad"),
+  "/admin/ajustes#cfg-identidad",
+);
+assert.deepEqual(
+  { ...adminRedirectHashTarget("/admin/configuracion", "") },
+  { to: "/admin/ajustes", hash: undefined },
+);
+assert.deepEqual(
+  { ...adminRedirectHashTarget("/admin/gamificacion", "x") },
+  { to: "/admin/ajustes/flightpoints", hash: "x" },
+);
 assert.equal(canonicalAdminUrl("/admin/estudiantes?seg=pro"), null, "lo nuevo no se toca");
 
 /* ───────── 4. Menú, pestañas y enlaces internos usan las URLs nuevas ───────── */

@@ -11,12 +11,15 @@ import { RadarChart } from "./RadarChart";
 import { COMPASS_MODULE_MAP, COMPASS_MODULES } from "@/modules/compass/config";
 import type { CompassMode } from "@/modules/compass/types";
 import {
-  compassModuleStats,
-  compassProfile,
+  compassModuleStatsFrom,
+  compassProfileFrom,
   getCompassSessions,
   useStore,
   type CompassSessionRecord,
 } from "@/lib/store";
+
+/** Sesión que muestra la card (el expediente admin la recibe sin input/raw/seed). */
+type LogSession = Omit<CompassSessionRecord, "input" | "raw" | "seed">;
 
 const LOG_PAGE = 8;
 
@@ -51,16 +54,23 @@ const fmtDur = (sec: number) => {
  */
 export function CompassLogCard({
   userId,
+  sessions,
   verHub = false,
   style,
 }: {
   userId: string;
+  /**
+   * Sesiones ya cargadas (orden desc). El panel admin las pasa para otra
+   * cuenta, cuyos datos no viven en el store local; sin ellas se lee el store.
+   */
+  sessions?: LogSession[];
   verHub?: boolean;
   style?: CSSProperties;
 }) {
-  const perfil = useStore(() => compassProfile(userId));
-  const stats = useStore(() => COMPASS_MODULES.map((m) => compassModuleStats(userId, m.id)));
-  const sesiones = useStore(() => getCompassSessions(userId));
+  const locales = useStore(() => getCompassSessions(userId));
+  const sesiones: LogSession[] = sessions ?? locales;
+  const perfil = compassProfileFrom(sesiones);
+  const stats = COMPASS_MODULES.map((m) => compassModuleStatsFrom(sesiones, m.id));
   const [verTodas, setVerTodas] = useState(false);
 
   const visibles = verTodas ? sesiones.slice(0, 40) : sesiones.slice(0, LOG_PAGE);
@@ -318,7 +328,7 @@ const pillStyle: CSSProperties = {
   color: "var(--fd-text, #163D70)",
 };
 
-function SessionRow({ s }: { s: CompassSessionRecord }) {
+function SessionRow({ s }: { s: LogSession }) {
   const def = COMPASS_MODULE_MAP[s.moduleId];
   const mode = MODE_STYLE[s.mode];
   const td: CSSProperties = {

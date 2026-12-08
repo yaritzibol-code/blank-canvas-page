@@ -263,7 +263,7 @@ const AJUSTES: AdminModule = {
       key: "configuracion",
       label: "General",
       path: "/admin/ajustes",
-      keywords: ["configuración interna", "precios", "mensajes", "parámetros"],
+      keywords: ["ajustes generales", "configuración interna", "precios", "mensajes", "parámetros"],
     },
     {
       key: "gamificacion",

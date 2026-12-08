@@ -34,7 +34,7 @@ import { adminPresenciaReciente, type PresenciaRecienteRow } from "@/lib/admin.f
 export const Route = createFileRoute("/admin/estudiantes/en-vivo")({
   component: UsuariosActivosPage,
   head: () => ({
-    meta: [{ title: "Usuarios activos | Panel admin FlightPath" }],
+    meta: [{ title: "En vivo · Usuarios activos | Panel admin FlightPath" }],
   }),
 });
 
@@ -286,7 +286,7 @@ function UsuariosActivosPage() {
 
   return (
     <AdminShell
-      title="Usuarios activos"
+      title="En vivo"
       active="usuarios_activos"
       maxWidth={1240}
       description="Quién está dentro de FlightPath en este momento y en qué pantalla. La lista se actualiza sola; las cuentas admin se cuentan aparte."

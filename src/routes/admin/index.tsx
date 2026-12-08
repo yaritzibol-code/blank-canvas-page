@@ -394,10 +394,12 @@ function AdminHoyPage() {
               <div className="adm-pulse-head">
                 <span className="adm-num adm-pulse-big">{activeToday}</span>
                 <span className="adm-muted">
-                  con estudio hoy · máx. {peak} · {signups14} registros en 14 días
+                  estudiaron hoy (registros de estudio) · máx. {peak} · {signups14}{" "}
+                  {signups14 === 1 ? "cuenta nueva" : "cuentas nuevas"} en 14 días
                 </span>
                 <HelpTip size="sm" label="Qué mide el pulso">
-                  {ACTIVE_DEFINITIONS.estudio} Los registros son cuentas nuevas de estudiante.
+                  {ACTIVE_DEFINITIONS.estudio} No es lo mismo que “Activos hoy”, que cuenta
+                  cualquier acceso. Las cuentas nuevas son registros de estudiante.
                 </HelpTip>
               </div>
               <SparkChart

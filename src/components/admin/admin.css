@@ -2713,17 +2713,61 @@ button.adm-card-row:hover {
     overflow-x: auto;
     margin: 0 -16px;
     padding: 2px 16px 6px;
-    scroll-snap-type: x proximity;
+    scroll-snap-type: x mandatory;
     scroll-padding-inline: 16px;
     scrollbar-width: none;
+    /* Sin barra visible: el borde derecho se desvanece para que se note que
+       hay más tarjetas; el relleno final deja la última fuera del degradado. */
+    padding-right: 40px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
   }
   .adm-rail::-webkit-scrollbar {
     display: none;
   }
   .adm-rail > .adm-kpi {
-    flex: 0 0 148px;
+    flex: 0 0 140px;
     scroll-snap-align: start;
   }
+  /* Al llegar al final ya no hay nada más: se quita el degradado. */
+  @supports (animation-timeline: scroll()) {
+    .adm-rail {
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--adm-rail-fade, 44px)),
+        transparent
+      );
+      mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--adm-rail-fade, 44px)),
+        transparent
+      );
+      animation: adm-rail-fade linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 80% 100%;
+    }
+  }
+}
+@property --adm-rail-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 44px;
+}
+@keyframes adm-rail-fade {
+  to {
+    --adm-rail-fade: 0px;
+  }
+}
+/* CompassLogCard (pensada para el tema claro del estudiante) dentro del panel
+   oscuro: sus variables `--fd-*` toman los colores del admin. */
+.adm-compass-host {
+  --fd-text: var(--adm-text);
+  --fd-muted: var(--adm-text-3);
+  --fd-panel: rgba(255, 255, 255, 0.08);
+  --fd-border: var(--adm-line);
+  --fd-gold: var(--adm-gold);
+  --fd-faint: rgba(184, 197, 218, 0.35);
+  min-width: 0;
 }
 .adm-filter-panel {
   display: grid;

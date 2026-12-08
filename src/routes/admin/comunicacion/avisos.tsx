@@ -365,7 +365,7 @@ function AdminNotificacionesPage() {
 
   return (
     <AdminShell
-      title="Notificaciones"
+      title="Avisos"
       active="notificaciones"
       maxWidth={1240}
       description="Escribe una transmisión para todas las alumnas o para las que elijas, decide cuánto tiempo aparece y mira en vivo cómo les llega. Abajo, el historial con quién ya la recibió."

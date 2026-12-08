@@ -179,7 +179,7 @@ function AuditoriaPage() {
 
   return (
     <AdminShell
-      title="Auditoría de cuestionarios"
+      title="Respuestas"
       active="auditoria"
       maxWidth={1320}
       description="Qué respondió cada estudiante en cuestionarios y simuladores. CIAAC se agrupa por materia y Línea Aérea por manual y capítulo. Abre un intento para revisarlo pregunta por pregunta."
