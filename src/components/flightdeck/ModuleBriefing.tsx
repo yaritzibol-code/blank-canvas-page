@@ -12,55 +12,55 @@ const BRIEFINGS: Record<
     eyebrow: "TU PLAN DE VUELO",
     description:
       "Un camino claro, una lección a la vez. Entiende el porqué y conecta cada concepto con la cabina.",
-    image: "foto-ruta-aprendizaje.jpg",
+    image: "foto-ruta-aprendizaje.webp",
   },
   flashcards: {
     title: "Flashcards",
     eyebrow: "MEMORIA DE VUELO",
     description:
       "Lo que recuerdas hoy, lo dominas mañana. Repasa los conceptos clave de cada materia.",
-    image: "foto-flashcards.jpg",
+    image: "foto-flashcards.webp",
   },
   clases: {
     title: "Clases grabadas",
     eyebrow: "BRIEFING · APRENDIZAJE",
     description:
       "La explicación que necesitas, a tu ritmo. Elige una clase y vuelve a ella cuando quieras.",
-    image: "foto-clase-grabada.jpg",
+    image: "foto-clase-grabada.webp",
   },
   estudiemos: {
     title: "Estudiemos Juntos",
     eyebrow: "TU ESCUADRÓN DE ESTUDIO",
     description: "Ponle rumbo a tu sesión. Pathy organiza tu tiempo y te acompaña paso a paso.",
-    image: "foto-estudiante-cartas.jpg",
+    image: "foto-estudiante-cartas.webp",
   },
   "linea-aerea": {
     title: "Línea Aérea",
     eyebrow: "TU SIGUIENTE ASIENTO",
     description:
       "Los manuales del curso y la guía oficial, en un solo lugar. Refuerza cada fuente antes de tu siguiente vuelo.",
-    image: "foto-piloto-cabina.jpg",
+    image: "foto-piloto-cabina.webp",
   },
   prueba: {
     title: "Ponme a Prueba",
     eyebrow: "DEMUESTRA LO APRENDIDO",
     description:
       "Entender es poder explicarlo. Pon a prueba tus conocimientos y encuentra lo que todavía puedes mejorar.",
-    image: "foto-simulador-laptop.jpg",
+    image: "foto-simulador-laptop.webp",
   },
   rtari: {
     title: "INGLÉS",
     eyebrow: "CONTACTO · INGLÉS AERONÁUTICO",
     description:
       "Tu voz, tu criterio y tu próximo nivel. Entrevista por voz con un sinodal y ejercicios de comprensión, gramática y vocabulario.",
-    image: "foto-piloto-cabina.jpg",
+    image: "foto-piloto-cabina.webp",
   },
   compass: {
     title: "COMPASS",
     eyebrow: "APTITUDES DE VUELO",
     description:
       "Precisión bajo presión. Entrena tu coordinación, memoria, orientación y capacidad de decisión.",
-    image: "foto-aptitudes.jpg",
+    image: "foto-aptitudes.webp",
   },
   aon: {
     title: "AON",
@@ -73,7 +73,7 @@ const BRIEFINGS: Record<
     eyebrow: "TU HANGAR DE CONOCIMIENTO",
     description:
       "Manuales y material de consulta para respaldar cada respuesta. Encuentra tu próxima lectura.",
-    image: "foto-biblioteca.jpg",
+    image: "foto-biblioteca.webp",
   },
   comunidad: {
     title: "Ranking",

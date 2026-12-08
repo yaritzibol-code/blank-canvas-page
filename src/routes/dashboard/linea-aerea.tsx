@@ -961,10 +961,10 @@ const CHAPTER_BANKS: Record<string, { chapters: AtpChapter[]; total: number }> =
 function QuizCards() {
   const [selectedSource, setSelectedSource] = useState("ATP");
   const covers: Record<string, string> = {
-    ATP: "fuente-ATP.jpg",
-    PHAK: "fuente-PHAK.jpg",
-    JEPP: "fuente-Jeppesen.jpg",
-    ANX10: "fuente-Anexo10.jpg",
+    ATP: "fuente-ATP.webp",
+    PHAK: "fuente-PHAK.webp",
+    JEPP: "fuente-Jeppesen.webp",
+    ANX10: "fuente-Anexo10.webp",
   };
   const [picker, setPicker] = useState<string | null>(null);
   const counts = useBankCounts();
@@ -1016,7 +1016,7 @@ function QuizCards() {
             aria-pressed={selectedSource === q.code}
             onClick={() => setSelectedSource(q.code)}
             style={{
-              backgroundImage: `linear-gradient(180deg,#02070f22,#02070feb 80%),url('/flightdeck/${covers[q.code] ?? "foto-biblioteca.jpg"}')`,
+              backgroundImage: `linear-gradient(180deg,#02070f22,#02070feb 80%),url('/flightdeck/${covers[q.code] ?? "foto-biblioteca.webp"}')`,
             }}
           >
             <small>{q.code}</small>
@@ -1031,7 +1031,7 @@ function QuizCards() {
         {/* Guía oficial del proceso */}
         <QuizCard
           dark
-          cover="/flightdeck/foto-piloto-cabina.jpg"
+          cover="/flightdeck/foto-piloto-cabina.webp"
           badge="Preguntas oficiales"
           icon="target"
           titulo={LINEA_AEREA_OFICIAL.titulo}
@@ -1054,7 +1054,7 @@ function QuizCards() {
           return bank ? (
             <QuizCard
               key={q.code}
-              cover={"/flightdeck/" + (covers[q.code] ?? "foto-biblioteca.jpg")}
+              cover={"/flightdeck/" + (covers[q.code] ?? "foto-biblioteca.webp")}
 
               icon={q.icon as FPIconName}
               titulo={q.titulo}
@@ -1074,7 +1074,7 @@ function QuizCards() {
             <QuizCard
               key={q.code}
               badge="Manual del curso"
-              cover={"/flightdeck/" + (covers[q.code] ?? "foto-biblioteca.jpg")}
+              cover={"/flightdeck/" + (covers[q.code] ?? "foto-biblioteca.webp")}
               icon={q.icon as FPIconName}
               titulo={q.titulo}
               descripcion={q.descripcion}

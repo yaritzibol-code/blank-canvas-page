@@ -5,7 +5,7 @@ export function QuestionFrame({ children }: { children: ReactNode }) {
   return (
     <div
       className="fd-shell fd-question-session"
-      style={{ "--fd-world": 'url("/flightdeck/aeropuerto-MEX.jpg")' } as CSSProperties}
+      style={{ "--fd-world": 'url("/flightdeck/aeropuerto-MEX.webp")' } as CSSProperties}
     >
       {children}
     </div>

@@ -33,12 +33,7 @@ function DashboardLayout() {
   useEffect(() => {
     if (ready && !isLearningPath) restoreLearningPathScroll();
   }, [ready, isLearningPath, location.pathname]);
-  if (!ready)
-    return (
-      <div className="fd-loading" role="status">
-        Preparando tu cabina…
-      </div>
-    );
+  if (!ready) return <CabinLoading />;
   return (
     <TimerProvider>
       <StudySessionProvider>
@@ -79,5 +74,44 @@ function DashboardLayout() {
         </div>
       </StudySessionProvider>
     </TimerProvider>
+  );
+}
+
+/**
+ * Pantalla de carga del dashboard. Si la sesión tarda demasiado en quedar
+ * lista (red lenta, sesión vencida), ofrece reintentar en vez de girar para
+ * siempre.
+ */
+function CabinLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="fd-loading" role="status">
+      {slow ? (
+        <div className="fd-loading-slow">
+          <p>Está tardando más de lo normal en preparar tu cabina.</p>
+          <div className="fd-loading-actions">
+            <button type="button" onClick={() => window.location.reload()}>
+              Reintentar
+            </button>
+            <button
+              type="button"
+              className="fd-loading-secondary"
+              onClick={() => {
+                logout();
+                window.location.assign("/login");
+              }}
+            >
+              Volver a iniciar sesión
+            </button>
+          </div>
+        </div>
+      ) : (
+        "Preparando tu cabina…"
+      )}
+    </div>
   );
 }

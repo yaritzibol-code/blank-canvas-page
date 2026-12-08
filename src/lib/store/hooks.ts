@@ -37,14 +37,21 @@ function initOnce() {
   // no viaje en el chunk de entrada de cada página pública. El resto del
   // arranque espera a que termine para operar sobre usuarios ya sembrados;
   // la UI se entera por las notificaciones normales del store.
+  // Si sembrar o purgar falla, la sesión de nube se restaura de todos modos:
+  // sin esto los guards esperaban para siempre ("Preparando tu cabina…").
   void ensureSeededAsync()
+    .catch((err) => console.error("[FlightPath] No se pudo preparar el banco local", err))
     .then(() => {
-      purgeExpiredAccounts();
+      try {
+        purgeExpiredAccounts();
+      } catch {
+        /* noop */
+      }
       // Con Lovable Cloud activo, restaura la sesión de Supabase e hidrata en
       // segundo plano; la UI se actualiza sola conforme llegan los datos.
       return restoreCloudSession();
     })
-    .catch(() => {});
+    .catch((err) => console.error("[FlightPath] No se pudo restaurar la sesión", err));
 }
 
 /**

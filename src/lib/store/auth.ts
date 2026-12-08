@@ -162,9 +162,15 @@ async function doOpenCloudSession(userId: string): Promise<AuthResult> {
     prefs: { ...base.prefs, ...(cloudData.prefs ?? {}), toggles: { ...base.prefs.toggles, ...(cloudData.prefs?.toggles ?? {}) } },
   };
   mirrorCloudUser(user);
-  const { startCloudSession } = await import("./sync");
-  await startCloudSession(user.id, user.role === "admin");
   updateUser(user.id, { lastAccess: nowISO(), deactivatedAt: null });
+  // La hidratación (contenido, estado, avisos; para la admin, los datos de
+  // TODAS las cuentas) corre en segundo plano: la UI se actualiza sola
+  // conforme llega. Antes se esperaba aquí y la pantalla "Preparando tu
+  // cabina" quedaba colgada mientras bajaba todo (OAuth, navegador nuevo).
+  const { startCloudSession } = await import("./sync");
+  void startCloudSession(user.id, user.role === "admin").catch((err) => {
+    console.error("[FlightPath] No se pudo sincronizar con la nube", err);
+  });
   return { ok: true, user };
 }
 
