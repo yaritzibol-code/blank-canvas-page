@@ -439,7 +439,10 @@ export const DEFAULT_CONFIG: InternalConfig = {
   diasPrueba: 14,
   soporteAutoRespuesta:
     "¡Gracias por tu reporte! Lo revisamos y te respondemos lo antes posible — el equipo FlightPath.",
-  torreStreams: { MEX: "https://d.liveatc.net/mmmx1_app" },
+  torreStreams: {
+    MEX: "https://d.liveatc.net/mmmx1_app",
+    LAX: "https://d.liveatc.net/klax4n_atis_arr",
+  },
 };
 
 export function getConfig(): InternalConfig {
