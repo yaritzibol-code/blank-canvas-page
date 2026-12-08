@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef, useMemo } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { sfx } from "@/lib/app-sfx";
 import {
   MATERIAS_DEF,
   getFlashcards,
@@ -232,6 +233,7 @@ function FlashcardsPage() {
   }
 
   function flipCard() {
+    sfx.flip();
     setFlipped((f) => !f);
   }
 
@@ -241,6 +243,8 @@ function FlashcardsPage() {
       return;
     }
     const dir: SwipeDir = didKnow ? "right" : "left";
+    if (didKnow) sfx.correct();
+    else sfx.flip();
     setSwipe(dir);
     if (didKnow) setKnew((k) => k + 1);
     else setToReview((r) => r + 1);

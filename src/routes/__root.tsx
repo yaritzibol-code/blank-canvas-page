@@ -19,6 +19,7 @@ import { isMetaConfigured, metaPixelBootScript } from "@/lib/meta";
 import { isOaiqConfigured, oaiqBootScript } from "@/lib/oaiq";
 import { useMetaPixel } from "@/hooks/use-meta-pixel";
 import { FlashOfferWatch } from "@/components/shared/FlashOfferWatch";
+import { installAppSfx } from "@/lib/app-sfx";
 
 import appCss from "../styles.css?url";
 import fontsCss from "../fonts.css?url";
@@ -264,6 +265,8 @@ function AppRuntime() {
   useEffect(() => {
     initAppStore();
     installClientErrorReporter();
+    // Efectos de sonido de la interfaz (clics, pestañas, ventanas).
+    return installAppSfx();
   }, []);
 
   useApplyPrefs();

@@ -4,6 +4,7 @@
  * se obtiene el logro máximo de FlightPath.
  */
 import { useEffect, useState } from "react";
+import { sfx } from "@/lib/app-sfx";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/fp-icon";
 import { useSessionUser, useStoreVersion } from "@/lib/store";
@@ -31,6 +32,15 @@ export function LogroWatcher() {
   }, [cola]);
 
   const actual = cola[0] ? logroPorId(cola[0]) : null;
+
+  // Fanfarria por cada logro que aparece (y por el máximo).
+  const actualId = actual?.id ?? null;
+  useEffect(() => {
+    if (actualId) sfx.achievement();
+  }, [actualId]);
+  useEffect(() => {
+    if (maximo) sfx.achievement();
+  }, [maximo]);
 
   return (
     <>

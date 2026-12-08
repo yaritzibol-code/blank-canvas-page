@@ -38,6 +38,7 @@ import {
   type RepasoItem,
 } from "@/components/flightdeck/QuizResults";
 import { QuestionImages } from "@/components/banco/QuestionImages";
+import { sfx } from "@/lib/app-sfx";
 
 export const Route = createFileRoute("/simulador")({
   component: () => <QuestionFrame><SimuladorPage/></QuestionFrame>,
@@ -391,6 +392,11 @@ function SimuladorPage() {
   const [result, setResult] = useState<SimResult | null>(null);
   const [current, setCurrent] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(5 * 3600);
+  // Aviso sonoro a 10 y a 1 minuto del final.
+  useEffect(() => {
+    if (phase === "exam" && (secondsLeft === 600 || secondsLeft === 60)) sfx.timerWarning();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secondsLeft]);
   const [expandedMaterias, setExpandedMaterias] = useState<Set<number>>(new Set([0]));
   const [calcOpen, setCalcOpen] = useState(false);
   const [calc, setCalc] = useState<CalcState>(CALC_INIT);
@@ -656,6 +662,8 @@ function SimuladorPage() {
     const timeUsedNow = Math.max(0, 5 * 3600 - secondsLeft);
 
     setResult({ correct, scorePct: scorePctNum, passed: passedNow, timeUsed: timeUsedNow, porMateria, answers });
+    sfx.examEnd();
+    window.setTimeout(() => sfx.result(scorePctNum), 700);
     if (user) {
       saveSimAttempt({
         userId: user.id,
@@ -693,6 +701,7 @@ function SimuladorPage() {
     setCurrent(0);
     setResult(null);
     savedRef.current = false;
+    sfx.examStart();
     setPhase("exam");
   }
 

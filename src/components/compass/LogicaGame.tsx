@@ -6,6 +6,7 @@
  * global, sin feedback y con opción de saltar. Teclas 1-5 responden.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { sfx } from "@/lib/app-sfx";
 import {
   buildLogicItem,
   logicConfusionKey,
@@ -245,6 +246,7 @@ export function LogicaGame({ cfg, onFinish, onQuit }: Props) {
     if (picked !== null) return;
     registerAnswer(i);
     if (esPractica) {
+      sfx.answer(i === item.correctIndex);
       setPicked(i);
       return;
     }

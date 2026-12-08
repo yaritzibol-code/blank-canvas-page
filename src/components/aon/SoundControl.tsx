@@ -13,6 +13,7 @@ const serverSnapshot = (): AudioPrefs => ({
   sfx: 0.8,
   music: 0.35,
   voice: 1,
+  ui: true,
 });
 
 export function useAudioPrefs(): AudioPrefs {
@@ -57,6 +58,7 @@ export function SoundControl({ labels = "es" }: { labels?: "es" | "en" }) {
           sfx: "Effects",
           music: "Music",
           voice: "Voices",
+          ui: "Interface clicks",
           test: "Test sound",
         }
       : {
@@ -65,6 +67,7 @@ export function SoundControl({ labels = "es" }: { labels?: "es" | "en" }) {
           sfx: "Efectos",
           music: "Música",
           voice: "Voces",
+          ui: "Clics de la interfaz",
           test: "Probar sonido",
         };
 
@@ -127,6 +130,14 @@ export function SoundControl({ labels = "es" }: { labels?: "es" | "en" }) {
           {slider("sfx", t.sfx)}
           {slider("music", t.music)}
           {slider("voice", t.voice)}
+          <label className="snd-row is-toggle">
+            <span>{t.ui}</span>
+            <input
+              type="checkbox"
+              checked={prefs.ui !== false}
+              onChange={(e) => gameAudio.setPrefs({ ui: e.target.checked })}
+            />
+          </label>
           <button type="button" className="snd-test" onClick={() => gameAudio.play("correct")}>
             {t.test}
           </button>

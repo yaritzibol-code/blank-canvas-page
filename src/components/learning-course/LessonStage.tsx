@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { sfx } from "@/lib/app-sfx";
 import type {
   LpConsolidation,
   LpLesson,
@@ -61,7 +62,10 @@ export function QuestionCard({
               key={i}
               type="button"
               disabled={answered}
-              onClick={() => onAnswer(i)}
+              onClick={() => {
+                if (!answered) sfx.answer(i === question.correct);
+                onAnswer(i);
+              }}
               className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-left text-[14px] leading-relaxed transition-colors ${
                 isCorrect
                   ? "border-lapis bg-lapis/8 text-ink-950"
@@ -143,6 +147,12 @@ export function ConsolidationCard({
   onSubmit: (input: boolean | string[]) => void;
 }) {
   const answered = Boolean(result);
+  // Suena al calificar (no al volver a una actividad ya resuelta).
+  const prevResult = useRef(result);
+  useEffect(() => {
+    if (result && !prevResult.current) sfx.answer(result.correct);
+    prevResult.current = result;
+  }, [result]);
   const slots =
     activity.type === "complete_sentence"
       ? activity.parts.length
