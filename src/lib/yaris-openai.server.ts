@@ -9,6 +9,7 @@
  * El conteo se hace contra la tabla `ai_usage`, que ya bitacoriza cada llamada.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { YARIS_EMOTION_PROMPT } from "@/lib/yaris-emotion";
 import { platformMapForAI } from "@/lib/yaris-guide";
 
 export const YARIS_MODEL = "gpt-5.6-luna";
@@ -406,6 +407,8 @@ export function buildYarisSystemPrompt(
         "\n- Cierra invitándolo a elegir su respuesta: cuando la marque, entonces sí le confirmas y explicas a fondo.";
     }
   }
+  // Va al final para que ningún prompt de admin la deje fuera.
+  system += `\n\n${YARIS_EMOTION_PROMPT}`;
   return system;
 }
 

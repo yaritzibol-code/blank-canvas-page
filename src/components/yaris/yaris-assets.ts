@@ -1,8 +1,4 @@
-/**
- * Ilustración de Yaris de cuerpo completo. Para cambiar a Yaris basta con
- * reemplazar este archivo en `public/` (PNG vertical con fondo transparente).
- */
-export const YARIS_FULL_BODY = "/img/yaris-full.png";
+/** Claves locales de la presentación de Yaris. Sus videos e imágenes viven en `public/yaris/`. */
 
 export const introKey = (userId: string) => `fp.yaris.intro.v2.${userId}`;
 

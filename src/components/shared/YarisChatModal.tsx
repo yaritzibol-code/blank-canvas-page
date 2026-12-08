@@ -5,7 +5,8 @@ import { setPresenceActivity } from "@/lib/presence";
  * server function `yarisAiChat`, con un fallback determinista si algo falla.
  */
 import { useEffect, useRef, useState } from "react";
-import { YarisAvatar } from "@/components/shared/YarisAvatar";
+import { YarisFace } from "@/components/yaris/YarisFace";
+import type { YarisEmotion } from "@/lib/yaris-emotion";
 import { Icon } from "@/components/ui/fp-icon";
 import { canUseAI, logYarisUse } from "@/lib/store";
 import { hasFreeLeft } from "@/lib/store/free-quota";
@@ -48,6 +49,8 @@ export function YarisChatModal({
   const [typing, setTyping] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const streamYaris = useYarisStream();
+  const [mood, setMood] = useState<{ e: YarisEmotion; k: number }>({ e: "sonrie", k: 0 });
+  const feel = (e: YarisEmotion) => setMood((m) => ({ e, k: m.k + 1 }));
 
   // Presencia en vivo para el panel admin.
   useEffect(() => {
@@ -61,6 +64,7 @@ export function YarisChatModal({
   useEffect(() => {
     if (open) {
       setVisible(true);
+      feel(messages.length > 1 ? "neutra" : "sonrie");
       if (user) logYarisUse(user.id, seccion);
       setMessages((prev) =>
         prev.length === 0
@@ -110,6 +114,8 @@ export function YarisChatModal({
     setInput("");
 
     setTyping(true);
+    feel("piensa");
+    let felt = false;
     try {
       // Se omite el saludo local: no es un turno del modelo.
       const history = toHistory(
@@ -126,6 +132,10 @@ export function YarisChatModal({
       const answer = await streamYaris({
         history,
         ctx: { materiaName: seccion, ...context },
+        onEmotion: (e) => {
+          felt = true;
+          feel(e);
+        },
         onDelta: (chunk) => {
           plain += chunk;
           const html = yarisToHtml(plain);
@@ -136,6 +146,7 @@ export function YarisChatModal({
           });
         },
       });
+      if (!felt) feel(answer.emotion ?? "explica");
       setMessages((m) => {
         const copy = [...m];
         if (copy[slot]) copy[slot] = { from: "yaris", text: answer.text, cite: answer.cite };
@@ -170,9 +181,7 @@ export function YarisChatModal({
       >
         {/* Header */}
         <div style={{ background: "rgba(5,15,34,.92)", borderBottom: "1px solid rgba(199,160,82,.28)", color: "white", padding: "16px 18px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-          <span style={{ width: 38, height: 38, borderRadius: 6, background: "rgba(199,160,82,.18)", color: "#C7A052", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            <YarisAvatar size={34} />
-          </span>
+          <YarisFace emotion={mood.e} playKey={mood.k} size={64} className="yf-chat-head" />
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: DISPLAY, fontSize: ".98rem", fontWeight: 700, letterSpacing: "-0.01em" }}>Yaris IA</div>
             <div style={{ fontSize: ".7rem", opacity: 0.7 }}>Tutora académica</div>

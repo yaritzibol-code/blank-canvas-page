@@ -131,7 +131,7 @@ export function YarisChat() {
                 <div className="flex items-center gap-3">
                   <span className="w-8 h-8 rounded-lg overflow-hidden bg-burgundy ring-2 ring-white/10 shrink-0">
                     <img
-                      src="/img/yaris-face.png"
+                      src="/yaris/sonrie-cara.webp"
                       alt="Yaris AI"
                       className="w-full h-full object-cover"
                     />

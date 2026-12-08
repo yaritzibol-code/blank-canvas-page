@@ -29,7 +29,8 @@ import {
   startGuide,
   type Guide,
 } from "@/lib/yaris-guide";
-import { YARIS_FULL_BODY } from "./yaris-assets";
+import { YarisFace } from "./YarisFace";
+import type { YarisEmotion } from "@/lib/yaris-emotion";
 import "./yaris.css";
 
 type Msg = {
@@ -66,6 +67,9 @@ export function YarisBubble({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState(false);
+  // Expresión de Yaris en la cabecera: cada cambio reproduce su video una vez.
+  const [mood, setMood] = useState<{ e: YarisEmotion; k: number }>({ e: "sonrie", k: 0 });
+  const feel = (e: YarisEmotion) => setMood((m) => ({ e, k: m.k + 1 }));
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const streamYaris = useYarisStream();
@@ -106,6 +110,8 @@ export function YarisBubble({
   useEffect(() => {
     if (!open) return;
     setHint(false);
+    // Al abrir saluda; si ya hay conversación, vuelve a reposo.
+    feel(messagesRef.current.length ? "neutra" : "sonrie");
     setPresenceActivity("Chateando con Yaris · Ayuda");
     if (user) logYarisUse(user.id, "Ayuda general");
     const t = window.setTimeout(() => inputRef.current?.focus(), 320);
@@ -143,6 +149,7 @@ export function YarisBubble({
     // 1) Mapa local de la plataforma.
     const hit = matchGuide(text);
     if (hit?.kind === "guide") {
+      feel(hit.navigate ? "guina" : "explica");
       if (hit.navigate) {
         say(`${hit.guide.answer}<br/><br/>Te llevo ahora mismo y te lo señalo. 👇`, hit.guide);
         window.setTimeout(() => takeMe(hit.guide), 1300);
@@ -152,12 +159,14 @@ export function YarisBubble({
       return;
     }
     if (hit?.kind === "topic") {
+      feel("explica");
       say(hit.topic.answer, hit.topic.guide ? GUIDE_BY_ID.get(hit.topic.guide) : null);
       return;
     }
 
     // 2) Sin IA disponible: respuesta honesta con atajos.
     if (!canUseAI(user) && !hasFreeLeft(user, "yaris")) {
+      feel("neutra");
       say(
         "Eso no lo tengo en mi mapa de la plataforma. Prueba preguntándome por una sección (por ejemplo <b>“¿dónde está el RTARI?”</b>) o toca uno de los atajos de abajo. Para dudas de temas del examen sin límite, con <b>FlightPath Pro</b> te respondo con IA.",
       );
@@ -166,6 +175,8 @@ export function YarisBubble({
 
     // 3) IA en modo ayuda de la plataforma.
     setBusy(true);
+    feel("piensa");
+    let felt: YarisEmotion | null = null;
     let slot = -1;
     setMessages((m) => {
       slot = m.length;
@@ -181,6 +192,10 @@ export function YarisBubble({
       const answer = await streamYaris({
         history,
         ctx: { materiaName: "Ayuda de la plataforma FlightPath", platformHelp: true },
+        onEmotion: (e) => {
+          felt = e;
+          feel(e);
+        },
         onDelta: (chunk) => {
           plain += chunk;
           const html = extractGuideTag(yarisToHtml(plain)).html;
@@ -191,6 +206,7 @@ export function YarisBubble({
           });
         },
       });
+      if (!felt) feel(answer.emotion ?? "explica");
       const { html, guide } = extractGuideTag(answer.text);
       setMessages((m) => {
         const copy = [...m];
@@ -267,7 +283,7 @@ export function YarisBubble({
               transition={{ type: "spring", stiffness: 280, damping: 28 }}
             >
               <header className="yb-head">
-                <img src={YARIS_FULL_BODY} alt="" className="yb-head-art" draggable={false} />
+                <YarisFace emotion={mood.e} playKey={mood.k} className="yb-head-art" />
                 <div>
                   <small>
                     <i /> EN LÍNEA · AYUDA FLIGHTPATH

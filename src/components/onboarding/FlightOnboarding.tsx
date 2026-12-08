@@ -50,7 +50,7 @@ import { Confetti } from "@/components/shared/Confetti";
 import { YARIS_TONOS, type YarisTono } from "@/lib/yaris-tonos";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { DESTINATIONS } from "@/components/flightdeck/destinations";
-import { YARIS_FULL_BODY } from "@/components/yaris/yaris-assets";
+import { YarisFace } from "@/components/yaris/YarisFace";
 import "./onboarding.css";
 
 type Genero = "femenino" | "masculino" | "neutro";
@@ -941,7 +941,7 @@ function StyleStep(p: {
         ))}
       </motion.div>
       <motion.div className="ob-yaris-say" variants={RISE}>
-        <img src={YARIS_FULL_BODY} alt="" draggable={false} />
+        <YarisFace emotion="sonrie" playKey={p.tono} className="ob-yaris-face" />
         <AnimatePresence mode="wait">
           <motion.p
             key={p.tono}

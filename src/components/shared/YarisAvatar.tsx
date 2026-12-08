@@ -5,19 +5,24 @@
  * "estrellita de IA" ahora va su retrato. Se usa en cabeceras de chat,
  * burbujas de respuesta y botones que la invocan.
  */
+import { yarisFace, type YarisEmotion } from "@/lib/yaris-emotion";
+
 export function YarisAvatar({
   size = 28,
   ring = false,
   className = "",
+  emotion = "neutra",
 }: {
   size?: number;
+  /** Expresión del retrato (por defecto, neutra). */
+  emotion?: YarisEmotion;
   /** Aro suave para cabeceras sobre fondo oscuro. */
   ring?: boolean;
   className?: string;
 }) {
   return (
     <img
-      src="/img/yaris-face.png"
+      src={yarisFace(emotion)}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -31,7 +36,7 @@ export function YarisAvatar({
         borderRadius: "50%",
         display: "block",
         flexShrink: 0,
-        background: "#FFFFFF",
+        background: "#7F7F7F",
         ...(ring ? { boxShadow: "0 0 0 2px rgba(255,255,255,.55)" } : {}),
       }}
     />

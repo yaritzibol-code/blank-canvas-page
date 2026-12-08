@@ -6,6 +6,8 @@
  * → HTML simple y sanitizamos el resultado con una lista blanca de etiquetas.
  * Es idempotente: si Yaris ya mandó <b>/<ul>, el texto pasa intacto.
  */
+
+import { extractEmotion } from "@/lib/yaris-emotion";
 /**
  * DOMPurify sólo existe en el navegador: `isomorphic-dompurify` arrastra jsdom
  * y truena al renderizar en el servidor (Worker), tirando el SSR de cualquier
@@ -139,7 +141,8 @@ function escapeHtml(s: string): string {
 /** Markdown de Yaris → HTML sanitizado listo para renderizar. */
 export function yarisToHtml(text: string): string {
   if (!text) return "";
-  const html = sanitizeWith(markdownToHtml(text), ALLOWED_TAGS, []);
+  // La marca de emoción ([explica], [sonrie]…) es para el avatar, no para el texto.
+  const html = sanitizeWith(markdownToHtml(extractEmotion(text).text), ALLOWED_TAGS, []);
   return `<div class="yaris-md">${html}</div>`;
 }
 

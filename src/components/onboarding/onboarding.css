@@ -971,13 +971,12 @@
   margin-top: 14px;
   min-height: 112px;
 }
-.ob-yaris-say img {
-  width: 76px;
-  height: 112px;
-  object-fit: contain;
-  object-position: bottom;
-  flex-shrink: 0;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
+.ob-yaris-say .ob-yaris-face {
+  width: 84px;
+  height: 84px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(199, 160, 82, 0.45);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .ob-yaris-say p {
   position: relative;

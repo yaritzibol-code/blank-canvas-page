@@ -6,8 +6,7 @@
  * enseña con una mini demo animada cómo se le pregunta y deja probar el
  * reflector en vivo ("Llévame al RTARI").
  *
- * La ilustración vive en `/img/yaris-full.png`: para cambiar a Yaris basta
- * con reemplazar ese archivo (PNG con fondo transparente, vertical).
+ * Yaris aparece en video y va pasando por sus 6 expresiones (`public/yaris/`).
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -15,7 +14,19 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ChatCircleDots, Lifebuoy, MapPin, Student, X } from "@phosphor-icons/react";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
 import { startGuide } from "@/lib/yaris-guide";
-import { YARIS_FULL_BODY, introKey } from "./yaris-assets";
+import { introKey } from "./yaris-assets";
+import { YarisFace } from "./YarisFace";
+import type { YarisEmotion } from "@/lib/yaris-emotion";
+
+/** En la presentación Yaris va mostrando sus expresiones, una tras otra. */
+const INTRO_MOODS: YarisEmotion[] = [
+  "sonrie",
+  "explica",
+  "guina",
+  "piensa",
+  "determinada",
+  "neutra",
+];
 import "./yaris.css";
 
 const POWERS = [
@@ -55,6 +66,7 @@ export function YarisIntro({
 }) {
   const [typed, setTyped] = useState("");
   const [answer, setAnswer] = useState(false);
+  const [moodIdx, setMoodIdx] = useState(0);
 
   // Mini demo: la pregunta se escribe sola y Yaris contesta.
   useEffect(() => {
@@ -125,15 +137,18 @@ export function YarisIntro({
                 }
               />
             ))}
-            <motion.img
-              src={YARIS_FULL_BODY}
-              alt=""
-              className="yi-yaris"
-              draggable={false}
+            <motion.div
+              className="yi-yaris-face"
               initial={{ y: 120, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ type: "spring", stiffness: 120, damping: 16, delay: 0.25 }}
-            />
+            >
+              <YarisFace
+                emotion={INTRO_MOODS[moodIdx % INTRO_MOODS.length]}
+                playKey={moodIdx}
+                onEnded={() => window.setTimeout(() => setMoodIdx((i) => i + 1), 900)}
+              />
+            </motion.div>
             <motion.span
               className="yi-badge"
               initial={{ scale: 0, rotate: -12 }}
