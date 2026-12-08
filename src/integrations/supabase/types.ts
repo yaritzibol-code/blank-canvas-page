@@ -586,6 +586,25 @@ export type Database = {
         }
         Relationships: []
       }
+      fp_backfill_requests: {
+        Row: {
+          completed_at: string | null
+          key: string
+          requested_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          key: string
+          requested_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          key?: string
+          requested_at?: string
+        }
+        Relationships: []
+      }
       fp_balances: {
         Row: {
           total: number
