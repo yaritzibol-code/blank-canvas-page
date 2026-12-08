@@ -14,7 +14,7 @@ import {
 } from "@/lib/store";
 import type { UserPrefs } from "@/lib/store";
 import { ReportProblemModal } from "@/components/shared/ReportProblemModal";
-import { YARIS_TONOS, type YarisTono } from "@/components/shared/OnboardingModal";
+import { YARIS_TONOS, type YarisTono } from "@/lib/yaris-tonos";
 
 /** Longitud de respuesta de Yaris (solo se elige aquí, no en el onboarding). */
 export type YarisLargo = "corta" | "normal" | "detallada";

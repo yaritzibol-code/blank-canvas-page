@@ -38,6 +38,8 @@ export interface YarisContext {
   materiaName?: string;
   /** Ruta educativa visible, etapa y sección del Learning Path. */
   studyContext?: string;
+  /** Ayuda general de la plataforma (burbuja de Yaris fuera de ejercicios). */
+  platformHelp?: boolean;
   learningPathContext?: {
     category: string;
     course: string;
