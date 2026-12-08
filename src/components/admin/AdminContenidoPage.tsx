@@ -1,5 +1,9 @@
-/** Panel Admin — Clases y materiales (PRD 9.7). */
-import { createFileRoute } from "@tanstack/react-router";
+/**
+ * Panel Admin — Clases y materiales (PRD 9.7).
+ * Desde la fase 3 son dos pestañas del módulo Contenido
+ * (`/admin/contenido/clases` y `/admin/contenido/materiales`); esta pantalla
+ * recibe cuál mostrar.
+ */
 import { useState, type ReactNode } from "react";
 import { uploadLibraryPdf } from "@/lib/library-materials.functions";
 import { Icon } from "@/components/ui/fp-icon";
@@ -18,8 +22,6 @@ import {
   SearchInput,
   Segmented,
   SelectInput,
-  TabPanel,
-  Tabs,
   TextArea,
   TextInput,
   Toggle,
@@ -42,10 +44,6 @@ import {
   type ContentStatus,
   type Material,
 } from "@/lib/store";
-
-export const Route = createFileRoute("/admin/contenido")({
-  component: AdminContenidoPage,
-});
 
 interface ClaseForm {
   titulo: string;
@@ -146,13 +144,12 @@ function countStatus(items: { status: ContentStatus }[]): Record<EstadoFiltro, n
   };
 }
 
-function AdminContenidoPage() {
+export function AdminContenidoPage({ tab }: { tab: "clases" | "materiales" }) {
   const { flash, showFlash } = useFlash();
 
   const clases = useStore(getClases);
   const materiales = useStore(getMateriales);
 
-  const [tab, setTab] = useState<"clases" | "materiales">("clases");
   const [fMateriaClases, setFMateriaClases] = useState("todas");
   const [qClases, setQClases] = useState("");
   const [fEstadoClases, setFEstadoClases] = useState<EstadoFiltro>("todos");
@@ -545,8 +542,8 @@ function AdminContenidoPage() {
 
   return (
     <AdminShell
-      title="Clases y materiales"
-      active="contenido"
+      title={tab === "clases" ? "Clases" : "Materiales"}
+      active={tab === "clases" ? "contenido" : "contenido_materiales"}
       maxWidth={1320}
       description="Clases grabadas por materia y materiales de la Biblioteca. Lo publicado es lo que ven las alumnas."
     >
@@ -587,24 +584,8 @@ function AdminContenidoPage() {
           />
         </KpiGrid>
 
-        <Tabs
-          idBase="contenido"
-          label="Tipo de contenido"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "clases", label: "Clases", icon: "play", count: clases.length },
-            {
-              id: "materiales",
-              label: "Materiales",
-              icon: "library",
-              count: materiales.length,
-            },
-          ]}
-        />
-
         {/* ───────── CLASES ───────── */}
-        <TabPanel idBase="contenido" id="clases" active={tab === "clases"}>
+        {tab === "clases" && (
           <div className="adm-stack">
             <Notice tone="info">
               Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el
@@ -711,10 +692,10 @@ function AdminContenidoPage() {
               )}
             />
           </div>
-        </TabPanel>
+        )}
 
         {/* ───────── MATERIALES ───────── */}
-        <TabPanel idBase="contenido" id="materiales" active={tab === "materiales"}>
+        {tab === "materiales" && (
           <div className="adm-stack">
             <Notice tone="info">
               Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son
@@ -801,7 +782,7 @@ function AdminContenidoPage() {
               )}
             />
           </div>
-        </TabPanel>
+        )}
       </div>
 
       {/* ───────── Diálogo clase ───────── */}

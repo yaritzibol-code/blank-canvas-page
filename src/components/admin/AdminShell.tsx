@@ -1,13 +1,28 @@
 /**
- * AdminShell — marco compartido del Panel Admin: sidebar por módulos
- * (colapsable en escritorio, cajón en móvil), barra superior con búsqueda
- * global, chips de ambiente (Demo / Pruebas) e identidad, pestañas del módulo
- * y el encabezado de página. Incluye el guard de rol admin.
+ * Marco del Panel Admin, en tres piezas:
+ * - `AdminFrame` (layout `src/routes/admin/route.tsx`): sidebar por módulos
+ *   (colapsable en escritorio, cajón en móvil), barra superior con búsqueda
+ *   global, chips de ambiente (Demo / Pruebas) e identidad. Incluye el guard
+ *   de rol admin. Se monta una vez y sobrevive a la navegación.
+ * - `AdminModuleLayout` (layout de cada módulo, `<módulo>/route.tsx`): pinta
+ *   las pestañas del módulo una sola vez y el `<Outlet>`.
+ * - `AdminShell` (cada página): encabezado de página + contenido; avisa al
+ *   marco del título y del ancho.
  * Módulos y pestañas: ./admin-modules.ts. Estilos: ./admin.css (`adm-`).
  */
 import "./admin.css";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import { cloudEnabled, logout, useRequireAuth } from "@/lib/store";
 import { getAdminEnv } from "@/lib/admin-env";
@@ -19,6 +34,8 @@ import {
   ADMIN_MODULE_GROUPS,
   ADMIN_SETTINGS_MODULE,
   adminSearchEntries,
+  isTabActive,
+  moduleForPath,
   moduleOf,
   type AdminModule,
   type AdminNavKey,
@@ -83,33 +100,32 @@ function NavLink({
   );
 }
 
-export function AdminShell({
-  title,
-  active,
-  backTo,
-  actions,
-  maxWidth = 1180,
-  eyebrow,
-  description,
-  hideHeader = false,
-  children,
-}: {
-  /** Título de la página (encabezado serif y barra superior). */
+/** Lo que cada página le cuenta al marco (título de la barra, módulo, ancho). */
+interface PageMeta {
   title: string;
-  active: AdminNavKey;
-  /** Enlace de regreso sobre el título (p. ej. a la lista). */
-  backTo?: { label: string; to: string };
-  /** Acciones de la página: se muestran a la derecha del encabezado. */
-  actions?: ReactNode;
-  maxWidth?: number;
-  /** Eyebrow del encabezado; por defecto, ninguno (el módulo ya se ve en las pestañas). */
-  eyebrow?: ReactNode;
-  /** Qué es esta pantalla y para qué sirve: se muestra en el "?" junto al título. */
-  description?: ReactNode;
-  /** La página pinta su propio encabezado (p. ej. el perfil o Hoy). */
-  hideHeader?: boolean;
-  children: ReactNode;
-}) {
+  active?: AdminNavKey;
+  maxWidth: number;
+}
+
+const DEFAULT_MAX_WIDTH = 1180;
+
+const FrameContext = createContext<{
+  page: PageMeta;
+  setPage: (p: PageMeta) => void;
+} | null>(null);
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Marco persistente del panel: se usa una vez, en el layout `/admin`. */
+export function AdminFrame({ children }: { children?: ReactNode }) {
+  const [page, setPageState] = useState<PageMeta>({ title: "", maxWidth: DEFAULT_MAX_WIDTH });
+  const setPage = useCallback((p: PageMeta) => {
+    setPageState((prev) =>
+      prev.title === p.title && prev.active === p.active && prev.maxWidth === p.maxWidth ? prev : p,
+    );
+  }, []);
+  const { pathname } = useLocation();
+  const title = page.title;
   const { user, ready } = useRequireAuth("admin");
   const navigate = useNavigate();
   const live = useLiveData(ready);
@@ -148,7 +164,7 @@ export function AdminShell({
 
   const adminName = user?.nombre?.trim() || "Administradora";
   const firstName = adminName.split(" ")[0];
-  const mod = moduleOf(active);
+  const mod = moduleForPath(pathname) ?? (page.active ? moduleOf(page.active) : undefined);
   const crumbModule = mod && mod.label !== title ? mod.label : null;
 
   const handleLogout = () => {
@@ -156,15 +172,6 @@ export function AdminShell({
     navigate({ to: "/login" });
   };
   const closeNav = () => setNavOpen(false);
-
-  const tabs = mod
-    ? mod.tabs.map((t) => ({
-        label: t.label,
-        to: t.path,
-        reload: t.reload,
-        active: t.key === active,
-      }))
-    : [];
 
   return (
     <div
@@ -325,8 +332,8 @@ export function AdminShell({
               <HelpTip label="Ambiente de pruebas de Stripe" trigger="Pruebas" tone="warning">
                 Ingresos, Stripe y el detalle por día muestran el ambiente de pruebas de Stripe
                 (sandbox), no dinero real.{" "}
-                <Link to="/admin/operaciones" className="adm-link">
-                  Cambiar en Ingresos › Resumen
+                <Link to="/admin/ajustes/sistema" className="adm-link">
+                  Cambiar en Ajustes › Sistema
                 </Link>
               </HelpTip>
             )}
@@ -348,23 +355,101 @@ export function AdminShell({
         </header>
 
         <main id="adm-main" className="adm-main" tabIndex={-1}>
-          <div className="adm-page" style={{ maxWidth }}>
-            {!hideHeader && mod && <ModuleTabs label={`Secciones de ${mod.label}`} tabs={tabs} />}
-            {!hideHeader && (
-              <PageHeader
-                back={backTo}
-                eyebrow={eyebrow}
-                title={title}
-                help={description}
-                actions={actions}
-              />
-            )}
-            {children}
-          </div>
+          <FrameContext.Provider value={{ page, setPage }}>
+            {children ?? <Outlet />}
+          </FrameContext.Provider>
         </main>
       </div>
     </div>
   );
+}
+
+/**
+ * Pestañas del módulo de la URL actual. Layout de cada módulo
+ * (`src/routes/admin/<módulo>/route.tsx`): se monta una vez por módulo.
+ */
+export function AdminModuleLayout({
+  counts,
+}: {
+  /** Contador opcional por pestaña (clave: ruta de la pestaña). */
+  counts?: Record<string, number | null | undefined>;
+} = {}) {
+  const { pathname } = useLocation();
+  const frame = useContext(FrameContext);
+  const mod = moduleForPath(pathname);
+  const maxWidth = frame?.page.maxWidth ?? DEFAULT_MAX_WIDTH;
+  const tabs = mod
+    ? mod.tabs.map((t) => ({
+        label: t.label,
+        to: t.path,
+        reload: t.reload,
+        active: isTabActive(t, pathname),
+        count: counts?.[t.path],
+      }))
+    : [];
+  return (
+    <>
+      {mod && tabs.length > 1 && (
+        <div className="adm-page adm-modbar" style={{ maxWidth }}>
+          <ModuleTabs label={`Secciones de ${mod.label}`} tabs={tabs} />
+        </div>
+      )}
+      <Outlet />
+    </>
+  );
+}
+
+/** Página del panel: encabezado (título, "?", acciones) y contenido. */
+export function AdminShell({
+  title,
+  active,
+  backTo,
+  actions,
+  maxWidth = DEFAULT_MAX_WIDTH,
+  eyebrow,
+  description,
+  hideHeader = false,
+  children,
+}: {
+  /** Título de la página (encabezado serif y barra superior). */
+  title: string;
+  /** Pantalla (respaldo: el módulo activo sale de la URL). */
+  active: AdminNavKey;
+  /** Enlace de regreso sobre el título (p. ej. a la lista). */
+  backTo?: { label: string; to: string };
+  /** Acciones de la página: se muestran a la derecha del encabezado. */
+  actions?: ReactNode;
+  maxWidth?: number;
+  /** Eyebrow del encabezado; por defecto, ninguno (el módulo ya se ve en las pestañas). */
+  eyebrow?: ReactNode;
+  /** Qué es esta pantalla y para qué sirve: se muestra en el "?" junto al título. */
+  description?: ReactNode;
+  /** La página pinta su propio encabezado (p. ej. el perfil o Hoy). */
+  hideHeader?: boolean;
+  children: ReactNode;
+}) {
+  const frame = useContext(FrameContext);
+  const setPage = frame?.setPage;
+  useIsoLayoutEffect(() => {
+    setPage?.({ title, active, maxWidth });
+  }, [setPage, title, active, maxWidth]);
+  const content = (
+    <div className="adm-page" style={{ maxWidth }}>
+      {!hideHeader && (
+        <PageHeader
+          back={backTo}
+          eyebrow={eyebrow}
+          title={title}
+          help={description}
+          actions={actions}
+        />
+      )}
+      {children}
+    </div>
+  );
+  // Fuera del layout `/admin` (no debería pasar): monta el marco completo.
+  if (!frame) return <AdminFrame>{content}</AdminFrame>;
+  return content;
 }
 
 /* ───────────────────────── Estilos heredados del panel ─────────────────────────

@@ -33,7 +33,7 @@ import {
   useStoreVersion,
 } from "@/lib/store";
 
-export const Route = createFileRoute("/admin/analitica")({
+export const Route = createFileRoute("/admin/analitica/")({
   component: AdminAnaliticaPage,
   head: () => ({
     meta: [
@@ -100,7 +100,7 @@ function AdminAnaliticaPage() {
       description="Cómo estudian los alumnos: cuántos están activos, qué herramientas usan, en qué materias fallan más y qué contenido reportan. Sin cuentas admin ni bajas pendientes."
       actions={
         <>
-          <Link to="/admin/activity-ratio" className={buttonClass("secondary")}>
+          <Link to="/admin/analitica/comportamiento" className={buttonClass("secondary")}>
             Activity Ratio
           </Link>
           <Link to="/admin/estudiantes" className={buttonClass("primary")}>
@@ -342,7 +342,7 @@ function AdminAnaliticaPage() {
                   {g.preguntasReportadas === 1 ? "reporte" : "reportes"}
                 </Pill>
               )}
-              <Link to="/admin/soporte" className="adm-link" style={{ fontSize: 12 }}>
+              <Link to="/admin/comunicacion" className="adm-link" style={{ fontSize: 12 }}>
                 Ver en soporte
               </Link>
             </>

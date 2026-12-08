@@ -104,7 +104,8 @@ export function AdminQuickSearch({
     setQ("");
     inputRef.current?.blur();
     onClose?.();
-    if (o.kind === "student") void navigate({ to: "/admin/perfil", search: { id: o.id } });
+    if (o.kind === "student")
+      void navigate({ to: "/admin/estudiantes/perfil", search: { id: o.id } });
     else if (o.section.reload) window.location.assign(o.section.path);
     else void navigate({ to: o.section.path as "/admin" });
   };

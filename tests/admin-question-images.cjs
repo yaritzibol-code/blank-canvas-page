@@ -5,7 +5,7 @@ const esbuild = createRequire(require.resolve("vite/package.json"))("esbuild");
 const root = path.resolve(__dirname, "..");
 async function bundle(file, mocks = {}) {
   const { outputFiles } = await esbuild.build({
-    entryPoints: [path.join(root, file)], bundle: true, write: false, platform: "node", format: "cjs",
+    entryPoints: [path.join(root, file)], bundle: true, write: false, platform: "node", format: "cjs", loader: { ".css": "empty" },
     plugins: [{ name: "fixtures", setup(build) {
       build.onResolve({ filter: /.*/ }, args => args.path in mocks ? { path: args.path, namespace: "fixture" } : undefined);
       build.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: mocks[args.path], loader: "js" }));

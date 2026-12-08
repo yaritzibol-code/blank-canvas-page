@@ -87,7 +87,7 @@ test.describe("Bitácora de facturación en el panel admin", () => {
 
   test("lista los eventos de la app y de los webhooks", async ({ page }) => {
     await restoreSession(page);
-    await page.goto(`${BASE}/admin/operaciones/stripe`);
+    await page.goto(`${BASE}/admin/ingresos/stripe`);
     await expect(page.getByText("Bitácora de facturación (app)")).toBeVisible({ timeout: 20_000 });
     // El filtro por tipo de evento debe funcionar sin errores de red.
     await page.getByRole("combobox").last().selectOption("checkout_session_created");

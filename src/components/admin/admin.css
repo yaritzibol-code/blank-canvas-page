@@ -3058,6 +3058,14 @@ button.adm-card-row:hover {
 }
 
 /* ───────── Pestañas de módulo ───────── */
+/* Barra de pestañas del layout de módulo: va sobre la página, que pierde su
+   margen superior para que el conjunto se vea como antes. */
+.adm-page.adm-modbar {
+  padding-bottom: 0;
+}
+.adm-modbar + .adm-page {
+  padding-top: 0;
+}
 .adm-modtabs {
   margin: -6px 0 18px;
   border-bottom: 1px solid var(--adm-line);
@@ -3488,4 +3496,66 @@ button.adm-card-row:hover {
   margin: 10px 0 0;
   color: var(--adm-text-3);
   font-size: 12.5px;
+}
+
+/* ───────────────────────── Menú "⋯" de acciones de acceso (AccessActions) ───────────────────────── */
+.adm-access-dots {
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0;
+  transform: translateY(-1px);
+}
+.adm-access-trigger[data-state="open"] {
+  border-color: var(--adm-line-gold);
+  color: #fff;
+}
+.adm-access-menu {
+  z-index: 90;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--adm-line-2);
+  border-radius: 10px;
+  background: var(--adm-surface-solid);
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.85);
+  font-family: var(--adm-font);
+}
+.adm-access-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--adm-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.adm-access-item svg {
+  color: var(--adm-text-3);
+  flex: none;
+}
+.adm-access-item[data-highlighted] {
+  background: rgba(255, 255, 255, 0.06);
+}
+.adm-access-item.is-danger {
+  color: #f0826e;
+}
+.adm-access-item.is-danger svg {
+  color: currentColor;
+}
+.adm-access-item.is-danger[data-highlighted] {
+  background: rgba(231, 76, 60, 0.12);
+}
+.adm-access-sep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--adm-line);
+}
+@media (pointer: coarse) {
+  .adm-access-item {
+    min-height: 44px;
+  }
 }

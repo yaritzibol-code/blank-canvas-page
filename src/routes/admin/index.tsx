@@ -278,7 +278,7 @@ function AdminHoyPage() {
             unit={`de ${counters.students.toLocaleString("es-MX")}`}
             hint={
               live.connected ? (
-                <Link to="/admin/usuarios-activos" className="adm-link">
+                <Link to="/admin/estudiantes/en-vivo" className="adm-link">
                   {live.count} en vivo ahora
                 </Link>
               ) : (
@@ -303,7 +303,7 @@ function AdminHoyPage() {
             value={s?.mrr !== null && s?.mrr !== undefined ? fmtMoney(s.mrr, "") : "—"}
             unit={s?.mrr !== null && s?.mrr !== undefined ? "MXN" : undefined}
             hint={serverHint ?? "Precio de lista · ver Ingresos"}
-            to="/admin/operaciones"
+            to="/admin/ingresos"
           />
           <KpiTile
             icon="brain"
@@ -313,7 +313,7 @@ function AdminHoyPage() {
             unit={ai ? "MXN" : undefined}
             estimate={!!ai}
             hint={ai ? `${ai.calls.toLocaleString("es-MX")} llamadas` : (serverHint ?? "Sin datos")}
-            to="/admin/operaciones"
+            to="/admin/yaris/consumo"
           />
         </KpiGrid>
 
@@ -366,7 +366,7 @@ function AdminHoyPage() {
                     title: a.label,
                     meta: student ? (
                       <Link
-                        to="/admin/perfil"
+                        to="/admin/estudiantes/perfil"
                         search={{ id: a.userId }}
                         className="adm-link"
                         style={{ fontWeight: 600, color: "var(--adm-text-3)" }}
@@ -437,13 +437,13 @@ function AdminHoyPage() {
                   label="Revisiones automáticas"
                   tone={healthRow.tone}
                   value={healthRow.value}
-                  to={demo ? undefined : "/admin/operaciones"}
+                  to={demo ? undefined : "/admin/ajustes/sistema"}
                 />
                 <StatusRow
                   label="Stripe"
                   tone={stripeRow.tone}
                   value={stripeRow.value}
-                  to={demo ? undefined : "/admin/operaciones/stripe"}
+                  to={demo ? undefined : "/admin/ingresos/stripe"}
                 />
                 <StatusRow
                   label="En vivo ahora"
@@ -453,7 +453,7 @@ function AdminHoyPage() {
                       ? `${live.count} ${live.count === 1 ? "estudiante" : "estudiantes"}`
                       : "Canal sin conexión"
                   }
-                  to="/admin/usuarios-activos"
+                  to="/admin/estudiantes/en-vivo"
                 />
               </ul>
             </Panel>
@@ -548,7 +548,7 @@ function AdminHoyPage() {
                       {state}
                     </Pill>
                     <Link
-                      to="/admin/perfil"
+                      to="/admin/estudiantes/perfil"
                       search={{ id: u.id }}
                       className="adm-link adm-follow-go"
                       aria-label={`Abrir perfil de ${u.nombre}`}

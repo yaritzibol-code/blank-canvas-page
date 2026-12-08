@@ -76,6 +76,7 @@ import {
 } from "@/lib/store";
 import { PLANES, planById, planIdDe, type PlanId } from "@/lib/pricing";
 import { StripeCancelOption, useStripeCancel } from "@/components/admin/StripeCancelOption";
+import { AccessActionsMenu, useAccessActions } from "@/components/admin/AccessActions";
 import type { AdminComunidadFila } from "@/lib/fp/fp.functions";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
@@ -98,7 +99,7 @@ const flag = (v: unknown): boolean | undefined =>
 const SEG_VALUES = new Set(SEGMENT_FILTERS.map((f) => f.value));
 const SORT_VALUES = new Set(Object.keys(SORT_LABEL));
 
-export const Route = createFileRoute("/admin/estudiantes")({
+export const Route = createFileRoute("/admin/estudiantes/")({
   component: AdminEstudiantesPage,
   validateSearch: (s: Record<string, unknown>): ListSearch => ({
     q: typeof s.q === "string" && s.q ? s.q : undefined,
@@ -163,11 +164,17 @@ const COMUNIDAD_LABEL: Record<string, string> = {
 
 function AdminEstudiantesPage() {
   const search = Route.useSearch();
-  const navigate = useNavigate({ from: "/admin/estudiantes" });
+  const navigate = useNavigate({ from: "/admin/estudiantes/" });
   const version = useStoreVersion();
   const subs = useAdminSubscriptions();
   const community = useCommunityDirectory();
   const { flash, showFlash } = useFlash();
+  // Menú "⋯" de cada fila: mismas acciones de acceso que Vencimientos y el Perfil.
+  const access = useAccessActions({
+    subs,
+    onFlash: showFlash,
+    origin: "desde la lista de estudiantes",
+  });
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [density, setDensity] = useLocalPref<"comodo" | "compacto">("fp-admin-density", "comodo");
 
@@ -450,14 +457,22 @@ function AdminEstudiantesPage() {
       align: "right",
       stopRowClick: true,
       cell: (r) => (
-        <Link
-          to="/admin/perfil"
-          search={{ id: r.u.id }}
-          className={buttonClass("ghost", "sm")}
-          aria-label={`Abrir perfil de ${r.u.nombre || r.u.email}`}
-        >
-          Perfil <Icon n="chevR" size={13} />
-        </Link>
+        <span className="adm-btn-row" style={{ flexWrap: "nowrap", gap: 4 }}>
+          <Link
+            to="/admin/estudiantes/perfil"
+            search={{ id: r.u.id }}
+            className={buttonClass("ghost", "sm")}
+            aria-label={`Abrir perfil de ${r.u.nombre || r.u.email}`}
+          >
+            Perfil <Icon n="chevR" size={13} />
+          </Link>
+          <AccessActionsMenu
+            user={r.u}
+            {...access.handlersFor(r.u)}
+            onChangePlan={() => setOpenId(r.u.id)}
+            profileId={undefined}
+          />
+        </span>
       ),
     },
   ];
@@ -474,7 +489,7 @@ function AdminEstudiantesPage() {
       maxWidth={1320}
       description="Busca a cualquier estudiante, filtra por plan con un clic y abre su vista rápida sin salir de la lista."
       actions={
-        <Link to="/admin/accesos" className={buttonClass("secondary")}>
+        <Link to="/admin/estudiantes/vencimientos" className={buttonClass("secondary")}>
           <Icon n="shield" size={16} /> Accesos y vencimientos
         </Link>
       }
@@ -692,6 +707,7 @@ function AdminEstudiantesPage() {
         </div>
       </div>
 
+      {access.dialog}
       <QuickView
         row={open}
         subs={subs}
@@ -776,7 +792,7 @@ function QuickView({
       }
       footer={
         <Link
-          to="/admin/perfil"
+          to="/admin/estudiantes/perfil"
           search={{ id: u.id }}
           className={buttonClass("primary", "md", "is-block")}
         >

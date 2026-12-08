@@ -1,7 +1,7 @@
 /**
  * Salud de los datos: conexiones con la base (`BackendAudit`) y láminas de las
  * preguntas (`LaminasAudit`). Vivía al final del antiguo Resumen; ahora está
- * en Ajustes › General (fase 4: Ajustes › Sistema).
+ * en Ajustes › Sistema.
  */
 import { BackendAudit } from "./BackendAudit";
 import { LaminasAudit } from "./LaminasAudit";

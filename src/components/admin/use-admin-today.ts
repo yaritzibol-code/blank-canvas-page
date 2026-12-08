@@ -203,7 +203,7 @@ export function useAdminToday(): AdminToday {
         detail: daysUntilText(s.disputes.nextDueBy),
         count: s.disputes.needsResponse,
         action: "Defender",
-        to: "/admin/operaciones/disputas",
+        to: "/admin/ingresos/disputas",
         module: "ingresos",
       });
     if (subs.state === "ok")
@@ -214,7 +214,7 @@ export function useAdminToday(): AdminToday {
         detail: "Suscripción vencida o sin pagar",
         count: local.failed,
         action: "Revisar",
-        to: "/admin/operaciones/stripe",
+        to: "/admin/ingresos/stripe",
         module: "ingresos",
       });
     if (s && s.stripeFailed24h !== null)
@@ -224,7 +224,7 @@ export function useAdminToday(): AdminToday {
         label: "Eventos de Stripe con error (24 h)",
         count: s.stripeFailed24h,
         action: "Revisar",
-        to: "/admin/operaciones/stripe",
+        to: "/admin/ingresos/stripe",
         search: { status: "failed" },
         module: "ingresos",
       });
@@ -236,8 +236,8 @@ export function useAdminToday(): AdminToday {
         detail: s.health.failing.slice(0, 2).join(", "),
         count: s.health.failing.length,
         action: "Revisar",
-        to: "/admin/operaciones",
-        module: "ingresos",
+        to: "/admin/ajustes/sistema",
+        module: "ajustes",
       });
     add({
       id: "vencen",
@@ -245,7 +245,7 @@ export function useAdminToday(): AdminToday {
       label: "Pro vence en 7 días",
       count: local.expiring,
       action: "Ver lista",
-      to: "/admin/accesos",
+      to: "/admin/estudiantes/vencimientos",
       search: { win: "semana" },
       module: "estudiantes",
     });
@@ -267,7 +267,7 @@ export function useAdminToday(): AdminToday {
       detail: "Pendientes o en proceso",
       count: local.pendingReports,
       action: "Atender",
-      to: "/admin/soporte",
+      to: "/admin/comunicacion",
       module: "comunicacion",
     });
     if (s && s.fpAlerts7d !== null)
@@ -277,7 +277,7 @@ export function useAdminToday(): AdminToday {
         label: "Alertas de FlightPoints (7 días)",
         count: s.fpAlerts7d,
         action: "Ver",
-        to: "/admin/gamificacion",
+        to: "/admin/ajustes/flightpoints",
         search: { tab: "alertas" },
         module: "ajustes",
       });
@@ -318,7 +318,7 @@ export function useAdminToday(): AdminToday {
       label: "Perfiles con plan y acceso que no cuadran",
       count: local.counters.withWarnings,
       action: "Ver",
-      to: "/admin/accesos",
+      to: "/admin/estudiantes/vencimientos",
       module: "estudiantes",
     });
     return out.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);

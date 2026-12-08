@@ -161,12 +161,16 @@ export interface StripeEventRow {
 
 export const adminListStripeEvents = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { environment?: StripeEnv; status?: string; limit?: number }) => data)
+  .inputValidator(
+    (data: { environment?: StripeEnv; status?: string; limit?: number; userId?: string }) => data,
+  )
   .handler(async ({ data, context }): Promise<Res<StripeEventRow[]>> => {
     const guard = await assertAdmin(context.supabase, context.userId);
     if (guard) return { error: guard };
     let q = context.supabase.from("stripe_events").select("*").order("received_at", { ascending: false }).limit(Math.min(data.limit ?? 100, 500));
     if (data.environment) q = q.eq("environment", data.environment);
+    // Perfil › Plan y pagos: solo los eventos de una estudiante.
+    if (data.userId) q = q.eq("user_id", data.userId);
     if (data.status && data.status !== "all") q = q.eq("status", data.status);
     const { data: rows, error } = await q;
     if (error) return { error: error.message };

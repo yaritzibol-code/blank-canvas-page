@@ -91,7 +91,14 @@ let installed = false;
  * función que la desinstala.
  */
 export function installAppSfx(): () => void {
-  if (typeof window === "undefined" || installed) return () => {};
+  if (
+    typeof window === "undefined" ||
+    typeof document === "undefined" ||
+    typeof document.addEventListener !== "function" ||
+    typeof MutationObserver === "undefined" ||
+    installed
+  )
+    return () => {};
   installed = true;
 
   // AON hace sonar sus propios menús; ahí no se duplica.

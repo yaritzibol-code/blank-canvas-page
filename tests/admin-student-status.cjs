@@ -400,11 +400,11 @@ const esbuild = process.env.FP_TEST_ESBUILD
 
   /* ───────── Las pantallas admin no leen el plan crudo como "Pro" ───────── */
   for (const f of [
-    "src/routes/admin/estudiantes.tsx",
-    "src/routes/admin/accesos.tsx",
-    "src/routes/admin/usuarios-activos.tsx",
-    "src/routes/admin/notificaciones.tsx",
-    "src/routes/admin/perfil.tsx",
+    "src/routes/admin/estudiantes/index.tsx",
+    "src/routes/admin/estudiantes/vencimientos.tsx",
+    "src/routes/admin/estudiantes/en-vivo.tsx",
+    "src/routes/admin/comunicacion/avisos.tsx",
+    "src/routes/admin/estudiantes/perfil.tsx",
   ]) {
     const src = fs.readFileSync(path.join(root, f), "utf8");
     // Única excepción: la etiqueta de respaldo cuando la cuenta no está cargada.

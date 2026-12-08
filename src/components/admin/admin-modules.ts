@@ -1,10 +1,11 @@
 /**
  * Arquitectura de navegación del panel admin: 8 módulos en 2 grupos (+ Ajustes).
  *
- * Fase 2 del rediseño: los módulos apuntan a las rutas que ya existen. Cada
- * ruta sigue declarando su `AdminNavKey`; aquí se decide a qué módulo
- * pertenece (para resaltar el menú) y qué "pestañas" enlaza `ModuleTabs`.
- * En la fase 3 las rutas se moverán bajo cada módulo sin cambiar esta forma.
+ * Desde la fase 3 cada módulo es una carpeta de rutas con layout propio
+ * (`src/routes/admin/<módulo>/route.tsx`) que pinta `ModuleTabs` una sola vez.
+ * El módulo y la pestaña activos salen de la URL (`moduleForPath`,
+ * `isTabActive`); las páginas siguen declarando su `AdminNavKey` como respaldo.
+ * Las URLs viejas redirigen con `./admin-redirects.ts`.
  */
 import type { FPIconName } from "@/components/ui/fp-icon";
 
@@ -28,7 +29,10 @@ export type AdminNavKey =
   | "auditoria"
   | "yaris_chats"
   | "activity_ratio"
-  | "gamificacion";
+  | "gamificacion"
+  | "contenido_materiales"
+  | "ia_consumo"
+  | "sistema";
 
 export type AdminModuleId =
   | "hoy"
@@ -49,6 +53,8 @@ export interface AdminModuleTab {
   reload?: boolean;
   /** Nombres anteriores o sinónimos para la búsqueda global. */
   keywords?: string[];
+  /** Subpáginas que cuentan como esta pestaña (p. ej. el Perfil en Lista). */
+  match?: string[];
 }
 
 export interface AdminModule {
@@ -86,18 +92,19 @@ const ESTUDIANTES: AdminModule = {
       key: "estudiantes",
       label: "Lista",
       path: "/admin/estudiantes",
+      match: ["/admin/estudiantes/perfil"],
       keywords: ["alumnas", "buscar estudiante", "perfil"],
     },
     {
       key: "accesos",
       label: "Vencimientos",
-      path: "/admin/accesos",
+      path: "/admin/estudiantes/vencimientos",
       keywords: ["accesos y membresías", "vencen", "extender", "pausar", "cancelar acceso"],
     },
     {
       key: "usuarios_activos",
       label: "En vivo",
-      path: "/admin/usuarios-activos",
+      path: "/admin/estudiantes/en-vivo",
       keywords: ["usuarios activos", "presencia", "conectados ahora"],
     },
   ],
@@ -107,24 +114,24 @@ const COMUNICACION: AdminModule = {
   id: "comunicacion",
   label: "Comunicación",
   icon: "headset",
-  path: "/admin/soporte",
+  path: "/admin/comunicacion",
   tabs: [
     {
       key: "soporte",
       label: "Bandeja",
-      path: "/admin/soporte",
+      path: "/admin/comunicacion",
       keywords: ["soporte y feedback", "reportes", "bandeja"],
     },
     {
       key: "notificaciones",
       label: "Avisos",
-      path: "/admin/notificaciones",
+      path: "/admin/comunicacion/avisos",
       keywords: ["notificaciones", "transmisión", "enviar aviso"],
     },
     {
       key: "whatsapp",
       label: "WhatsApp",
-      path: "/admin/whatsapp",
+      path: "/admin/comunicacion/whatsapp",
       keywords: ["recordatorios", "whatsapp y recordatorios"],
     },
   ],
@@ -134,24 +141,25 @@ const INGRESOS: AdminModule = {
   id: "ingresos",
   label: "Ingresos",
   icon: "gauge",
-  path: "/admin/operaciones",
+  path: "/admin/ingresos",
   tabs: [
     {
       key: "operaciones",
       label: "Resumen",
-      path: "/admin/operaciones",
+      path: "/admin/ingresos",
+      match: ["/admin/ingresos/dia/"],
       keywords: ["panel de control", "mrr", "suscripciones", "operaciones"],
     },
     {
       key: "operaciones_stripe",
       label: "Stripe",
-      path: "/admin/operaciones/stripe",
+      path: "/admin/ingresos/stripe",
       keywords: ["eventos de stripe", "webhooks", "pagos"],
     },
     {
       key: "operaciones_disputas",
       label: "Disputas",
-      path: "/admin/operaciones/disputas",
+      path: "/admin/ingresos/disputas",
       keywords: ["disputas y evidencias", "contracargos", "expediente de defensa"],
     },
   ],
@@ -172,13 +180,13 @@ const ANALITICA: AdminModule = {
     {
       key: "activity_ratio",
       label: "Comportamiento",
-      path: "/admin/activity-ratio",
+      path: "/admin/analitica/comportamiento",
       keywords: ["activity ratio", "rebote", "bounce", "embudo", "onboarding"],
     },
     {
       key: "auditoria",
       label: "Respuestas",
-      path: "/admin/auditoria",
+      path: "/admin/analitica/respuestas",
       keywords: ["auditoría de cuestionarios", "intentos", "simuladores"],
     },
   ],
@@ -188,19 +196,25 @@ const CONTENIDO: AdminModule = {
   id: "contenido",
   label: "Contenido",
   icon: "book",
-  path: "/admin/banco",
+  path: "/admin/contenido/banco",
   tabs: [
     {
       key: "banco",
       label: "Banco",
-      path: "/admin/banco",
+      path: "/admin/contenido/banco",
       keywords: ["banco de preguntas", "reactivos", "preguntas"],
     },
     {
       key: "contenido",
-      label: "Clases y materiales",
-      path: "/admin/contenido",
-      keywords: ["clases", "materiales", "biblioteca", "pdf"],
+      label: "Clases",
+      path: "/admin/contenido/clases",
+      keywords: ["clases y materiales", "clases", "videos"],
+    },
+    {
+      key: "contenido_materiales",
+      label: "Materiales",
+      path: "/admin/contenido/materiales",
+      keywords: ["materiales", "biblioteca", "pdf"],
     },
     {
       key: null,
@@ -216,19 +230,25 @@ const YARIS: AdminModule = {
   id: "yaris",
   label: "Yaris e IA",
   icon: "brain",
-  path: "/admin/yaris-chats",
+  path: "/admin/yaris",
   tabs: [
     {
       key: "yaris_chats",
       label: "Conversaciones",
-      path: "/admin/yaris-chats",
+      path: "/admin/yaris",
       keywords: ["conversaciones con yaris", "tutora"],
     },
     {
       key: "operaciones_yaris",
       label: "Prompt y voces",
-      path: "/admin/operaciones/yaris",
-      keywords: ["yaris & ia", "prompt", "límites", "topes"],
+      path: "/admin/yaris/prompt",
+      keywords: ["yaris & ia", "prompt", "voces", "versiones"],
+    },
+    {
+      key: "ia_consumo",
+      label: "Consumo y límites",
+      path: "/admin/yaris/consumo",
+      keywords: ["costo ia", "consumo de ia", "límites", "topes", "tokens"],
     },
   ],
 };
@@ -237,19 +257,32 @@ const AJUSTES: AdminModule = {
   id: "ajustes",
   label: "Ajustes",
   icon: "settings",
-  path: "/admin/configuracion",
+  path: "/admin/ajustes",
   tabs: [
     {
       key: "configuracion",
       label: "General",
-      path: "/admin/configuracion",
-      keywords: ["configuración interna", "precios", "mensajes", "salud de los datos"],
+      path: "/admin/ajustes",
+      keywords: ["configuración interna", "precios", "mensajes", "parámetros"],
     },
     {
       key: "gamificacion",
       label: "FlightPoints",
-      path: "/admin/gamificacion",
+      path: "/admin/ajustes/flightpoints",
       keywords: ["gamificación", "puntos", "fp"],
+    },
+    {
+      key: "sistema",
+      label: "Sistema",
+      path: "/admin/ajustes/sistema",
+      keywords: [
+        "salud de los datos",
+        "health checks",
+        "ambiente de stripe",
+        "sandbox",
+        "láminas",
+        "errores de cliente",
+      ],
     },
   ],
 };
@@ -270,6 +303,36 @@ export const ADMIN_MODULES: AdminModule[] = [
 /** Módulo al que pertenece una pantalla. */
 export function moduleOf(key: AdminNavKey): AdminModule | undefined {
   return ADMIN_MODULES.find((m) => m.tabs.some((t) => t.key === key));
+}
+
+function cleanPath(pathname: string): string {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
+/** ¿La URL actual corresponde a esta pestaña? (ruta exacta o una de `match`). */
+export function isTabActive(tab: AdminModuleTab, pathname: string): boolean {
+  const p = cleanPath(pathname);
+  if (p === tab.path) return true;
+  return (tab.match ?? []).some((m) => (m.endsWith("/") ? p.startsWith(m) : p === m));
+}
+
+/** Módulo dueño de una URL: el de la pestaña activa o, si no, el prefijo más largo. */
+export function moduleForPath(pathname: string): AdminModule | undefined {
+  const p = cleanPath(pathname);
+  const byTab = ADMIN_MODULES.find((m) => m.tabs.some((t) => isTabActive(t, p)));
+  if (byTab) return byTab;
+  let best: AdminModule | undefined;
+  let bestLen = 0;
+  for (const m of ADMIN_MODULES) {
+    for (const t of m.tabs) {
+      const base = t.path;
+      if (base !== "/admin" && p.startsWith(base + "/") && base.length > bestLen) {
+        best = m;
+        bestLen = base.length;
+      }
+    }
+  }
+  return best;
 }
 
 /** Grupo (etiqueta del menú) de un módulo. */
