@@ -1043,7 +1043,7 @@ function ReadyStep(p: { firstName: string; listo: string; foco: string; days: nu
         </div>
         <motion.span
           className="ob-stamp"
-          initial={{ scale: 2.4, opacity: 0, rotate: -30 }}
+          initial={{ scale: 1.8, opacity: 0, rotate: -30 }}
           animate={{ scale: 1, opacity: 1, rotate: -12 }}
           transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.55 }}
         >
