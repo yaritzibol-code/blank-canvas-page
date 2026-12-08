@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Airplane } from "@phosphor-icons/react";
 import { ASSETS, DESTINATIONS } from "./destinations";
+import { FlightCard } from "./FlightCard";
 import { etiquetaVuelo, posicionEstimada, useVuelosVivos, type VueloVivo } from "./vuelos";
 
 const RAD = Math.PI / 180;
@@ -72,6 +73,8 @@ export function Globe({
   vuelosRef.current = vuelos;
   const aviones = useRef<(HTMLButtonElement | null)[]>([]);
   const [avionActivo, setAvionActivo] = useState<string | null>(null);
+  const vueloActivo = vuelos.find((v) => v.id === avionActivo) ?? null;
+  const cerrarVuelo = useCallback(() => setAvionActivo(null), []);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -383,10 +386,19 @@ export function Globe({
               aria-pressed={avionActivo === v.id}
             >
               <Airplane size={14} weight="fill" className="fd-avion-icono" />
-              {avionActivo === v.id && <span className="fd-avion-etiqueta">{etiquetaVuelo(v)}</span>}
             </button>
           ))}
         </div>
+      )}
+      {!fallback && vueloActivo && (
+        <FlightCard
+          vuelo={vueloActivo}
+          onClose={cerrarVuelo}
+          onSelectDestino={(index) => {
+            setAvionActivo(null);
+            onSelect(index);
+          }}
+        />
       )}
       <div className="fd-markers" aria-label="Destinos en el globo">
         {DESTINATIONS.map((d, i) => (

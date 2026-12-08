@@ -22,6 +22,13 @@ export interface Vuelo {
   origen: string;
   destino: string;
   tipo: string;
+  matricula: string;
+  /** Código ICAO de la aerolínea que opera el vuelo. */
+  aerolinea: string;
+  /** Pies por minuto; positivo asciende. */
+  vertical: number;
+  /** Epoch en ms de la llegada estimada, o 0. */
+  eta: number;
   /** Epoch en ms de la posición. */
   ts: number;
 }
@@ -57,6 +64,7 @@ export function normalizarVuelo(crudo: Record<string, unknown>): Vuelo | null {
   const id = texto(crudo.fr24_id) || texto(crudo.hex);
   if (!id) return null;
   const ts = Date.parse(texto(crudo.timestamp));
+  const eta = Date.parse(texto(crudo.eta));
   return {
     id,
     vuelo: texto(crudo.flight) || texto(crudo.callsign) || texto(crudo.reg) || "—",
@@ -68,6 +76,10 @@ export function normalizarVuelo(crudo: Record<string, unknown>): Vuelo | null {
     origen: texto(crudo.orig_iata) || texto(crudo.orig_icao),
     destino: texto(crudo.dest_iata) || texto(crudo.dest_icao),
     tipo: texto(crudo.type),
+    matricula: texto(crudo.reg),
+    aerolinea: texto(crudo.operating_as) || texto(crudo.painted_as),
+    vertical: numero(crudo.vspeed, 0),
+    eta: Number.isFinite(eta) ? eta : 0,
     ts: Number.isFinite(ts) ? ts : Date.now(),
   };
 }
