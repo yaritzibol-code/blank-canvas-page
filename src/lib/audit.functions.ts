@@ -215,12 +215,28 @@ export interface YarisLogRow {
 
 export const adminYarisLogs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { days?: number; userId?: string; query?: string; limit?: number }) => ({
-    days: Math.min(Math.max(Math.round(data?.days ?? 30), 1), 365),
-    userId: typeof data?.userId === "string" && data.userId ? data.userId : null,
-    query: typeof data?.query === "string" ? data.query.trim().slice(0, 120) : "",
-    limit: Math.min(Math.max(Math.round(data?.limit ?? 200), 10), 1000),
-  }))
+  .inputValidator(
+    (data: {
+      days?: number;
+      userId?: string;
+      query?: string;
+      limit?: number;
+      /** Cursor: solo mensajes anteriores a este `created_at` (paginación). */
+      before?: string;
+    }) => ({
+      // Hasta 10 años: el perfil del alumno pide su historial completo.
+      days: Math.min(Math.max(Math.round(data?.days ?? 30), 1), 3650),
+      userId: typeof data?.userId === "string" && data.userId ? data.userId : null,
+      // Comas, paréntesis y comodines romperían el filtro `or` de PostgREST.
+      query:
+        typeof data?.query === "string" ? data.query.replace(/[,()%*\\]/g, " ").trim().slice(0, 120) : "",
+      limit: Math.min(Math.max(Math.round(data?.limit ?? 200), 10), 1000),
+      before:
+        typeof data?.before === "string" && !Number.isNaN(Date.parse(data.before))
+          ? new Date(data.before).toISOString()
+          : null,
+    }),
+  )
   .handler(async ({ data, context }): Promise<Res<{ rows: YarisLogRow[] }>> => {
     const guard = await assertAdmin(context.supabase);
     if (guard) return { error: guard };
@@ -234,6 +250,7 @@ export const adminYarisLogs = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(data.limit);
     if (data.userId) q = q.eq("user_id", data.userId);
+    if (data.before) q = q.lt("created_at", data.before);
     if (data.query) q = q.or(`pregunta.ilike.%${data.query}%,respuesta.ilike.%${data.query}%`);
     const { data: rows, error } = await q;
     if (error) return { error: error.message };
@@ -276,7 +293,7 @@ export const adminYarisUsage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { userId: string; days?: number }) => ({
     userId: String(data?.userId ?? ""),
-    days: Math.min(Math.max(Math.round(data?.days ?? 90), 1), 365),
+    days: Math.min(Math.max(Math.round(data?.days ?? 90), 1), 3650),
   }))
   .handler(async ({ data, context }): Promise<Res<YarisUsageSummary>> => {
     const guard = await assertAdmin(context.supabase);
