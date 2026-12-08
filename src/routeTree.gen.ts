@@ -116,6 +116,7 @@ import { Route as AdminYarisConsumoRouteImport } from './routes/admin/yaris/cons
 import { Route as AdminYarisPromptRouteImport } from './routes/admin/yaris/prompt'
 import { Route as ApiAdminLearningPathReviewRouteImport } from './routes/api/admin/learning-path-review'
 import { Route as ApiPublicClientErrorsRouteImport } from './routes/api/public/client-errors'
+import { Route as ApiPublicVuelosRouteImport } from './routes/api/public/vuelos'
 import { Route as ApiRtariDebriefRouteImport } from './routes/api/rtari/debrief'
 import { Route as ApiRtariSaldoRouteImport } from './routes/api/rtari/saldo'
 import { Route as ApiRtariSessionRouteImport } from './routes/api/rtari/session'
@@ -679,6 +680,11 @@ const ApiPublicClientErrorsRoute = ApiPublicClientErrorsRouteImport.update({
   path: '/api/public/client-errors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicVuelosRoute = ApiPublicVuelosRouteImport.update({
+  id: '/api/public/vuelos',
+  path: '/api/public/vuelos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRtariDebriefRoute = ApiRtariDebriefRouteImport.update({
   id: '/api/rtari/debrief',
   path: '/api/rtari/debrief',
@@ -872,6 +878,7 @@ export interface FileRoutesByFullPath {
   '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/vuelos': typeof ApiPublicVuelosRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
   '/api/rtari/saldo': typeof ApiRtariSaldoRoute
   '/api/rtari/session': typeof ApiRtariSessionRoute
@@ -988,6 +995,7 @@ export interface FileRoutesByTo {
   '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/vuelos': typeof ApiPublicVuelosRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
   '/api/rtari/saldo': typeof ApiRtariSaldoRoute
   '/api/rtari/session': typeof ApiRtariSessionRoute
@@ -1115,6 +1123,7 @@ export interface FileRoutesById {
   '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/vuelos': typeof ApiPublicVuelosRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
   '/api/rtari/saldo': typeof ApiRtariSaldoRoute
   '/api/rtari/session': typeof ApiRtariSessionRoute
@@ -1243,6 +1252,7 @@ export interface FileRouteTypes {
     | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
+    | '/api/public/vuelos'
     | '/api/rtari/debrief'
     | '/api/rtari/saldo'
     | '/api/rtari/session'
@@ -1359,6 +1369,7 @@ export interface FileRouteTypes {
     | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
+    | '/api/public/vuelos'
     | '/api/rtari/debrief'
     | '/api/rtari/saldo'
     | '/api/rtari/session'
@@ -1485,6 +1496,7 @@ export interface FileRouteTypes {
     | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
+    | '/api/public/vuelos'
     | '/api/rtari/debrief'
     | '/api/rtari/saldo'
     | '/api/rtari/session'
@@ -1552,6 +1564,7 @@ export interface RootRouteChildren {
   RutaIndexRoute: typeof RutaIndexRoute
   ApiAdminLearningPathReviewRoute: typeof ApiAdminLearningPathReviewRoute
   ApiPublicClientErrorsRoute: typeof ApiPublicClientErrorsRoute
+  ApiPublicVuelosRoute: typeof ApiPublicVuelosRoute
   ApiRtariDebriefRoute: typeof ApiRtariDebriefRoute
   ApiRtariSaldoRoute: typeof ApiRtariSaldoRoute
   ApiRtariSessionRoute: typeof ApiRtariSessionRoute
@@ -2313,6 +2326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicClientErrorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/vuelos': {
+      id: '/api/public/vuelos'
+      path: '/api/public/vuelos'
+      fullPath: '/api/public/vuelos'
+      preLoaderRoute: typeof ApiPublicVuelosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rtari/debrief': {
       id: '/api/rtari/debrief'
       path: '/api/rtari/debrief'
@@ -2732,6 +2752,7 @@ const rootRouteChildren: RootRouteChildren = {
   RutaIndexRoute: RutaIndexRoute,
   ApiAdminLearningPathReviewRoute: ApiAdminLearningPathReviewRoute,
   ApiPublicClientErrorsRoute: ApiPublicClientErrorsRoute,
+  ApiPublicVuelosRoute: ApiPublicVuelosRoute,
   ApiRtariDebriefRoute: ApiRtariDebriefRoute,
   ApiRtariSaldoRoute: ApiRtariSaldoRoute,
   ApiRtariSessionRoute: ApiRtariSessionRoute,
