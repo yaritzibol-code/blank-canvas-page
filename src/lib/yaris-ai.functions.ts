@@ -28,6 +28,8 @@ const contextSchema = z
       pageText: z.string().max(4000).optional(),
     }).optional(),
     studyContext: z.string().max(600).optional(),
+    /** Ayuda general de la plataforma (burbuja de Yaris). */
+    platformHelp: z.boolean().optional(),
     learningPathContext: z.object({
       category: z.string().max(180), course: z.string().max(180),
       chapter: z.string().max(180), learningPath: z.string().max(180),

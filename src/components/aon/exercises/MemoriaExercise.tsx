@@ -1,12 +1,16 @@
 /**
  * AON · Memoria y simetría.
  *
- * Misión = N × (Memoriza 2 s: puntos blancos libres con uno rojo → Tarea SÍ/NO
- * de 7 s: simetría, rotación o ecuación gráfica) → Recupera (14 s): tocar en
- * orden los N puntos rojos dentro de un pool de puntos blancos.
+ * Misión = N × (Memoriza 2 s: tablero FIJO de puntos blancos con uno en rojo →
+ * Tarea SÍ/NO de 7 s, 10 s en N1 y 9 s en N2: simetría, rotación o ecuación
+ * gráfica) → Recupera (14 s): tocar en orden los N puntos rojos sobre el mismo
+ * tablero, ya todo en blanco. Los puntos blancos no se mueven, ni aparecen o
+ * desaparecen, en toda la misión: sólo cambia cuál se enciende en rojo.
  *
- * Práctica: 2 misiones al nivel elegido; marca de acierto breve tras cada
- * tarea (≈380 ms) y revisión de la recuperación. Examen: misiones hasta que
+ * Práctica: 2 misiones al nivel elegido; en niveles 1-2 cada tarea termina con
+ * una explicación (qué celdas rompen el espejo) y se continúa con Enter o el
+ * botón; en niveles 3-5, marca de acierto breve (≈380 ms). Revisión de la
+ * recuperación. Examen: misiones hasta que
  * se agota el reloj, nivel según el tiempo transcurrido (1→5 + reto final),
  * retroalimentación neutra y sin revisión. Tutorial: misión fija de 3 rojos,
  * imagen 4 s, tareas y recuperación sin límite, con explicación.
@@ -21,11 +25,13 @@ import {
   canStartExamMission,
   examMissionLevel,
   explainTask,
+  explainsTasks,
   memoriaOutcome,
   missionFor,
   recallSecFor,
   scoreRecall,
   shouldRecallEarly,
+  symmetryDiffCells,
   type EquationTask,
   type MemMission,
   type MemTask,
@@ -197,7 +203,18 @@ const at = (p: Pt) => ({ left: `${p.x}%`, top: `${p.y}%` });
 
 // ── Visuales de las tareas ────────────────────────────────────────────────
 
-function PanelSvg({ panel, label, className }: { panel: Panel; label: string; className: string }) {
+function PanelSvg({
+  panel,
+  label,
+  className,
+  marks,
+}: {
+  panel: Panel;
+  label: string;
+  className: string;
+  /** Celdas «fila-columna» a resaltar (explicación de la simetría). */
+  marks?: ReadonlySet<string>;
+}) {
   const rows = panel.length;
   const cols = panel[0].length;
   const S = 10;
@@ -216,6 +233,21 @@ function PanelSvg({ panel, label, className }: { panel: Panel; label: string; cl
         rx={2}
         className="ax-memoria-panel-bg"
       />
+      {marks &&
+        Array.from(marks, (k) => {
+          const [r, c] = k.split("-").map(Number);
+          return (
+            <rect
+              key={`m-${k}`}
+              x={c * S + 0.4}
+              y={r * S + 0.4}
+              width={S - 0.8}
+              height={S - 0.8}
+              rx={1.6}
+              className="ax-memoria-panel-mark"
+            />
+          );
+        })}
       {panel.map((row, r) =>
         row.map((v, c) =>
           v === 0 ? (
@@ -281,16 +313,35 @@ function EquationVisual({ t }: { t: EquationTask }) {
   );
 }
 
-function TaskVisual({ t }: { t: MemTask }) {
+function TaskVisual({ t, explain = false }: { t: MemTask; explain?: boolean }) {
   if (t.kind === "ecuacion") return <EquationVisual t={t} />;
-  if (t.kind === "simetria")
+  if (t.kind === "simetria") {
+    // Explicación: se marcan las celdas que rompen el espejo y sus parejas.
+    const diffs = explain ? symmetryDiffCells(t) : [];
+    const rightMarks = diffs.length ? new Set(diffs.map((d) => `${d.r}-${d.c}`)) : undefined;
+    const leftMarks = diffs.length ? new Set(diffs.map((d) => `${d.r}-${d.leftC}`)) : undefined;
     return (
-      <div className="ax-memoria-symwrap">
-        <PanelSvg panel={t.left} label="Panel izquierdo de 8 por 3" className="is-wide" />
+      <div className={`ax-memoria-symwrap${explain ? " is-explained" : ""}`}>
+        <PanelSvg
+          panel={t.left}
+          label="Panel izquierdo de 8 por 3"
+          className="is-wide"
+          marks={leftMarks}
+        />
         <span className="ax-memoria-axis" aria-hidden="true" />
-        <PanelSvg panel={t.right} label="Panel derecho de 8 por 3" className="is-wide" />
+        <PanelSvg
+          panel={t.right}
+          label={
+            diffs.length
+              ? `Panel derecho de 8 por 3; ${diffs.length} ${diffs.length === 1 ? "celda marcada" : "celdas marcadas"} rompen el espejo`
+              : "Panel derecho de 8 por 3"
+          }
+          className="is-wide"
+          marks={rightMarks}
+        />
       </div>
     );
+  }
   return (
     <div className="ax-memoria-rotwrap">
       <figure className="is-left">
@@ -344,6 +395,11 @@ export function MemoriaExercise(props: AonRunProps) {
   const mission = missions[Math.min(mIdx, missions.length - 1)];
   const step = mission.steps[Math.min(sIdx, mission.steps.length - 1)];
   const N = mission.steps.length;
+  /**
+   * Tras cada tarea se muestra la explicación y se espera a que el usuario
+   * continúe: tutorial y Práctica de niveles 1-2 (nunca en Examen).
+   */
+  const explains = isTutorial || (!isExam && explainsTasks(mission.level));
 
   const records = useRef<MissionRecord[]>([]);
   const finished = useRef(false);
@@ -439,7 +495,7 @@ export function MemoriaExercise(props: AonRunProps) {
     if (finished.current || phaseRef.current !== "task") return;
     const done = sIdx + 1;
     if (done < N) {
-      if (isExam && shouldRecallEarly(done, examSec - elapsed())) {
+      if (isExam && shouldRecallEarly(done, examSec - elapsed(), mission.taskSec ?? undefined)) {
         goRecall(done);
         return;
       }
@@ -455,7 +511,7 @@ export function MemoriaExercise(props: AonRunProps) {
       return;
     }
     setMark({ m, yes });
-    if (!isTutorial) later(() => act.current.advance(), PRACTICE_MARK_MS);
+    if (!explains) later(() => act.current.advance(), PRACTICE_MARK_MS);
   };
 
   const answer = (yes: boolean, el?: Element | null) => {
@@ -575,7 +631,7 @@ export function MemoriaExercise(props: AonRunProps) {
       if (!answeredRef.current) {
         if (k === "s") answer(true, yesNoEls.current[0]);
         else if (k === "n") answer(false, yesNoEls.current[1]);
-      } else if (isTutorial && e.key === "Enter" && !onButton) {
+      } else if (explains && e.key === "Enter" && !onButton) {
         e.preventDefault();
         advance();
       }
@@ -604,7 +660,9 @@ export function MemoriaExercise(props: AonRunProps) {
       : `PRÁCTICA · NIVEL ${lv} · ${levelName(lv).toUpperCase()}`;
   const hint =
     phase === "task"
-      ? "S = sí · N = no · o usa los botones"
+      ? mark && explains
+        ? "Lee la explicación · Enter para continuar"
+        : "S = sí · N = no · o usa los botones"
       : phase === "recall"
         ? "Toca los puntos rojos en orden · Retroceso deshace · Enter confirma"
         : phase === "review"
@@ -633,21 +691,19 @@ export function MemoriaExercise(props: AonRunProps) {
           label={
             shown
               ? `${step.dots.length} puntos; uno es rojo. Memoriza su posición.`
-              : "Preparado: los puntos aparecerán en un momento."
+              : `${step.dots.length} puntos blancos: en un momento uno se encenderá en rojo.`
           }
-          className={shown ? "is-shown" : "is-empty"}
+          className={shown ? "is-shown" : "is-ready"}
         >
-          {shown ? (
-            step.dots.map((p, i) => (
-              <span
-                key={`${sIdx}-${i}`}
-                className={`ax-memoria-dot${i === step.redIndex ? " is-red" : ""}`}
-                style={at(p)}
-              />
-            ))
-          ) : (
-            <span className="ax-memoria-ready">Preparado…</span>
-          )}
+          {/* Tablero fijo: los mismos puntos y posiciones en toda la misión;
+              sólo cambia cuál se enciende en rojo. */}
+          {step.dots.map((p, i) => (
+            <span
+              key={i}
+              className={`ax-memoria-dot${shown && i === step.redIndex ? " is-red" : ""}`}
+              style={at(p)}
+            />
+          ))}
         </Field>
       </>
     );
@@ -664,7 +720,7 @@ export function MemoriaExercise(props: AonRunProps) {
         </div>
         <p className="ax-memoria-question">{TASK_QUESTION[t.kind]}</p>
         <div className="ax-memoria-visual">
-          <TaskVisual t={t} />
+          <TaskVisual t={t} explain={explains && answered} />
         </div>
         <div className="ax-memoria-yesno">
           {([true, false] as const).map((yes) => {
@@ -692,7 +748,7 @@ export function MemoriaExercise(props: AonRunProps) {
               </button>
             );
           })}
-          {mark && !isTutorial && (
+          {mark && !explains && (
             <span className={`ax-memoria-mark is-${mark.m}`} role="status">
               {mark.m === "ok"
                 ? "✓ Correcto"
@@ -702,7 +758,7 @@ export function MemoriaExercise(props: AonRunProps) {
             </span>
           )}
         </div>
-        {mark && isTutorial && (
+        {mark && explains && (
           <FeedbackBox
             ok={mark.m === "ok"}
             title={mark.m === "ok" ? "Correcto" : mark.m === "bad" ? "Incorrecto" : "Sin respuesta"}

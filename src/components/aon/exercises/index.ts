@@ -1,6 +1,6 @@
 /**
  * Registro de componentes de ejercicio AON. Cada uno se carga bajo demanda
- * para que el hub no descargue el código de los nueve ejercicios.
+ * para que el hub no descargue el código de todos los ejercicios.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { AonExerciseId, AonRunProps } from "@/modules/aon/types";
@@ -19,6 +19,8 @@ const LOADERS: Record<AonExerciseId, Loader> = {
   tunel: () => import("./TunelExercise").then((m) => ({ default: m.TunelExercise })),
   memoria: () => import("./MemoriaExercise").then((m) => ({ default: m.MemoriaExercise })),
   sudoku: () => import("./SudokuExercise").then((m) => ({ default: m.SudokuExercise })),
+  razonamiento: () =>
+    import("./RazonamientoExercise").then((m) => ({ default: m.RazonamientoExercise })),
 };
 
 export const AON_EXERCISE_COMPONENTS = Object.fromEntries(

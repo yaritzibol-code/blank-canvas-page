@@ -9,6 +9,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { derivarEventos, rachasDe, type FpEstado, type FpRule, type RuleMap } from "./fp.server";
 import { generarCallsign } from "./callsign";
+import { LOGROS_POR_ID } from "@/lib/logros/catalog";
 import {
   folioDe,
   identidadPorDefecto,
@@ -110,6 +111,8 @@ async function cargarEstado(
     flash: get("flash_sessions"),
     logros: get("logros"),
     studyDays: (daysRow?.["data"] as Record<string, number>) ?? {},
+    aon: get("aon_sessions"),
+    english: get("english_sessions"),
   };
 }
 
@@ -204,7 +207,12 @@ export async function procesarUsuarioFP(
         folio: folioDe(userId),
         racha_actual: rachas.actual,
         racha_max: rachas.max,
-        logros: estado.logros.length,
+        // Sólo logros del catálogo oficial V2 (los retirados ya no cuentan).
+        logros: new Set(
+          estado.logros
+            .map((l) => String(l["logroId"] ?? ""))
+            .filter((id) => LOGROS_POR_ID.has(id)),
+        ).size,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },
@@ -247,10 +255,35 @@ export async function procesarTodosFP(
   opciones: { desde?: string; limite?: number } = {},
 ): Promise<{ usuarios: number; fpNuevo: number }> {
   const rules = await cargarReglas(admin);
+  // Recalculo retroactivo pendiente (lo encola una migración, p. ej. AON/Inglés
+  // y logros V2): la siguiente corrida recorre a toda la plataforma una vez.
+  const pendientes = await backfillsPendientes(admin);
+  const desde = pendientes.length > 0 ? undefined : opciones.desde;
   let q = admin.from("user_state").select("user_id,updated_at").limit(opciones.limite ?? 5000);
-  if (opciones.desde) q = q.gte("updated_at", opciones.desde);
+  if (desde) q = q.gte("updated_at", desde);
   const { data } = await q;
   const ids = [...new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id).filter(Boolean))];
+  if (pendientes.length > 0) {
+    // `user_state` tiene una fila por colección: se pagina sobre las colecciones
+    // que alimentan el recalculo para no cortar alumnos por el límite de filas.
+    const vistos = new Set(ids);
+    for (let page = 0; page < 200; page++) {
+      const { data: filas, error } = await admin
+        .from("user_state")
+        .select("user_id")
+        .in("collection", ["aon_sessions", "english_sessions", "logros"])
+        .order("user_id")
+        .range(page * 1000, page * 1000 + 999);
+      if (error) break;
+      ((filas ?? []) as { user_id: string }[]).forEach((r) => {
+        if (r.user_id && !vistos.has(r.user_id)) {
+          vistos.add(r.user_id);
+          ids.push(r.user_id);
+        }
+      });
+      if ((filas ?? []).length < 1000) break;
+    }
+  }
 
   let fpNuevo = 0;
   for (const id of ids) {
@@ -261,7 +294,28 @@ export async function procesarTodosFP(
       // Un alumno con estado corrupto no debe detener el resto del backfill.
     }
   }
+  if (pendientes.length > 0) {
+    await admin
+      .from("fp_backfill_requests")
+      .update({ completed_at: new Date().toISOString() })
+      .in("key", pendientes)
+      .is("completed_at", null);
+  }
   return { usuarios: ids.length, fpNuevo };
+}
+
+/** Claves de recalculo retroactivo aún no ejecutadas (tabla opcional). */
+async function backfillsPendientes(admin: { from: (t: string) => any }): Promise<string[]> {
+  try {
+    const { data, error } = await admin
+      .from("fp_backfill_requests")
+      .select("key")
+      .is("completed_at", null);
+    if (error) return [];
+    return ((data ?? []) as { key: string }[]).map((r) => String(r.key));
+  } catch {
+    return [];
+  }
 }
 
 /* ───────────────────────── Consulta del usuario ───────────────────────── */

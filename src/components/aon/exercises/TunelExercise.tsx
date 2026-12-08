@@ -14,6 +14,8 @@
  * cámara la sigue casi por completo y un minimapa da la referencia absoluta.
  * Respaldos: arrastre táctil relativo, flechas/WASD y, sin Pointer Lock,
  * movimiento relativo con el cursor oculto + stick virtual en los bordes.
+ * Acelerador manual por teclado (mantener): Shift o E acelera, Espacio o Q
+ * frena; sin tecla, la velocidad sigue su curva automática.
  *
  * Perder el bloqueo (Esc, cambio de pestaña): en Práctica se pausa; en Examen
  * el reloj sigue, se muestra el mismo aviso y se registra la interrupción.
@@ -67,7 +69,7 @@ type Control = "none" | "lock" | "free";
 
 const COACH: readonly string[] = [
   "Mueve el mouse (o arrastra): la nave se desplaza y la cámara la sigue. El minimapa ↙ muestra dónde estás en el túnel.",
-  "Cada paso limpio sube la velocidad automáticamente: mira la barra SPEED ↘.",
+  "Cada paso limpio sube la velocidad sola (barra SPEED ↘). Mantén Shift o E para acelerar y Espacio o Q para frenar.",
   "Si chocas, la nave se detiene, rebota hacia atrás y repite la MISMA compuerta. El tiempo perdido es la penalización.",
   "Las compuertas doradas giran, y más deprisa cuanto más rápido vuelas: anticipa el hueco. Esc suelta el control.",
   "¡Choque! La nave rebota y vuelve a intentar la misma compuerta: no se puede saltar.",
@@ -272,7 +274,8 @@ export function TunelExercise(props: AonRunProps) {
         vx += stick.current[0];
         vy += stick.current[1];
       }
-      sim.step(dt, lvl, { vx, vy }, events.current);
+      const throttle = (k.has("accel") ? 1 : 0) - (k.has("brake") ? 1 : 0);
+      sim.step(dt, lvl, { vx, vy, throttle }, events.current);
 
       if (isTutorial ? st.courseDone : !isExam && st.t >= sessionSec) {
         finish();
@@ -578,7 +581,8 @@ export function TunelExercise(props: AonRunProps) {
     };
   }, [sim]);
 
-  // Teclado: flechas / WASD mueven la mira a velocidad constante.
+  // Teclado: flechas / WASD mueven la mira a velocidad constante;
+  // Shift o E acelera y Espacio o Q frena mientras se mantienen.
   useEffect(() => {
     if (done) return;
     const set = keys.current;
@@ -588,6 +592,9 @@ export function TunelExercise(props: AonRunProps) {
       if (k === "ArrowRight" || k === "d" || e.code === "KeyD") return "right";
       if (k === "ArrowUp" || k === "w" || e.code === "KeyW") return "up";
       if (k === "ArrowDown" || k === "s" || e.code === "KeyS") return "down";
+      if (k === "Shift" || k === "e" || e.code === "KeyE") return "accel";
+      if (k === " " || k === "Spacebar" || e.code === "Space" || k === "q" || e.code === "KeyQ")
+        return "brake";
       return null;
     };
     const down = (e: KeyboardEvent) => {
@@ -721,7 +728,7 @@ export function TunelExercise(props: AonRunProps) {
       totalSec={isExam ? examTotal : null}
       progress={isExam ? null : hud.progress}
       tag={tag}
-      hint="Clic en el túnel para tomar el control · mueve el mouse (sin cursor), arrastra o usa flechas / WASD · Esc suelta"
+      hint="Clic en el túnel para tomar el control · mueve el mouse (sin cursor), arrastra o usa flechas / WASD · Shift/E acelera · Espacio/Q frena · Esc suelta"
       onQuit={onQuit}
       wide
     >
@@ -811,6 +818,10 @@ export function TunelExercise(props: AonRunProps) {
                     <p className="ax-tunel-gate-text">
                       El cursor desaparece y el mouse mueve la nave; la cámara te sigue. Esc para
                       soltar. También puedes arrastrar con el dedo o usar flechas / WASD.
+                    </p>
+                    <p className="ax-tunel-gate-text">
+                      Acelerador: mantén <kbd>Shift</kbd> o <kbd>E</kbd> para acelerar y{" "}
+                      <kbd>Espacio</kbd> o <kbd>Q</kbd> para frenar.
                     </p>
                     <button
                       type="button"

@@ -11,6 +11,8 @@
  * Dinámica (como la prueba real de vuelo por tubo):
  *  - La velocidad de avance es automática: sube un escalón por cada paso
  *    limpio y cae un 35 % al chocar (nunca por debajo de la base del nivel).
+ *    El piloto puede además acelerar (hasta el tope) o frenar (hasta 0.6×base)
+ *    con el teclado mientras mantiene la tecla (`TUNEL_THROTTLE`).
  *  - Las compuertas giratorias giran más deprisa cuanto mayor es la velocidad.
  *  - Choque = rebote: la nave se detiene, retrocede y repite la MISMA
  *    compuerta; no se puede saltar. El tiempo perdido es la penalización.
@@ -344,14 +346,58 @@ export function clampSpeed(v: number, p: TunelSpeedParams): number {
   return Math.max(p.baseSpeed, Math.min(p.speedCap, v));
 }
 
-/** Paso limpio: +1 escalón, sin superar el tope del nivel. */
-export function speedAfterPass(v: number, p: TunelSpeedParams): number {
-  return clampSpeed(v + p.speedStep, p);
+/**
+ * Acelerador / freno manual (teclado): mientras se mantiene la tecla, la
+ * velocidad nominal sube o baja de forma continua. Acelerar llega como mucho
+ * al tope del nivel; frenar puede bajar de la base hasta `minFactor`·base
+ * (vuelo más prudente a costa de pasar menos compuertas en el tiempo).
+ */
+export const TUNEL_THROTTLE = {
+  /** Segundos para ir de la base al tope manteniendo «acelerar». */
+  accelSec: 1.6,
+  /** Segundos para recorrer ese mismo tramo manteniendo «frenar». */
+  brakeSec: 1.0,
+  /** Velocidad mínima con freno, como fracción de la base del nivel. */
+  minFactor: 0.6,
+} as const;
+
+/** Velocidad mínima alcanzable frenando (u/s). */
+export function minThrottleSpeed(p: TunelSpeedParams): number {
+  return p.baseSpeed * TUNEL_THROTTLE.minFactor;
 }
 
-/** Choque: pierde `TUNEL_SPEED_DROP` de la velocidad, nunca por debajo de la base. */
+/**
+ * Aplica el acelerador durante `dt`: `throttle` > 0 acelera, < 0 frena
+ * (−1…1). Sin entrada devuelve `v` tal cual.
+ */
+export function speedWithThrottle(
+  v: number,
+  throttle: number,
+  dt: number,
+  p: TunelSpeedParams,
+): number {
+  if (!throttle || !(dt > 0)) return v;
+  const span = Math.max(0.1, p.speedCap - p.baseSpeed);
+  const t = Math.max(-1, Math.min(1, throttle));
+  const rate = t > 0 ? span / TUNEL_THROTTLE.accelSec : span / TUNEL_THROTTLE.brakeSec;
+  const next = v + t * rate * dt;
+  // Acelerar nunca reduce una velocidad ya alta (ni frenar la sube).
+  if (t > 0) return Math.max(v, Math.min(p.speedCap, next));
+  return Math.min(v, Math.max(minThrottleSpeed(p), next));
+}
+
+/** Paso limpio: +1 escalón, sin superar el tope del nivel (ni bajar del mínimo con freno). */
+export function speedAfterPass(v: number, p: TunelSpeedParams): number {
+  return Math.max(minThrottleSpeed(p), Math.min(p.speedCap, v + p.speedStep));
+}
+
+/**
+ * Choque: pierde `TUNEL_SPEED_DROP` de la velocidad, nunca por debajo de la
+ * base (si ya se volaba por debajo de la base frenando, se conserva).
+ */
 export function speedAfterCollision(v: number, p: TunelSpeedParams): number {
-  return clampSpeed(v * (1 - TUNEL_SPEED_DROP), p);
+  const floor = Math.max(minThrottleSpeed(p), Math.min(v, p.baseSpeed));
+  return Math.min(p.speedCap, Math.max(floor, v * (1 - TUNEL_SPEED_DROP)));
 }
 
 /**
@@ -738,10 +784,12 @@ export interface TunelSimEvent {
   retries: number;
 }
 
-/** Velocidad de la mira por teclado / stick (u/s, y hacia arriba). */
+/** Velocidad de la mira por teclado / stick (u/s, y hacia arriba) y acelerador. */
 export interface TunelSimInput {
   vx: number;
   vy: number;
+  /** Acelerador manual: 1 = acelerar, −1 = frenar, 0 / ausente = automático. */
+  throttle?: number;
 }
 
 export interface TunelSim {
@@ -836,6 +884,12 @@ export function createTunelSim(opts: {
       const prevX = st.x;
       [st.x, st.y] = stepShipToward(st.x, st.y, st.aimX, st.aimY, dt);
       st.vx = (st.x - prevX) / dt;
+
+      // ── Acelerador / freno manual (teclado) ──
+      if (input?.throttle) {
+        st.speed = speedWithThrottle(st.speed, input.throttle, dt, p);
+        if (st.speed > st.peakSpeed) st.peakSpeed = st.speed;
+      }
 
       // ── Las compuertas giratorias siguen girando (también en el rebote) ──
       st.rotT += dt * rotationRate(st.speed, p);

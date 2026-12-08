@@ -4,6 +4,8 @@ import { QuizReview } from "@/components/flightdeck/QuizReview";
 import { setPresenceActivity } from "@/lib/presence";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { YarisAvatar } from "@/components/shared/YarisAvatar";
+import { YarisFace } from "@/components/yaris/YarisFace";
+import type { YarisEmotion } from "@/lib/yaris-emotion";
 import { useState, useRef, useEffect } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import {
@@ -349,6 +351,10 @@ function CuestionarioPage() {
   /** Pregunta que se está reportando desde la revisión. */
   const [reviewReportIdx, setReviewReportIdx] = useState<number | null>(null);
   const [yarisOpen, setYarisOpen] = useState(false);
+  // Expresión de Yaris: guiña con un acierto, se pone determinada con un error
+  // y en el chat usa la emoción que marca el modelo.
+  const [yarisMood, setYarisMood] = useState<{ e: YarisEmotion; k: number }>({ e: "neutra", k: 0 });
+  const feelYaris = (e: YarisEmotion) => setYarisMood((m) => ({ e, k: m.k + 1 }));
   const [yarisMsgs, setYarisMsgs] = useState<YarisMsg[]>([]);
   const [yarisInput, setYarisInput] = useState("");
   const [yarisTyping, setYarisTyping] = useState(false);
@@ -672,6 +678,7 @@ function CuestionarioPage() {
     setAnswered(true);
     const newResults = [...results];
     newResults[currentIdx] = isCorrect;
+    feelYaris(isCorrect ? "guina" : "determinada");
     setResults(newResults);
     setPicks((prev) => {
       const next = [...prev];
@@ -695,6 +702,7 @@ function CuestionarioPage() {
     setAnswered(true);
     const newResults = [...results];
     newResults[currentIdx] = isCorrect;
+    feelYaris(isCorrect ? "guina" : "determinada");
     setResults(newResults);
     setOpenResponses((prev) => {
       const next = [...prev];
@@ -864,9 +872,15 @@ function CuestionarioPage() {
       return [...prev, { role: "bot" as const, text: "", streaming: true }];
     });
     let plain = "";
+    let felt = false;
+    feelYaris("piensa");
     const answer = await streamYaris({
       history,
       ctx,
+      onEmotion: (e) => {
+        felt = true;
+        feelYaris(e);
+      },
       onDelta: (chunk) => {
         plain += chunk;
         const html = yarisToHtml(clean(plain));
@@ -878,6 +892,7 @@ function CuestionarioPage() {
       },
     });
     setYarisTyping(false);
+    if (!felt) feelYaris(answer.emotion ?? "explica");
     setYarisMsgs((prev) => {
       const copy = [...prev];
       if (copy[slot]) copy[slot] = { role: "bot", text: clean(answer.text), cite: answer.cite ?? undefined };
@@ -1628,7 +1643,7 @@ function CuestionarioPage() {
           </div>
           <aside className={"fp-question-context" + (yarisOpen ? " is-chatting" : "")}>
             <section className="fp-question-yaris-card" aria-hidden={yarisOpen}>
-              <span><YarisAvatar size={52} /></span>
+              <YarisFace emotion={yarisMood.e} playKey={yarisMood.k} className="fp-yaris-card-face" />
               <h2>Yaris está contigo</h2>
               <p>{answered ? "Revisa tu respuesta y pídeme otra explicación cuando la necesites." : "Responde y te explico por qué. Si dudas, pide una pista: te guío sin darte la respuesta."}</p>
             </section>
@@ -1688,7 +1703,7 @@ function CuestionarioPage() {
                   display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1rem",
                 }}
               >
-                <YarisAvatar size={30} />
+                <YarisFace emotion={yarisMood.e} playKey={yarisMood.k} size={32} className="fp-yaris-head-face" />
               </div>
               <div>
                 <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "white" }}>Yaris IA</div>

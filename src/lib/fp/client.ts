@@ -37,3 +37,12 @@ export async function sincronizarFP(force = false): Promise<FpNuevo[]> {
   })();
   return corriendo;
 }
+
+/**
+ * Al terminar una sesión de AON o Inglés: sube la sesión y pide al servidor
+ * que derive sus FP (y los de logros recién cumplidos). Sólo se anuncia lo
+ * que el servidor confirmó.
+ */
+export function premiarSesionModulo(): void {
+  void sincronizarFP(true).then(anunciarFP);
+}

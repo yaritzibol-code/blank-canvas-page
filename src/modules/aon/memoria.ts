@@ -1,18 +1,25 @@
 /**
  * AON · Memoria y simetría.
  *
- * Una MISIÓN repite N veces (N = puntos rojos del nivel, mínimo 5):
- *  1. Memoriza: 8-10+ puntos blancos en posiciones libres (no cuadrícula),
- *     uno de ellos rojo, visibles 2 s. La cantidad de puntos crece dentro de
- *     la misión. Lo que se aprende es la posición del punto rojo.
- *  2. Tarea: un reto SÍ/NO de 7 s, de uno de tres tipos:
+ * Una MISIÓN usa un TABLERO FIJO de puntos blancos en posiciones libres (no
+ * cuadrícula): los mismos puntos, en las mismas posiciones, desde la primera
+ * imagen hasta la recuperación. Lo único que cambia en cada paso es cuál de
+ * esos puntos se enciende en rojo. La misión repite N veces (N = puntos rojos
+ * del nivel, mínimo 5):
+ *  1. Memoriza: el tablero con uno de sus puntos en rojo, visible 2 s. Lo que
+ *     se aprende es la posición del punto rojo.
+ *  2. Tarea: un reto SÍ/NO de 7 s (10 s en nivel 1 y 9 s en nivel 2), de uno
+ *     de tres tipos:
  *       · Simetría   — dos paneles 8 × 3 de círculos/cuadrados: ¿espejo?
  *       · Rotación   — panel 8 × 3 y panel 3 × 8: ¿girando el derecho 90° en
  *                      sentido horario se obtiene el izquierdo?
  *       · Ecuación   — cuadros 3 × 3 de puntos con segmentos: A ± B = resultado.
- *  Al final, 3. Recupera: un pool de puntos blancos (los N rojos + distractores)
- *  donde se tocan los rojos EN EL ORDEN en que aparecieron (14 s, +2 s por cada
- *  rojo por encima de 5).
+ *  Al final, 3. Recupera: el mismo tablero, todo en blanco (los N rojos + los
+ *  distractores), donde se tocan los rojos EN EL ORDEN en que aparecieron (14 s,
+ *  +2 s por cada rojo por encima de 5).
+ *
+ * En Práctica de los niveles 1-2 cada tarea termina con una explicación de por
+ * qué la figura es (o no) simétrica, y se avanza cuando el usuario lo decide.
  *
  * Coordenadas del tablero: unidades 0-100 en ambos ejes (tablero cuadrado).
  * Paneles: matrices filas × columnas de 0 (círculo) / 1 (cuadrado).
@@ -30,7 +37,7 @@ import type { AonBreakdownRow, AonLevel, AonOutcome } from "./types";
 
 /** Exposición de cada imagen de puntos (ms). */
 export const MEMORIZE_MS = 2000;
-/** Tiempo para responder cada tarea SÍ/NO (s). */
+/** Tiempo para responder cada tarea SÍ/NO (s) desde el nivel 3. */
 export const TASK_SEC = 7;
 /** Recuperación: 14 s para 5 rojos y +2 s por cada rojo adicional. */
 export const RECALL_BASE_SEC = 14;
@@ -110,7 +117,10 @@ export interface EquationTask {
 export type MemTask = SymmetryTask | RotationTask | EquationTask;
 
 export interface MemStep {
-  /** Puntos de la imagen; `dots[redIndex]` es el rojo. */
+  /**
+   * Puntos de la imagen; `dots[redIndex]` es el rojo. En las misiones
+   * generadas es SIEMPRE el tablero fijo de la misión (= `pool`).
+   */
   dots: Pt[];
   redIndex: number;
   task: MemTask;
@@ -119,7 +129,7 @@ export interface MemStep {
 export interface MemMission {
   level: AonLevel;
   steps: MemStep[];
-  /** Pool de recuperación (rojos + distractores, mezclados). */
+  /** Tablero fijo de la misión y pool de recuperación (rojos + distractores, mezclados). */
   pool: Pt[];
   /** Índices del pool de los puntos rojos, en el orden en que aparecieron. */
   target: number[];
@@ -139,9 +149,8 @@ type RotFalse = Exclude<RotationTask["variant"], "rotado">;
 
 export const MEM_LEVEL_PARAMS: {
   reds: Six<number>;
-  dotsFrom: Six<number>;
-  dotsTo: Six<number>;
   poolExtra: Six<number>;
+  taskSec: Six<number>;
   kinds: Six<readonly TaskKind[]>;
   symDiffs: Six<Range>;
   rotFalse: Six<readonly RotFalse[]>;
@@ -151,11 +160,13 @@ export const MEM_LEVEL_PARAMS: {
 } = {
   /** Puntos rojos por misión (= imágenes y tareas). */
   reds: [5, 5, 5, 6, 7, 7],
-  /** Puntos de la primera y de la última imagen (interpolado). */
-  dotsFrom: [8, 8, 8, 9, 10, 10],
-  dotsTo: [10, 10, 10, 11, 12, 13],
-  /** Distractores blancos añadidos al pool de recuperación. */
-  poolExtra: [4, 5, 6, 6, 7, 8],
+  /**
+   * Puntos del tablero que nunca se encienden (distractores). Tablero fijo =
+   * rojos + distractores: 10, 10, 11, 12, 14 y 15 puntos.
+   */
+  poolExtra: [5, 5, 6, 6, 7, 8],
+  /** Segundos para cada tarea SÍ/NO: más calma en los niveles 1-2. */
+  taskSec: [10, 9, 7, 7, 7, 7],
   kinds: [
     ["simetria"],
     ["simetria", "rotacion"],
@@ -203,12 +214,24 @@ export const MEM_LEVEL_PARAMS: {
 
 const P = MEM_LEVEL_PARAMS;
 
-/** Puntos de la imagen `i` (0-based) de una misión con `n` imágenes. */
-export function dotsForStep(level: AonLevel, i: number, n: number): number {
-  const from = byLevel(P.dotsFrom, level);
-  const to = byLevel(P.dotsTo, level);
-  if (n <= 1) return from;
-  return Math.round(from + ((to - from) * i) / (n - 1));
+/** Puntos del tablero fijo de una misión del nivel (rojos + distractores). */
+export function boardDotsFor(level: AonLevel): number {
+  return byLevel(P.reds, level) + byLevel(P.poolExtra, level);
+}
+
+/** Segundos para responder cada tarea SÍ/NO en el nivel. */
+export function taskSecFor(level: AonLevel): number {
+  return byLevel(P.taskSec, level);
+}
+
+/**
+ * Práctica de niveles 1-2: tras cada tarea se explica por qué la respuesta es
+ * correcta (qué celdas rompen el espejo) y se espera a que el usuario
+ * continúe. Niveles 3-5 y Examen conservan el ritmo continuo.
+ */
+export const EXPLAIN_MAX_LEVEL = 2;
+export function explainsTasks(level: AonLevel): boolean {
+  return level <= EXPLAIN_MAX_LEVEL;
 }
 
 // ── Geometría del tablero ────────────────────────────────────────────────
@@ -556,22 +579,24 @@ export function buildMission(rng: Rng, level: AonLevel): MemMission {
   const n = byLevel(P.reds, level);
   const reds = placeOrThrow(rng, n, [], RED_MIN_DIST);
   const extras = placeOrThrow(rng, byLevel(P.poolExtra, level), reds, MIN_DOT_DIST);
+  // Tablero fijo de toda la misión: mismas posiciones en cada imagen y en la
+  // recuperación; en la imagen i sólo se enciende en rojo `pool[target[i]]`.
   const pool = shuffle(rng, [...reds, ...extras]);
   const target = reds.map((r) => pool.indexOf(r));
   const kinds = taskKinds(rng, byLevel(P.kinds, level), n);
   const truths = balancedTruths(rng, n);
-  const steps: MemStep[] = reds.map((red, i) => {
-    const whites = placeOrThrow(rng, dotsForStep(level, i, n) - 1, [red], MIN_DOT_DIST);
-    const dots = shuffle(rng, [red, ...whites]);
-    return { dots, redIndex: dots.indexOf(red), task: genTask(rng, kinds[i], level, truths[i]) };
-  });
+  const steps: MemStep[] = target.map((redIndex, i) => ({
+    dots: pool,
+    redIndex,
+    task: genTask(rng, kinds[i], level, truths[i]),
+  }));
   return {
     level,
     steps,
     pool,
     target,
     memorizeMs: MEMORIZE_MS,
-    taskSec: TASK_SEC,
+    taskSec: taskSecFor(level),
     recallSec: recallSecFor(n),
     leadMs: LEAD_MS,
   };
@@ -604,9 +629,13 @@ export function missionMaxSec(m: MemMission): number {
  * pasar ya a la recuperación porque no alcanza el tiempo para otra imagen y su
  * recuperación? Requiere al menos 3 rojos aprendidos.
  */
-export function shouldRecallEarly(done: number, remainingSec: number): boolean {
+export function shouldRecallEarly(
+  done: number,
+  remainingSec: number,
+  taskSec: number = TASK_SEC,
+): boolean {
   if (done < 3) return false;
-  const nextStep = (LEAD_MS + MEMORIZE_MS) / 1000 + TASK_SEC;
+  const nextStep = (LEAD_MS + MEMORIZE_MS) / 1000 + taskSec;
   return remainingSec < nextStep + recallSecFor(done + 1);
 }
 
@@ -635,7 +664,24 @@ const TUT_R2: Pt = { x: 70, y: 66 };
 const TUT_R3: Pt = { x: 62, y: 22 };
 
 /**
- * Demostración: 3 rojos, imágenes de 8, 9 y 10 puntos y una tarea de cada
+ * Tablero fijo del tutorial (8 puntos): el mismo en las tres imágenes y en la
+ * recuperación; en cada imagen sólo cambia cuál se enciende en rojo.
+ */
+const TUT_BOARD: Pt[] = [
+  { x: 45, y: 45 },
+  TUT_R2,
+  { x: 20, y: 75 },
+  TUT_R1,
+  { x: 86, y: 24 },
+  TUT_R3,
+  { x: 78, y: 88 },
+  { x: 12, y: 50 },
+];
+/** Índices de los rojos en el tablero, en el orden en que se encienden. */
+const TUT_TARGET = [3, 1, 5];
+
+/**
+ * Demostración: 3 rojos sobre un tablero fijo de 8 puntos y una tarea de cada
  * tipo — simetría (SÍ), rotación (NO: es un espejo) y la ecuación del
  * ejemplo del responsable (línea vertical + línea horizontal = ambas juntas:
  * SÍ). Tiempos relajados: imagen 4 s, tareas y recuperación sin límite.
@@ -648,17 +694,8 @@ export const MEM_TUTORIAL_MISSION: MemMission = {
   leadMs: 800,
   steps: [
     {
-      dots: [
-        { x: 50, y: 14 },
-        { x: 82, y: 30 },
-        TUT_R1,
-        { x: 15, y: 60 },
-        { x: 42, y: 52 },
-        { x: 66, y: 45 },
-        { x: 85, y: 82 },
-        { x: 30, y: 86 },
-      ],
-      redIndex: 2,
+      dots: TUT_BOARD,
+      redIndex: TUT_TARGET[0],
       task: {
         kind: "simetria",
         left: TUT_SYM_LEFT,
@@ -668,18 +705,8 @@ export const MEM_TUTORIAL_MISSION: MemMission = {
       },
     },
     {
-      dots: [
-        { x: 20, y: 18 },
-        { x: 45, y: 25 },
-        { x: 82, y: 14 },
-        { x: 12, y: 50 },
-        { x: 38, y: 46 },
-        TUT_R2,
-        { x: 52, y: 86 },
-        { x: 88, y: 45 },
-        { x: 24, y: 80 },
-      ],
-      redIndex: 5,
+      dots: TUT_BOARD,
+      redIndex: TUT_TARGET[1],
       task: {
         kind: "rotacion",
         left: TUT_ROT_LEFT,
@@ -690,19 +717,8 @@ export const MEM_TUTORIAL_MISSION: MemMission = {
       },
     },
     {
-      dots: [
-        { x: 14, y: 14 },
-        { x: 38, y: 12 },
-        TUT_R3,
-        { x: 86, y: 36 },
-        { x: 18, y: 44 },
-        { x: 44, y: 40 },
-        { x: 70, y: 52 },
-        { x: 12, y: 82 },
-        { x: 40, y: 70 },
-        { x: 82, y: 86 },
-      ],
-      redIndex: 2,
+      dots: TUT_BOARD,
+      redIndex: TUT_TARGET[2],
       task: {
         kind: "ecuacion",
         a: normSegs([segId("v", 0, 1), segId("v", 1, 1)]),
@@ -714,16 +730,8 @@ export const MEM_TUTORIAL_MISSION: MemMission = {
       },
     },
   ],
-  pool: [
-    { x: 45, y: 45 },
-    TUT_R2,
-    { x: 20, y: 75 },
-    TUT_R1,
-    { x: 86, y: 24 },
-    TUT_R3,
-    { x: 78, y: 88 },
-  ],
-  target: [3, 1, 5],
+  pool: TUT_BOARD,
+  target: TUT_TARGET,
 };
 
 // ── Evaluación ───────────────────────────────────────────────────────────
@@ -810,12 +818,47 @@ export function memoriaScore(records: readonly MissionRecord[]): number {
   return Math.round(100 * (RECALL_WEIGHT * recallRate + TASK_WEIGHT * taskRate));
 }
 
-/** Explicación de una tarea (tutorial). */
+/** Celda del panel derecho que no coincide con el reflejo del izquierdo. */
+export interface MirrorDiff {
+  /** Fila y columna (0-based) en el panel DERECHO. */
+  r: number;
+  c: number;
+  /** Columna (0-based) de su pareja en el panel izquierdo (espejo). */
+  leftC: number;
+  /** Figura que hay en el panel derecho. */
+  shown: Shape;
+  /** Figura que debería haber (la de su pareja). */
+  expected: Shape;
+}
+
+/** Celdas del panel derecho que rompen el espejo (vacío si es simétrico). */
+export function symmetryDiffCells(t: Pick<SymmetryTask, "left" | "right">): MirrorDiff[] {
+  const mirror = mirrorLR(t.left);
+  const out: MirrorDiff[] = [];
+  t.right.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v !== mirror[r][c])
+        out.push({ r, c, leftC: row.length - 1 - c, shown: v, expected: mirror[r][c] });
+    }),
+  );
+  return out;
+}
+
+const SHAPE_NAME: Record<Shape, string> = { 0: "un círculo", 1: "un cuadrado" };
+
+/** Explicación de una tarea (tutorial y Práctica de niveles 1-2). */
 export function explainTask(t: MemTask): string {
   if (t.kind === "simetria") {
     if (t.isTrue)
-      return "SÍ: cada figura de la derecha repite a su pareja de la izquierda a la misma distancia del eje.";
-    return `NO: ${t.diffs === 1 ? "una celda no coincide" : `${t.diffs} celdas no coinciden`} con el reflejo.`;
+      return "SÍ: cada fila del panel derecho es la del izquierdo leída al revés (columna 1 ↔ 8, 2 ↔ 7…): todas las figuras coinciden con su reflejo a la misma distancia del eje.";
+    const cells = symmetryDiffCells(t);
+    const list = cells
+      .map(
+        (d) =>
+          `fila ${d.r + 1}, columna ${d.c + 1} del panel derecho tiene ${SHAPE_NAME[d.shown]}, pero su pareja (columna ${d.leftC + 1} del izquierdo) es ${SHAPE_NAME[d.expected]}`,
+      )
+      .join("; ");
+    return `NO: ${cells.length === 1 ? "una celda rompe" : `${cells.length} celdas rompen`} el espejo (marcadas): ${list}.`;
   }
   if (t.kind === "rotacion") {
     if (t.isTrue)

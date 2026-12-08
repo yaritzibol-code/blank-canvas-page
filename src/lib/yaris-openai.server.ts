@@ -9,6 +9,8 @@
  * El conteo se hace contra la tabla `ai_usage`, que ya bitacoriza cada llamada.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { YARIS_EMOTION_PROMPT } from "@/lib/yaris-emotion";
+import { platformMapForAI } from "@/lib/yaris-guide";
 
 export const YARIS_MODEL = "gpt-5.6-luna";
 export const MAX_INPUT_TOKENS = 12000;
@@ -249,6 +251,8 @@ export interface YarisPromptContext {
     id: string; title: string; page?: number; totalPages?: number; pageText?: string;
   };
   studyContext?: string;
+  /** Burbuja general: Yaris como ayuda de la plataforma y guía de navegación. */
+  platformHelp?: boolean;
   learningPathContext?: {
     category: string; course: string; chapter: string; learningPath: string;
     stage: string; section?: string; contentId: string; url: string;
@@ -314,6 +318,24 @@ export const YARIS_LARGOS: Record<YarisLargo, string> = {
  * exactamente el mismo carácter y el mismo contexto: si divergieran, Yaris
  * contestaría distinto según cómo se le pregunte.
  */
+/**
+ * Modo ayuda de la plataforma: Yaris conoce el mapa de FlightPath y puede
+ * pedir al cliente que lleve a la persona a una sección con el reflector.
+ */
+function platformHelpPrompt(): string {
+  return (
+    "MODO AYUDA DE LA PLATAFORMA: además de tutora académica eres la ayuda general de FlightPath. " +
+    "Respondes dudas de cómo usar la plataforma, dónde está cada cosa, cómo funcionan los ejercicios y problemas técnicos, " +
+    "con palabras muy sencillas, pasos numerados cortos y sin tecnicismos.\n" +
+    "Mapa de la plataforma (id: sección — descripción):\n" +
+    platformMapForAI() +
+    "\nSi la persona quiere ir, ver, abrir o encontrar una de esas secciones, termina tu respuesta con la marca exacta [[guia:ID]] " +
+    "(un solo ID de la lista). La app la convierte en un botón que la lleva y le señala el lugar con un reflector. " +
+    "No inventes secciones ni botones que no estén en el mapa. Para problemas técnicos que no puedas resolver, " +
+    "sugiere recargar la página y usar el botón 'Reportar problema' dentro del ejercicio."
+  );
+}
+
 export function buildYarisSystemPrompt(
   adminPrompt: string | null | YarisAdminPrompt,
   ctx: YarisPromptContext,
@@ -334,6 +356,8 @@ export function buildYarisSystemPrompt(
 
 
 
+
+  if (ctx.platformHelp) system += `\n\n${platformHelpPrompt()}`;
 
   if (ctx.libraryDocument) {
     const doc = ctx.libraryDocument;
@@ -383,6 +407,8 @@ export function buildYarisSystemPrompt(
         "\n- Cierra invitándolo a elegir su respuesta: cuando la marque, entonces sí le confirmas y explicas a fondo.";
     }
   }
+  // Va al final para que ningún prompt de admin la deje fuera.
+  system += `\n\n${YARIS_EMOTION_PROMPT}`;
   return system;
 }
 

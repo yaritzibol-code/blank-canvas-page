@@ -21,6 +21,7 @@ import { canUseAI, cloudEnabled, useSessionUser, type YarisContext } from "@/lib
 import { consumeFree, hasFreeLeft, FREE_LIMITS } from "@/lib/store/free-quota";
 import { supabase } from "@/integrations/supabase/client";
 import { yarisToHtml } from "@/lib/yaris-format";
+import { createEmotionStreamFilter, extractEmotion, type YarisEmotion } from "@/lib/yaris-emotion";
 
 export interface YarisAnswer {
   /** HTML simple listo para sanitizar y renderizar. */
@@ -28,6 +29,8 @@ export interface YarisAnswer {
   cite: string | null;
   /** Origen real de la respuesta, para que la UI no prometa de más. */
   source: "ia" | "explicacion_oficial" | "requiere_pro";
+  /** Emoción con la que Yaris acompaña la respuesta (el modelo la marca entre corchetes). */
+  emotion?: YarisEmotion;
 }
 
 export interface YarisTurn {
@@ -54,6 +57,7 @@ function officialExplanation(ctx: YarisContext, prefix: string): YarisAnswer {
     text: `${prefix} <b>Explicación oficial del curso:</b> la respuesta correcta es <b>"${correcta}"</b>. ${escapeHtml(q.explanation)}`,
     cite: q.cite || null,
     source: "explicacion_oficial",
+    emotion: "explica",
   };
 }
 
@@ -75,8 +79,7 @@ export function useYarisAsk() {
     }
     if (!paid && ctx.preAnswer) {
       return {
-        text:
-          "Todavía no eliges respuesta, así que no te doy la solución: <b>lee la pregunta buscando la palabra clave</b> (qué te piden exactamente), descarta las opciones que contradigan lo que ya sabes y quédate con la que puedas justificar. Cuando marques una, te muestro la explicación oficial.",
+        text: "Todavía no eliges respuesta, así que no te doy la solución: <b>lee la pregunta buscando la palabra clave</b> (qué te piden exactamente), descarta las opciones que contradigan lo que ya sabes y quédate con la que puedas justificar. Cuando marques una, te muestro la explicación oficial.",
         cite: null,
         source: "explicacion_oficial",
       };
@@ -103,19 +106,28 @@ export function useYarisAsk() {
             ...(ctx.libraryDocument && { libraryDocument: ctx.libraryDocument }),
             ...(ctx.studyContext && { studyContext: ctx.studyContext }),
             ...(ctx.learningPathContext && { learningPathContext: ctx.learningPathContext }),
+            ...(ctx.platformHelp && { platformHelp: true }),
             ...(q && {
               questionText: q.text,
               options: q.options,
               correctIndex: q.correctIndex,
               explanation: q.explanation,
-              ...(ctx.userSelectedIndex !== undefined && { userSelectedIndex: ctx.userSelectedIndex }),
+              ...(ctx.userSelectedIndex !== undefined && {
+                userSelectedIndex: ctx.userSelectedIndex,
+              }),
               ...(ctx.preAnswer && { preAnswer: true }),
               ...(q.cite && { cite: q.cite }),
             }),
           },
         },
       });
-      return { text: yarisToHtml(res.text), cite: res.cite ?? null, source: "ia" };
+      const { emotion, text } = extractEmotion(res.text);
+      return {
+        text: yarisToHtml(text),
+        cite: res.cite ?? null,
+        source: "ia",
+        emotion: emotion ?? "explica",
+      };
     } catch {
       // Sin conexión con el modelo: se entrega contenido real del curso.
       return officialExplanation(ctx, "No pude conectarme con la IA en este momento.");
@@ -131,6 +143,7 @@ function serverContext(ctx: YarisContext): Record<string, unknown> {
     ...(ctx.resourceTitle && { resourceTitle: ctx.resourceTitle }),
     ...(ctx.studyContext && { studyContext: ctx.studyContext }),
     ...(ctx.learningPathContext && { learningPathContext: ctx.learningPathContext }),
+    ...(ctx.platformHelp && { platformHelp: true }),
     ...(q && {
       questionText: q.text,
       options: q.options,
@@ -146,6 +159,8 @@ function serverContext(ctx: YarisContext): Record<string, unknown> {
 export interface YarisStreamTurn extends YarisTurn {
   /** Se llama con cada fragmento de texto plano según llega del modelo. */
   onDelta: (chunk: string) => void;
+  /** Se llama en cuanto el modelo indica su emoción (antes del texto). */
+  onEmotion?: (emotion: YarisEmotion) => void;
   signal?: AbortSignal;
 }
 
@@ -161,7 +176,13 @@ export function useYarisStream() {
   const user = useSessionUser();
   const paid = canUseAI(user);
 
-  return async function stream({ history, ctx, onDelta, signal }: YarisStreamTurn): Promise<YarisAnswer> {
+  return async function stream({
+    history,
+    ctx,
+    onDelta,
+    onEmotion,
+    signal,
+  }: YarisStreamTurn): Promise<YarisAnswer> {
     if (!cloudEnabled()) return ask({ history, ctx });
     // Cuenta gratis: el contador local acompaña al del servidor para que la
     // UI sepa cuántas respuestas de cortesía quedan.
@@ -194,6 +215,11 @@ export function useYarisStream() {
       let plain = "";
       let cite: string | null = ctx.question?.cite ?? null;
       let failed = false;
+      let streamEmotion: YarisEmotion | null = null;
+      const filter = createEmotionStreamFilter((e) => {
+        streamEmotion = e;
+        onEmotion?.(e);
+      });
 
       for (;;) {
         const { done, value } = await reader.read();
@@ -216,7 +242,8 @@ export function useYarisStream() {
           }
           if (evt === "delta" && payload.t) {
             plain += payload.t;
-            onDelta(payload.t);
+            const visible = filter.push(payload.t);
+            if (visible) onDelta(visible);
           } else if (evt === "done") {
             cite = payload.cite ?? cite;
           } else if (evt === "error") {
@@ -225,8 +252,12 @@ export function useYarisStream() {
         }
       }
 
-      if (failed || plain.trim().length === 0) return ask({ history, ctx });
-      return { text: yarisToHtml(plain.trim()), cite, source: "ia" };
+      const rest = filter.flush();
+      if (rest) onDelta(rest);
+      const parsed = extractEmotion(plain);
+      if (failed || parsed.text.trim().length === 0) return ask({ history, ctx });
+      const emotion: YarisEmotion = parsed.emotion ?? streamEmotion ?? "explica";
+      return { text: yarisToHtml(parsed.text.trim()), cite, source: "ia", emotion };
     } catch (err) {
       if ((err as Error)?.name === "AbortError") throw err;
       return ask({ history, ctx });

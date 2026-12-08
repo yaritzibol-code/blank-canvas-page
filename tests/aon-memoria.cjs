@@ -85,7 +85,7 @@ test("tiempos fijos: 2 s, 7 s, 14 s (+2 s por rojo extra)", () => {
   assert.equal(M.recallSecFor(7), 18);
 });
 
-test("tabla de niveles: rojos ≥5, puntos 8-10+, tipos y pool crecientes", () => {
+test("tabla de niveles: rojos ≥5, tablero de 10+ puntos, tipos y pool crecientes", () => {
   const P = M.MEM_LEVEL_PARAMS;
   assert.deepEqual([...P.reds], [5, 5, 5, 6, 7, 7]);
   assert.deepEqual([...P.kinds[0]], ["simetria"]);
@@ -95,27 +95,20 @@ test("tabla de niveles: rojos ≥5, puntos 8-10+, tipos y pool crecientes", () =
   assert.ok(P.eqOps[3].includes("-"));
   for (let i = 0; i < 6; i++) {
     assert.ok(P.reds[i] >= 5);
-    assert.equal(P.dotsFrom[i] >= 8, true);
-    assert.ok(P.dotsTo[i] >= 10 && P.dotsTo[i] >= P.dotsFrom[i]);
+    assert.ok(M.boardDotsFor(i + 1) >= 10, "tablero de 10+ puntos");
     if (i > 0) {
       assert.ok(P.reds[i] >= P.reds[i - 1], "rojos no bajan");
       assert.ok(P.poolExtra[i] >= P.poolExtra[i - 1], "pool no baja");
       assert.ok(P.symDiffs[i][1] <= P.symDiffs[i - 1][1], "menos diferencias al subir");
     }
   }
-  assert.equal(P.dotsFrom[0], 8);
-  assert.equal(P.dotsTo[0], 10);
-});
-
-test("progresión de puntos por imagen: empieza en 8+, nunca baja, llega al máximo", () => {
-  for (const lv of LEVELS) {
-    const n = M.MEM_LEVEL_PARAMS.reds[lv - 1];
-    const seq = Array.from({ length: n }, (_, i) => M.dotsForStep(lv, i, n));
-    assert.equal(seq[0], M.MEM_LEVEL_PARAMS.dotsFrom[lv - 1]);
-    assert.equal(seq[n - 1], M.MEM_LEVEL_PARAMS.dotsTo[lv - 1]);
-    for (let i = 1; i < n; i++) assert.ok(seq[i] >= seq[i - 1]);
-  }
-  assert.deepEqual([0, 1, 2, 3, 4].map((i) => M.dotsForStep(1, i, 5)), [8, 9, 9, 10, 10]);
+  assert.deepEqual(LEVELS.map((lv) => M.boardDotsFor(lv)), [10, 10, 11, 12, 14, 15].slice(0, LEVELS.length));
+  // Tareas: más tiempo en niveles 1-2; 7 s desde el nivel 3.
+  assert.deepEqual([...P.taskSec], [10, 9, 7, 7, 7, 7]);
+  assert.equal(M.taskSecFor(1), 10);
+  assert.equal(M.taskSecFor(3), M.TASK_SEC);
+  // Explicación tras cada tarea sólo en niveles 1-2.
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((l) => M.explainsTasks(l)), [true, true, false, false, false, false]);
 });
 
 // ── Generador de misiones ───────────────────────────────────────────────
@@ -128,11 +121,14 @@ test("misiones válidas: separación, un rojo por imagen, pool y orden", () => {
       assert.equal(m.level, lv);
       assert.equal(m.steps.length, n);
       assert.equal(m.memorizeMs, 2000);
-      assert.equal(m.taskSec, 7);
+      assert.equal(m.taskSec, M.taskSecFor(lv));
       assert.equal(m.recallSec, M.recallSecFor(n));
-      const counts = m.steps.map((s) => s.dots.length);
       m.steps.forEach((s, i) => {
-        assert.equal(s.dots.length, M.dotsForStep(lv, i, n));
+        // Tablero fijo: cada imagen muestra exactamente los puntos del pool, en
+        // las mismas posiciones; sólo cambia cuál está en rojo.
+        assert.deepEqual(s.dots, m.pool, "tablero fijo en toda la misión");
+        assert.equal(s.redIndex, m.target[i], "el rojo i es la posición target[i] del tablero");
+        assert.equal(s.dots.length, M.boardDotsFor(lv));
         assert.ok(Number.isInteger(s.redIndex) && s.redIndex >= 0 && s.redIndex < s.dots.length, "un rojo");
         assert.ok(minSep(s.dots) >= M.MIN_DOT_DIST, `separación ${minSep(s.dots)}`);
         assert.ok(s.dots.every(inBoard));
@@ -140,16 +136,13 @@ test("misiones válidas: separación, un rojo por imagen, pool y orden", () => {
         // El rojo de la imagen i es la posición i del pool en el orden de recuperación.
         assert.deepEqual(m.pool[m.target[i]], s.dots[s.redIndex]);
       });
-      for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[i - 1], "puntos crecen");
       assert.equal(m.pool.length, n + P.poolExtra[lv - 1]);
       assert.equal(new Set(m.target).size, n);
       assert.ok(minSep(m.pool) >= M.MIN_DOT_DIST, "pool separado");
       assert.ok(minSep(m.target.map((i) => m.pool[i])) >= M.RED_MIN_DIST, "rojos distinguibles");
       assert.ok(m.pool.every(inBoard));
-      // Cada imagen usa posiciones nuevas: los blancos no se repiten entre imágenes.
-      const key = (p) => `${p.x},${p.y}`;
-      const whites = m.steps.flatMap((s) => s.dots.filter((_, j) => j !== s.redIndex).map(key));
-      assert.ok(new Set(whites).size > whites.length * 0.95);
+      // Cada punto del tablero se enciende como mucho una vez.
+      assert.equal(new Set(m.steps.map((s) => s.redIndex)).size, n);
     }
   }
 });
@@ -432,12 +425,18 @@ test("examen: nivel por tiempo transcurrido 1→5 + reto final; recuperación an
   for (let i = 1; i < lv.length; i++) assert.ok(lv[i] >= lv[i - 1]);
   assert.deepEqual([...new Set(lv)], [1, 2, 3, 4, 5, 6]);
   // Una misión de 5 rojos dura ≈ 5 × (2 + 7) + 14 ≈ 60 s con respuestas al límite.
-  const t = M.missionMaxSec(M.missionFor(1, 0, 1));
+  const t = M.missionMaxSec(M.missionFor(1, 0, 3));
   assert.ok(t > 59 && t < 64, `misión ${t}s`);
+  // Nivel 1: tareas de 10 s → ≈ 5 × (2.45 + 10) + 14 ≈ 76 s.
+  const t1 = M.missionMaxSec(M.missionFor(1, 0, 1));
+  assert.ok(t1 > 74 && t1 < 78, `misión N1 ${t1}s`);
   assert.equal(M.shouldRecallEarly(2, 5), false, "menos de 3 rojos: sigue");
   assert.equal(M.shouldRecallEarly(3, 15), true);
   assert.equal(M.shouldRecallEarly(3, 60), false);
   assert.equal(M.shouldRecallEarly(5, 20), true, "6.º rojo + 16 s no caben en 20 s");
+  // Con tareas de 10 s (nivel 1) el margen para otra imagen es mayor.
+  assert.equal(M.shouldRecallEarly(3, 25, 7), false);
+  assert.equal(M.shouldRecallEarly(3, 25, 10), true);
   // No se inicia una misión que el reloj cortaría antes de su recuperación.
   assert.equal(M.EXAM_MIN_MISSION_SEC, 30);
   assert.equal(M.canStartExamMission(29), false);
@@ -449,7 +448,9 @@ test("examen: nivel por tiempo transcurrido 1→5 + reto final; recuperación an
 test("tutorial: misión fija de 3 rojos con los tres tipos y tiempos relajados", () => {
   const m = M.MEM_TUTORIAL_MISSION;
   assert.equal(m.steps.length, 3);
-  assert.deepEqual(m.steps.map((s) => s.dots.length), [8, 9, 10]);
+  // Tablero fijo de 8 puntos en las tres imágenes y en la recuperación.
+  for (const s of m.steps) assert.deepEqual(s.dots, m.pool);
+  assert.equal(m.pool.length, 8);
   assert.deepEqual(m.steps.map((s) => s.task.kind), ["simetria", "rotacion", "ecuacion"]);
   assert.deepEqual(m.steps.map((s) => s.task.isTrue), [true, false, true]);
   assert.equal(m.taskSec, null);
@@ -465,6 +466,29 @@ test("tutorial: misión fija de 3 rojos con los tres tipos y tiempos relajados",
   assert.equal(new Set(m.target).size, 3);
   assert.equal(m.steps[1].task.variant, "espejo");
   for (const s of m.steps) assert.ok(M.explainTask(s.task).startsWith(s.task.isTrue ? "SÍ" : "NO"));
+});
+
+test("explicación de simetría: celdas que rompen el espejo", () => {
+  for (const lv of [1, 2, 5]) {
+    for (const seed of SEEDS.slice(0, 40)) {
+      const rng = mulberry32(seed);
+      const yes = M.genSymmetry(rng, lv, true);
+      assert.deepEqual(M.symmetryDiffCells(yes), []);
+      assert.ok(M.explainTask(yes).startsWith("SÍ"));
+      const no = M.genSymmetry(rng, lv, false);
+      const cells = M.symmetryDiffCells(no);
+      assert.equal(cells.length, no.diffs);
+      for (const d of cells) {
+        assert.equal(no.right[d.r][d.c], d.shown);
+        assert.equal(no.left[d.r][d.leftC], d.expected, "la pareja del izquierdo es la esperada");
+        assert.notEqual(d.shown, d.expected);
+        assert.equal(d.leftC, M.PANEL_COLS - 1 - d.c);
+      }
+      const text = M.explainTask(no);
+      assert.ok(text.startsWith("NO"));
+      for (const d of cells) assert.ok(text.includes(`fila ${d.r + 1}, columna ${d.c + 1}`), text);
+    }
+  }
 });
 
 test("config: práctica 2 misiones, examen continuo de 8 min", () => {

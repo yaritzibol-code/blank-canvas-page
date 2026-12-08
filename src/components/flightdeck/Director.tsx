@@ -11,13 +11,14 @@ import {
   useStore,
   type StudentStats,
 } from "@/lib/store";
-import { generoDe, porGenero } from "@/lib/store/genero";
-import { OnboardingModal } from "@/components/shared/OnboardingModal";
+import { FlightOnboarding } from "@/components/onboarding/FlightOnboarding";
+import { YarisIntro } from "@/components/yaris/YarisIntro";
+import { yarisIntroSeen } from "@/components/yaris/yaris-assets";
+import { DIRECTOR_SELECT_EVENT } from "@/lib/yaris-guide";
 import { DataSyncBanner } from "@/components/shared/DataSyncBanner";
 import { ASSETS, DESTINATIONS, type Destination } from "./destinations";
 import { Globe } from "./Globe";
 import { isTyping } from "./FlightDeck";
-import { PathyTour } from "./PathyTour";
 
 function metric(index: number, stats: StudentStats | null) {
   if (!stats) return "Por explorar";
@@ -163,24 +164,23 @@ export function Director() {
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   /**
-   * Primer inicio de sesión: primero el recorrido de Pathy por los destinos y
-   * después el asistente que prepara la cabina (perfil). `?tour=1` repite el
-   * recorrido cuando se quiera.
+   * Primer inicio de sesión: el onboarding "Tu primer vuelo" (explica toda la
+   * plataforma y prepara el perfil) y, al terminar, la presentación de Yaris.
+   * Quien ya había hecho el onboarding anterior ve sólo la presentación de la
+   * nueva Yaris, una vez. `?tour=1` repite el onboarding cuando se quiera.
    */
   const [tourReplay, setTourReplay] = useState(false);
   const newPilot = !!user && !user.onboardingDone;
-  const showTour = tourReplay || (newPilot && !user?.tourDone);
-  /** Destino que estaba elegido antes del recorrido, para devolver el globo ahí. */
-  const beforeTour = useRef<number | null>(null);
-  const selectForTour = useCallback((index: number) => {
-    if (beforeTour.current === null) beforeTour.current = selectedRef.current;
-    setSelected(index);
-  }, []);
-  const closeTour = useCallback(() => {
-    if (beforeTour.current !== null) setSelected(beforeTour.current);
-    beforeTour.current = null;
+  const showOnboarding = tourReplay || newPilot;
+  const [introOpen, setIntroOpen] = useState(false);
+  useEffect(() => {
+    if (user && user.onboardingDone && !tourReplay && !yarisIntroSeen(user.id)) {
+      const t = window.setTimeout(() => setIntroOpen(true), 900);
+      return () => window.clearTimeout(t);
+    }
+  }, [user, tourReplay]);
+  const closeOnboarding = useCallback(() => {
     setTourReplay(false);
-    // El foco vuelve al Director: las flechas ya mueven el globo.
     root.current?.focus({ preventScroll: true });
     if (user && !user.tourDone) updateUser(user.id, { tourDone: true });
     // Sin el parámetro, recargar no vuelve a lanzar el recorrido.
@@ -188,7 +188,18 @@ export function Director() {
     if (new URLSearchParams(window.location.search).has("tour")) {
       void navigate({ to: "/dashboard", search: {}, replace: true });
     }
+    setIntroOpen(true);
   }, [navigate, user]);
+  // Yaris puede pedir que el globo gire a un destino (guía con reflector).
+  useEffect(() => {
+    const onSelect = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      const index = DESTINATIONS.findIndex((d) => d.code === code);
+      if (index >= 0 && index !== selectedRef.current) setSelected(index);
+    };
+    window.addEventListener(DIRECTOR_SELECT_EVENT, onSelect);
+    return () => window.removeEventListener(DIRECTOR_SELECT_EVENT, onSelect);
+  }, []);
   const [clock, setClock] = useState<Date | null>(null),
     [reduced, setReduced] = useState(false);
   const [details, setDetails] = useState(false);
@@ -261,7 +272,7 @@ export function Director() {
     <div
       className="fd-director"
       ref={root}
-      data-touring={showTour || undefined}
+      data-touring={showOnboarding || undefined}
       tabIndex={0}
       aria-label="Director de vuelo. Usa las flechas para elegir destino."
     >
@@ -462,21 +473,14 @@ export function Director() {
       {flying && (
         <Arrival destination={destination} onClose={() => setFlying(false)} reduced={reduced} />
       )}
-      {showTour && (
-        <PathyTour
-          welcomeTitle={porGenero(
-            generoDe(user),
-            "Bienvenida a FlightPath",
-            "Bienvenido a FlightPath",
-            "Bienvenido a FlightPath",
-          )}
-          finishLabel={newPilot ? "Preparar mi cabina" : "¡A despegar!"}
-          reduced={reduced}
-          onSelect={selectForTour}
-          onClose={closeTour}
+      {user && showOnboarding && <FlightOnboarding user={user} onFinish={closeOnboarding} />}
+      {user && introOpen && !showOnboarding && (
+        <YarisIntro
+          userId={user.id}
+          firstName={(user.nombre ?? "").trim().split(/\s+/)[0]}
+          onClose={() => setIntroOpen(false)}
         />
       )}
-      {user && newPilot && !showTour && <OnboardingModal user={user} onDone={() => {}} />}
     </div>
   );
 }

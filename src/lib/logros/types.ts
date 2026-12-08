@@ -6,6 +6,9 @@
  * (cuestionarios, Learning Paths, flashcards, biblioteca, sesiones de estudio).
  * Así se pueden ajustar condiciones sin tocar la interfaz.
  */
+import type { AirlineCtx } from "./airline";
+
+export type { AirlineCtx };
 
 export type LogroCategoria =
   | "Primeros pasos"
@@ -18,7 +21,15 @@ export type LogroCategoria =
   | "Tiempo de estudio"
   | "Retos especiales"
   | "Logros grandes"
-  | "Máximo";
+  | "Evaluación de línea aérea"
+  | "Logro supremo";
+
+/**
+ * Recompensa en FP al desbloquear (regla en `fp_rules`):
+ * estandar → `logro` (1–85), elite → `logro_elite` (86–98),
+ * alas_doradas → `logro_alas_doradas` (99), supremo → `logro_supremo` (100).
+ */
+export type LogroRecompensa = "estandar" | "elite" | "alas_doradas" | "supremo";
 
 /** Foto del avance real del usuario; la única fuente de los desbloqueos. */
 export interface LogroCtx {
@@ -87,6 +98,13 @@ export interface LogroCtx {
   /* Biblioteca */
   bibliotecaRecursos: number;
   bibliotecaMaterias: number;
+
+  /* Retos */
+  /** Mayor número de días consecutivos con al menos un «Ponme a prueba». */
+  pruebaRachaMax: number;
+
+  /* Evaluación de línea aérea (AON + Inglés) */
+  aerolinea: AirlineCtx;
 }
 
 export interface LogroDef {
@@ -100,6 +118,12 @@ export interface LogroDef {
   secreto?: boolean;
   /** Trato visual premium (logro 100). */
   especial?: boolean;
+  recompensa: LogroRecompensa;
+  /**
+   * Condición calculable sólo con el historial de AON/Inglés. El servidor la
+   * recalcula antes de pagar FP (logros Elite).
+   */
+  aerolinea?: (a: AirlineCtx) => boolean;
   check: (c: LogroCtx) => boolean;
 }
 

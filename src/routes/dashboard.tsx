@@ -2,7 +2,8 @@ import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/rea
 import { useEffect, useState } from "react";
 import { useRequireAuth, logout } from "@/lib/store";
 import { syncPlanIfStale } from "@/lib/plan-sync";
-import { YarisChatModal } from "@/components/shared/YarisChatModal";
+import { YarisBubble } from "@/components/yaris/YarisBubble";
+import { YarisSpotlight } from "@/components/yaris/YarisSpotlight";
 import { useLiveData } from "@/hooks/use-live-data";
 import { TimerProvider } from "@/contexts/StudyTimerContext";
 import { StudySessionProvider } from "@/contexts/StudySessionContext";
@@ -59,7 +60,16 @@ function DashboardLayout() {
             <Outlet />
           </FlightDeck>
           <div className="fd-modal-theme">
-            <YarisChatModal open={yarisOpen} onClose={() => setYarisOpen(false)} user={user} />
+            {/* Yaris general: burbuja de ayuda + reflector que guía por la plataforma.
+                En ejercicios a pantalla completa la burbuja se oculta: ahí Yaris
+                vive dentro del ejercicio con su contexto. */}
+            <YarisBubble
+              user={user}
+              hidden={isSubjectDetail || isLearningPath}
+              open={yarisOpen}
+              onOpenChange={setYarisOpen}
+            />
+            <YarisSpotlight />
             <PathyCloud />
             <LogroWatcher />
             <FpWatcher />

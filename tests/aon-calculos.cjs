@@ -122,7 +122,7 @@ for (let seed = 1; seed <= 100; seed++) {
   s.forEach((p, i) => checkProblem(p, `examen seed ${seed} #${i}`));
   assert.ok(new Set(s.map((p) => p.category)).size >= 4, "examen con ≥ 4 categorías");
   s.filter((p) => p.level === 6).forEach((p) => {
-    assert.equal(p.category, "combinados");
+    assert.ok(calc.CALC_CATEGORY_LABEL[p.category], "reto final con familia válida");
     assert.match(p.steps[0], /irrelevante/i, "reto final declara los datos irrelevantes");
   });
 }
@@ -134,7 +134,22 @@ calc.CALC_TUTORIAL.forEach((p) => {
   checkProblem(p, `tutorial ${p.id}`);
   assert.ok(!tplIds.has(p.id), "el tutorial no reutiliza plantillas");
 });
-assert.equal(calc.CALC_TUTORIAL[1].values[calc.CALC_TUTORIAL[1].correctIndex], 3.14 * 1 * 1 * 3);
+assert.equal(calc.CALC_TUTORIAL[0].values[calc.CALC_TUTORIAL[0].correctIndex], 90 / 60);
+// El banco se centra en las cuatro familias pedidas, con ≥ 1 plantilla por familia y nivel.
+assert.deepEqual(Object.keys(calc.CALC_CATEGORY_LABEL).sort(), [
+  "areas",
+  "conversiones",
+  "porcentajes",
+  "proporciones",
+]);
+for (let level = 1; level <= 6; level++) {
+  const cats = new Set(
+    calc.CALC_TEMPLATES.filter((t) => t.levels.includes(level)).map(
+      (t) => calc.buildCalcFromTemplate(t.id, 1, level).category,
+    ),
+  );
+  assert.equal(cats.size, 4, `nivel ${level}: las cuatro familias`);
+}
 
 // 6) Formato.
 assert.equal(calc.fmtNum(12500.5, 1), "12,500.5");
