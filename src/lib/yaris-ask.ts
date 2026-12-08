@@ -107,6 +107,8 @@ export function useYarisAsk() {
             ...(ctx.studyContext && { studyContext: ctx.studyContext }),
             ...(ctx.learningPathContext && { learningPathContext: ctx.learningPathContext }),
             ...(ctx.platformHelp && { platformHelp: true }),
+            ...(ctx.userSnapshot && { userSnapshot: ctx.userSnapshot }),
+            ...(ctx.pageContext && { pageContext: ctx.pageContext }),
             ...(q && {
               questionText: q.text,
               options: q.options,
@@ -144,6 +146,8 @@ function serverContext(ctx: YarisContext): Record<string, unknown> {
     ...(ctx.studyContext && { studyContext: ctx.studyContext }),
     ...(ctx.learningPathContext && { learningPathContext: ctx.learningPathContext }),
     ...(ctx.platformHelp && { platformHelp: true }),
+    ...(ctx.userSnapshot && { userSnapshot: ctx.userSnapshot }),
+    ...(ctx.pageContext && { pageContext: ctx.pageContext }),
     ...(q && {
       questionText: q.text,
       options: q.options,

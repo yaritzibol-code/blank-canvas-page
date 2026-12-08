@@ -40,6 +40,10 @@ export interface YarisContext {
   studyContext?: string;
   /** Ayuda general de la plataforma (burbuja de Yaris fuera de ejercicios). */
   platformHelp?: boolean;
+  /** Resumen del avance del alumno (lo arma `buildYarisSnapshot`). */
+  userSnapshot?: string;
+  /** Pantalla donde está la persona. */
+  pageContext?: string;
   learningPathContext?: {
     category: string;
     course: string;

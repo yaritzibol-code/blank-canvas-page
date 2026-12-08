@@ -30,6 +30,9 @@ const contextSchema = z
     studyContext: z.string().max(600).optional(),
     /** Ayuda general de la plataforma (burbuja de Yaris). */
     platformHelp: z.boolean().optional(),
+      /** Resumen del avance del alumno y pantalla actual (los arma el cliente). */
+      userSnapshot: z.string().max(3500).optional(),
+      pageContext: z.string().max(400).optional(),
     learningPathContext: z.object({
       category: z.string().max(180), course: z.string().max(180),
       chapter: z.string().max(180), learningPath: z.string().max(180),
@@ -123,7 +126,12 @@ export const yarisAiChat = createServerFn({ method: "POST" })
     } | null;
     const tono = prof?.yarisTono ?? "normal";
     const largo = prof?.yarisLargo ?? "normal";
-    const system = buildYarisSystemPrompt(adminPrompt, { ...ctx, tono, largo });
+    const system = buildYarisSystemPrompt(adminPrompt, {
+      ...ctx,
+      tono,
+      largo,
+      query: [...data.history].reverse().find((m) => m.role === "user")?.content ?? "",
+    });
 
 
     const messages = fitInputBudget(system, data.history);

@@ -33,6 +33,9 @@ const schema = z.object({
       studyContext: z.string().max(600).optional(),
       /** Ayuda general de la plataforma (burbuja de Yaris). */
       platformHelp: z.boolean().optional(),
+      /** Resumen del avance del alumno y pantalla actual (los arma el cliente). */
+      userSnapshot: z.string().max(3500).optional(),
+      pageContext: z.string().max(400).optional(),
       learningPathContext: z.object({
         category: z.string().max(180), course: z.string().max(180),
         chapter: z.string().max(180), learningPath: z.string().max(180),
@@ -134,6 +137,7 @@ export const Route = createFileRoute("/api/yaris/stream")({
 
         const system = buildYarisSystemPrompt(await loadAdminPrompt(), {
           ...ctx,
+          query: [...parsed.history].reverse().find((m) => m.role === "user")?.content ?? "",
           tono: profile.yarisTono ?? "normal",
           largo: profile.yarisLargo ?? "normal",
         });
