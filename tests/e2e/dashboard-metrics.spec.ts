@@ -13,8 +13,8 @@
  *     `quiz_attempts` / `sim_attempts`).
  *   - El banner de sincronización se oculta después de pulsar
  *     "Sincronizar ahora" (o "Cerrar") y no reaparece en la misma sesión.
- *   - El panel admin `/admin/operaciones` navega al drill-down
- *     `/admin/operaciones/dia/YYYY-MM-DD` al hacer clic en un punto de la gráfica.
+ *   - El panel admin `/admin/ingresos` navega al drill-down
+ *     `/admin/ingresos/dia/YYYY-MM-DD` al hacer clic en un punto de la gráfica.
  */
 import { test, expect, type Page } from "@playwright/test";
 
@@ -95,7 +95,7 @@ test.describe("Admin · drill-down por día", () => {
   });
 
   test("clic en un punto de la gráfica abre el detalle del día", async ({ page }) => {
-    await page.goto(`${BASE}/admin/operaciones`);
+    await page.goto(`${BASE}/admin/ingresos`);
     await page.waitForLoadState("networkidle");
 
     // Salta si el perfil no es admin.
@@ -109,7 +109,7 @@ test.describe("Admin · drill-down por día", () => {
     await expect(firstCircle).toBeVisible({ timeout: 10_000 });
     await firstCircle.click();
 
-    await page.waitForURL(/\/admin\/operaciones\/dia\/\d{4}-\d{2}-\d{2}/);
+    await page.waitForURL(/\/admin\/ingresos\/dia\/\d{4}-\d{2}-\d{2}/);
     await expect(page.getByText(/Subs activas/i)).toBeVisible();
     await expect(page.getByText(/Eventos de estudio/i)).toBeVisible();
     await expect(page.getByText(/Errores de sincronización/i)).toBeVisible();

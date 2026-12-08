@@ -288,7 +288,8 @@ class GameAudio {
   /* ── Contexto ──────────────────────────────────────────────────────── */
 
   private bindUnlock() {
-    if (this.unlockBound) return;
+    // Entornos sin DOM completo (pruebas, SSR parcial): sin listeners.
+    if (this.unlockBound || typeof window.addEventListener !== "function") return;
     this.unlockBound = true;
     const unlock = () => {
       this.ensure();

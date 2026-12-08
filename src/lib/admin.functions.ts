@@ -9,6 +9,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
+import { ADMIN_REVOKE_COMMENT } from "./stripe-revoke";
 
 type Res<T> = T | { error: string };
 
@@ -160,12 +161,16 @@ export interface StripeEventRow {
 
 export const adminListStripeEvents = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { environment?: StripeEnv; status?: string; limit?: number }) => data)
+  .inputValidator(
+    (data: { environment?: StripeEnv; status?: string; limit?: number; userId?: string }) => data,
+  )
   .handler(async ({ data, context }): Promise<Res<StripeEventRow[]>> => {
     const guard = await assertAdmin(context.supabase, context.userId);
     if (guard) return { error: guard };
     let q = context.supabase.from("stripe_events").select("*").order("received_at", { ascending: false }).limit(Math.min(data.limit ?? 100, 500));
     if (data.environment) q = q.eq("environment", data.environment);
+    // Perfil › Plan y pagos: solo los eventos de una estudiante.
+    if (data.userId) q = q.eq("user_id", data.userId);
     if (data.status && data.status !== "all") q = q.eq("status", data.status);
     const { data: rows, error } = await q;
     if (error) return { error: error.message };
@@ -220,7 +225,22 @@ export const adminRevokeSubscription = createServerFn({ method: "POST" })
     if (!sub?.stripe_subscription_id) return { error: "El usuario no tiene suscripción activa." };
     try {
       const stripe = createStripeClient(data.environment);
-      await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, { prorate: false });
+      // La marca viaja en el mismo evento `customer.subscription.deleted`: el
+      // webhook la usa para cortar el acceso ya (y no al final del periodo).
+      await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, {
+        prorate: false,
+        cancellation_details: { comment: ADMIN_REVOKE_COMMENT },
+      });
+      // Corta ya el Pro derivado de la suscripción, aunque el webhook tarde.
+      await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          status: "canceled",
+          current_period_end: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("stripe_subscription_id", sub.stripe_subscription_id as string)
+        .eq("environment", data.environment);
       await logBillingEvent({
         event: "plan_changed",
         environment: data.environment,

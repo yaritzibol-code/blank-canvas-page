@@ -1,5 +1,9 @@
-/** Panel Admin — Clases y materiales (PRD 9.7). */
-import { createFileRoute } from "@tanstack/react-router";
+/**
+ * Panel Admin — Clases y materiales (PRD 9.7).
+ * Desde la fase 3 son dos pestañas del módulo Contenido
+ * (`/admin/contenido/clases` y `/admin/contenido/materiales`); esta pantalla
+ * recibe cuál mostrar.
+ */
 import { useState, type ReactNode } from "react";
 import { uploadLibraryPdf } from "@/lib/library-materials.functions";
 import { Icon } from "@/components/ui/fp-icon";
@@ -10,16 +14,16 @@ import {
   DataTable,
   Dialog,
   FormField,
+  HelpTip,
   IconButton,
   KpiGrid,
   KpiTile,
   Notice,
+  Pager,
   Pill,
   SearchInput,
   Segmented,
   SelectInput,
-  TabPanel,
-  Tabs,
   TextArea,
   TextInput,
   Toggle,
@@ -42,10 +46,6 @@ import {
   type ContentStatus,
   type Material,
 } from "@/lib/store";
-
-export const Route = createFileRoute("/admin/contenido")({
-  component: AdminContenidoPage,
-});
 
 interface ClaseForm {
   titulo: string;
@@ -113,6 +113,8 @@ function RowActions({
   );
 }
 
+const CONTENT_PAGE = 25;
+
 function StatusFilter({
   value,
   onChange,
@@ -146,18 +148,20 @@ function countStatus(items: { status: ContentStatus }[]): Record<EstadoFiltro, n
   };
 }
 
-function AdminContenidoPage() {
+export function AdminContenidoPage({ tab }: { tab: "clases" | "materiales" }) {
   const { flash, showFlash } = useFlash();
 
   const clases = useStore(getClases);
   const materiales = useStore(getMateriales);
 
-  const [tab, setTab] = useState<"clases" | "materiales">("clases");
   const [fMateriaClases, setFMateriaClases] = useState("todas");
   const [qClases, setQClases] = useState("");
   const [fEstadoClases, setFEstadoClases] = useState<EstadoFiltro>("todos");
   const [qMat, setQMat] = useState("");
   const [fEstadoMat, setFEstadoMat] = useState<EstadoFiltro>("todos");
+  // Páginas de 25 (las listas largas hacían la pantalla interminable).
+  const [pageClases, setPageClases] = useState(0);
+  const [pageMat, setPageMat] = useState(0);
 
   const [claseId, setClaseId] = useState<string | null>(null);
   const [claseForm, setClaseForm] = useState<ClaseForm | null>(null);
@@ -189,6 +193,12 @@ function AdminContenidoPage() {
     (c) =>
       (fEstadoClases === "todos" || c.status === fEstadoClases) &&
       (!qc || c.titulo.toLowerCase().includes(qc) || c.descripcion.toLowerCase().includes(qc)),
+  );
+  const clasesPages = Math.max(1, Math.ceil(visibleClases.length / CONTENT_PAGE));
+  const clasesPage = Math.min(pageClases, clasesPages - 1);
+  const pagedClases = visibleClases.slice(
+    clasesPage * CONTENT_PAGE,
+    (clasesPage + 1) * CONTENT_PAGE,
   );
 
   const openNewClase = () => {
@@ -261,6 +271,9 @@ function AdminContenidoPage() {
       (fEstadoMat === "todos" || m.status === fEstadoMat) &&
       (!qm || m.titulo.toLowerCase().includes(qm) || m.autor.toLowerCase().includes(qm)),
   );
+  const matPages = Math.max(1, Math.ceil(visibleMat.length / CONTENT_PAGE));
+  const matPage = Math.min(pageMat, matPages - 1);
+  const pagedMat = visibleMat.slice(matPage * CONTENT_PAGE, (matPage + 1) * CONTENT_PAGE);
 
   const openNewMat = () => {
     setMatId(null);
@@ -369,7 +382,7 @@ function AdminContenidoPage() {
     {
       key: "orden",
       header: "#",
-      width: 48,
+      width: 72,
       cell: (c) => (
         <span className="adm-ct-order" title={`Orden ${c.orden} dentro de la materia`}>
           {c.orden}
@@ -403,6 +416,7 @@ function AdminContenidoPage() {
     {
       key: "duracion",
       header: "Duración",
+      detail: true,
       numeric: true,
       align: "right",
       cell: (c) => `${c.duracionMin} min`,
@@ -545,8 +559,8 @@ function AdminContenidoPage() {
 
   return (
     <AdminShell
-      title="Clases y materiales"
-      active="contenido"
+      title={tab === "clases" ? "Clases" : "Materiales"}
+      active={tab === "clases" ? "contenido" : "contenido_materiales"}
       maxWidth={1320}
       description="Clases grabadas por materia y materiales de la Biblioteca. Lo publicado es lo que ven las alumnas."
     >
@@ -587,29 +601,9 @@ function AdminContenidoPage() {
           />
         </KpiGrid>
 
-        <Tabs
-          idBase="contenido"
-          label="Tipo de contenido"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "clases", label: "Clases", icon: "play", count: clases.length },
-            {
-              id: "materiales",
-              label: "Materiales",
-              icon: "library",
-              count: materiales.length,
-            },
-          ]}
-        />
-
         {/* ───────── CLASES ───────── */}
-        <TabPanel idBase="contenido" id="clases" active={tab === "clases"}>
+        {tab === "clases" && (
           <div className="adm-stack">
-            <Notice tone="info">
-              Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el
-              estudiante básico solo ve la primera de cada materia.
-            </Notice>
             <div className="adm-filter-panel adm-x-fit">
               <div className="adm-toolbar">
                 <SearchInput
@@ -642,17 +636,22 @@ function AdminContenidoPage() {
                   onChange={setFEstadoClases}
                   counts={clasesCount}
                 />
+                <HelpTip label="Quién ve las clases publicadas">
+                  Las clases publicadas aparecen a los estudiantes con desbloqueo progresivo; el
+                  estudiante básico solo ve la primera de cada materia.
+                </HelpTip>
               </div>
             </div>
             <DataTable
               caption="Clases grabadas, por materia y orden"
               columns={claseCols}
-              rows={visibleClases}
+              rows={pagedClases}
               rowKey={(c) => c.id}
               onRowClick={openEditClase}
               rowLabel={(c) => `Editar la clase ${c.titulo}`}
               selectedKey={claseForm ? claseId : null}
-              minWidth={900}
+              minWidth={820}
+              cardDetails={false}
               empty={{
                 icon: "play",
                 title: clases.length === 0 ? "Aún no hay clases" : "Ninguna clase coincide",
@@ -710,16 +709,20 @@ function AdminContenidoPage() {
                 </>
               )}
             />
+            <Pager
+              page={clasesPage}
+              totalPages={clasesPages}
+              onPage={setPageClases}
+              total={visibleClases.length}
+              pageSize={CONTENT_PAGE}
+              noun="clases"
+            />
           </div>
-        </TabPanel>
+        )}
 
         {/* ───────── MATERIALES ───────── */}
-        <TabPanel idBase="contenido" id="materiales" active={tab === "materiales"}>
+        {tab === "materiales" && (
           <div className="adm-stack">
-            <Notice tone="info">
-              Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son
-              visibles con la suscripción básica.
-            </Notice>
             <div className="adm-filter-panel adm-x-fit">
               <div className="adm-toolbar">
                 <SearchInput
@@ -735,12 +738,16 @@ function AdminContenidoPage() {
               </div>
               <div className="adm-filter-extra">
                 <StatusFilter value={fEstadoMat} onChange={setFEstadoMat} counts={matCount} />
+                <HelpTip label="Quién ve los materiales publicados">
+                  Los materiales publicados aparecen en la Biblioteca; los marcados como muestra son
+                  visibles con la suscripción básica.
+                </HelpTip>
               </div>
             </div>
             <DataTable
               caption="Materiales de biblioteca"
               columns={matCols}
-              rows={visibleMat}
+              rows={pagedMat}
               rowKey={(m) => m.id}
               onRowClick={openEditMat}
               rowLabel={(m) => `Editar el material ${m.titulo}`}
@@ -800,8 +807,16 @@ function AdminContenidoPage() {
                 </>
               )}
             />
+            <Pager
+              page={matPage}
+              totalPages={matPages}
+              onPage={setPageMat}
+              total={visibleMat.length}
+              pageSize={CONTENT_PAGE}
+              noun="materiales"
+            />
           </div>
-        </TabPanel>
+        )}
       </div>
 
       {/* ───────── Diálogo clase ───────── */}

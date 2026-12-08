@@ -74,7 +74,9 @@ import {
   useStoreVersion,
   type User,
 } from "@/lib/store";
-import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
+import { PLANES, planById, planIdDe, type PlanId } from "@/lib/pricing";
+import { StripeCancelOption, useStripeCancel } from "@/components/admin/StripeCancelOption";
+import { AccessActionsMenu, useAccessActions } from "@/components/admin/AccessActions";
 import type { AdminComunidadFila } from "@/lib/fp/fp.functions";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
@@ -86,12 +88,18 @@ interface ListSearch {
   seg?: SegFilter;
   orden?: StudentSortKey;
   dir?: "asc" | "desc";
+  /** Enlaces desde Hoy: abre con "Solo inactivos" / "CIAAC en 30 días" ya marcados. */
+  inactivos?: boolean;
+  ciaac?: boolean;
 }
+
+const flag = (v: unknown): boolean | undefined =>
+  v === true || v === 1 || v === "1" || v === "true" ? true : undefined;
 
 const SEG_VALUES = new Set(SEGMENT_FILTERS.map((f) => f.value));
 const SORT_VALUES = new Set(Object.keys(SORT_LABEL));
 
-export const Route = createFileRoute("/admin/estudiantes")({
+export const Route = createFileRoute("/admin/estudiantes/")({
   component: AdminEstudiantesPage,
   validateSearch: (s: Record<string, unknown>): ListSearch => ({
     q: typeof s.q === "string" && s.q ? s.q : undefined,
@@ -104,6 +112,8 @@ export const Route = createFileRoute("/admin/estudiantes")({
         ? (s.orden as StudentSortKey)
         : undefined,
     dir: s.dir === "asc" || s.dir === "desc" ? s.dir : undefined,
+    inactivos: flag(s.inactivos),
+    ciaac: flag(s.ciaac),
   }),
 });
 
@@ -154,11 +164,17 @@ const COMUNIDAD_LABEL: Record<string, string> = {
 
 function AdminEstudiantesPage() {
   const search = Route.useSearch();
-  const navigate = useNavigate({ from: "/admin/estudiantes" });
+  const navigate = useNavigate({ from: "/admin/estudiantes/" });
   const version = useStoreVersion();
   const subs = useAdminSubscriptions();
   const community = useCommunityDirectory();
   const { flash, showFlash } = useFlash();
+  // Menú "⋯" de cada fila: mismas acciones de acceso que Vencimientos y el Perfil.
+  const access = useAccessActions({
+    subs,
+    onFlash: showFlash,
+    origin: "desde la lista de estudiantes",
+  });
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [density, setDensity] = useLocalPref<"comodo" | "compacto">("fp-admin-density", "comodo");
 
@@ -178,11 +194,11 @@ function AdminEstudiantesPage() {
     return () => window.clearTimeout(t);
   }, [query, setSearch]);
 
-  const [showMore, setShowMore] = useState(false);
+  const [showMore, setShowMore] = useState(search.inactivos === true || search.ciaac === true);
   const [fMateriaDebil, setFMateriaDebil] = useState("todas");
   const [fVisibilidad, setFVisibilidad] = useState("todas");
-  const [soloInactivos, setSoloInactivos] = useState(false);
-  const [proxCiaac, setProxCiaac] = useState(false);
+  const [soloInactivos, setSoloInactivos] = useState(search.inactivos === true);
+  const [proxCiaac, setProxCiaac] = useState(search.ciaac === true);
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -334,6 +350,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "comunidad",
+      detail: true,
       header: "Nombre en Comunidad",
       cell: (r) =>
         r.com ? (
@@ -387,6 +404,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "registro",
+      detail: true,
       header: "Registro",
       sortable: true,
       cell: (r) => (
@@ -403,6 +421,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "racha",
+      detail: true,
       header: "Racha",
       numeric: true,
       cell: (r) => {
@@ -417,6 +436,7 @@ function AdminEstudiantesPage() {
     },
     {
       key: "avance",
+      detail: true,
       header: "Avance",
       cell: (r) => (
         <Meter value={metrics.get(r.u.id)?.progress ?? 0} width={96} label="Avance del curso" />
@@ -441,14 +461,22 @@ function AdminEstudiantesPage() {
       align: "right",
       stopRowClick: true,
       cell: (r) => (
-        <Link
-          to="/admin/perfil"
-          search={{ id: r.u.id }}
-          className={buttonClass("ghost", "sm")}
-          aria-label={`Abrir perfil de ${r.u.nombre || r.u.email}`}
-        >
-          Perfil <Icon n="chevR" size={13} />
-        </Link>
+        <span className="adm-btn-row" style={{ flexWrap: "nowrap", gap: 4 }}>
+          <Link
+            to="/admin/estudiantes/perfil"
+            search={{ id: r.u.id }}
+            className={buttonClass("ghost", "sm")}
+            aria-label={`Abrir perfil de ${r.u.nombre || r.u.email}`}
+          >
+            Perfil <Icon n="chevR" size={13} />
+          </Link>
+          <AccessActionsMenu
+            user={r.u}
+            {...access.handlersFor(r.u)}
+            onChangePlan={() => setOpenId(r.u.id)}
+            profileId={undefined}
+          />
+        </span>
       ),
     },
   ];
@@ -464,11 +492,6 @@ function AdminEstudiantesPage() {
       active="estudiantes"
       maxWidth={1320}
       description="Busca a cualquier estudiante, filtra por plan con un clic y abre su vista rápida sin salir de la lista."
-      actions={
-        <Link to="/admin/accesos" className={buttonClass("secondary")}>
-          <Icon n="shield" size={16} /> Accesos y vencimientos
-        </Link>
-      }
     >
       <Flash flash={flash} />
       <div className="adm-stack">
@@ -514,14 +537,15 @@ function AdminEstudiantesPage() {
               placeholder="Nombre, correo, WhatsApp, escuela o indicativo"
               label="Buscar estudiante"
             />
-            <div className="adm-mobile-only" style={{ flex: "1 1 100%" }}>
+            {/* Orden visible siempre: Registro vive en el expansor de la fila. */}
+            <span className="adm-sort-slot">
               <SortControl
                 options={SORT_LABEL}
                 value={orden}
                 dir={dir}
                 onChange={(o, d) => setSearch({ orden: o, dir: d })}
               />
-            </div>
+            </span>
             <Button
               icon="filter"
               onClick={() => setShowMore((v) => !v)}
@@ -632,7 +656,7 @@ function AdminEstudiantesPage() {
             rowLabel={(r) => `Vista rápida de ${r.u.nombre || r.u.email}`}
             selectedKey={openId}
             dense={density === "compacto"}
-            minWidth={960}
+            minWidth={820}
             empty={{
               icon: rows.length === 0 ? "users" : "search",
               title: rows.length === 0 ? "Aún no hay estudiantes" : "Sin resultados",
@@ -661,7 +685,21 @@ function AdminEstudiantesPage() {
                       </span>
                     </span>
                   </span>
-                  <Icon n="chevR" size={16} color="#8fa3c2" />
+                  {/* Mismo menú "⋯" que la fila de escritorio. El clic (también el de
+                      los elementos del menú, que burbujean por el portal) no abre
+                      la vista rápida de la tarjeta. */}
+                  <span
+                    className="adm-card-row-menu"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <AccessActionsMenu
+                      user={r.u}
+                      {...access.handlersFor(r.u)}
+                      onChangePlan={() => setOpenId(r.u.id)}
+                      profileId={undefined}
+                    />
+                  </span>
                 </div>
                 <div className="adm-card-row-meta">
                   <SegmentBadge k={r.k} />
@@ -683,6 +721,7 @@ function AdminEstudiantesPage() {
         </div>
       </div>
 
+      {access.dialog}
       <QuickView
         row={open}
         subs={subs}
@@ -725,6 +764,9 @@ function QuickView({
   const [plan, setPlan] = useState<PlanId>("basica");
   const [confirm, setConfirm] = useState(false);
   const id = row?.u.id;
+  const rowSub = row && subs.subs ? (subs.subs.get(row.u.id) ?? null) : undefined;
+  const stripeCancel = useStripeCancel(id, rowSub, subs.environment);
+  const downgrading = planById(plan).tier === "basica";
   useEffect(() => {
     if (row) setPlan(planIdDe(row.u));
     setConfirm(false);
@@ -764,7 +806,7 @@ function QuickView({
       }
       footer={
         <Link
-          to="/admin/perfil"
+          to="/admin/estudiantes/perfil"
           search={{ id: u.id }}
           className={buttonClass("primary", "md", "is-block")}
         >
@@ -866,12 +908,20 @@ function QuickView({
               </option>
             ))}
           </SelectInput>
-          <Button variant="primary" disabled={plan === actual} onClick={() => setConfirm(true)}>
+          <Button
+            variant="primary"
+            disabled={plan === actual}
+            onClick={() => {
+              stripeCancel.reset();
+              setConfirm(true);
+            }}
+          >
             Aplicar
           </Button>
         </div>
         <p className="adm-hint" style={{ marginTop: 8 }}>
-          No toca Stripe: cambia el acceso guardado en el perfil y queda en el historial.
+          Cambia el acceso guardado en el perfil y queda en el historial. Al bajar a Básica puedes
+          cancelar también su suscripción de Stripe.
         </p>
       </DrawerSection>
 
@@ -883,17 +933,43 @@ function QuickView({
             ¿Cambiar el plan de <strong>{u.nombre || u.email}</strong> de{" "}
             <strong>{u.planNombre}</strong> a{" "}
             <strong>{PLANES.find((p) => p.id === plan)?.nombre}</strong>?
-            {k.source === "stripe"
-              ? " Tiene una suscripción de Stripe vigente: este cambio no la cancela."
-              : ""}
+            {downgrading && stripeCancel.available ? (
+              <StripeCancelOption
+                state={stripeCancel}
+                sub={sub}
+                kind="downgrade"
+                environment={subs.environment}
+              />
+            ) : k.source === "stripe" ? (
+              " Tiene una suscripción de Stripe vigente: este cambio no la cancela."
+            ) : (
+              ""
+            )}
           </>
         }
-        confirmLabel="Sí, cambiar plan"
-        onCancel={() => setConfirm(false)}
+        confirmLabel={
+          downgrading && stripeCancel.available && stripeCancel.checked
+            ? "Cambiar plan y cancelar Stripe"
+            : "Sí, cambiar plan"
+        }
+        busy={stripeCancel.busy}
+        onCancel={() => {
+          if (!stripeCancel.busy) setConfirm(false);
+        }}
         onConfirm={() => {
-          const name = applyPlanChange(u, plan, "desde la lista de estudiantes");
-          setConfirm(false);
-          onPlanChanged(name);
+          void (async () => {
+            const { proceed, cancelledInStripe } = downgrading
+              ? await stripeCancel.run()
+              : { proceed: true, cancelledInStripe: false };
+            if (!proceed) return;
+            const name = applyPlanChange(
+              u,
+              plan,
+              `desde la lista de estudiantes${cancelledInStripe ? " · suscripción cancelada en Stripe" : ""}`,
+            );
+            setConfirm(false);
+            onPlanChanged(cancelledInStripe ? `${name} (Stripe cancelado)` : name);
+          })();
         }}
       />
     </Drawer>

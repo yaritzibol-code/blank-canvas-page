@@ -3,8 +3,8 @@
  * materia/capítulo, detalle de un intento pregunta por pregunta (en cajón) y
  * el hilo de una conversación con Yaris.
  *
- * Las usan `/admin/auditoria`, `/admin/yaris-chats` y la pestaña Auditoría
- * del perfil (`StudentAudit`). Solo presentación: los datos llegan tal cual
+ * Las usan `/admin/analitica/respuestas` y `/admin/yaris`. Solo presentación:
+ * los datos llegan tal cual
  * de `audit.functions` y las agrupaciones son las mismas de antes.
  */
 import "./ui-extra-audit.css";
@@ -428,7 +428,7 @@ export function AttemptDrawer({
         r &&
         showStudent && (
           <Link
-            to="/admin/perfil"
+            to="/admin/estudiantes/perfil"
             search={{ id: r.userId }}
             className={buttonClass("secondary")}
             onClick={onClose}

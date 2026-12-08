@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as BancoDePreguntasCiaacRouteImport } from './routes/banco-de-preguntas-ciaac'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as CalculadoraCiaacRouteImport } from './routes/calculadora-ciaac'
@@ -40,19 +41,23 @@ import { Route as SobreFlightpathRouteImport } from './routes/sobre-flightpath'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccesosRouteImport } from './routes/admin/accesos'
 import { Route as AdminActivityRatioRouteImport } from './routes/admin/activity-ratio'
-import { Route as AdminAnaliticaRouteImport } from './routes/admin/analitica'
+import { Route as AdminAjustesRouteRouteImport } from './routes/admin/ajustes/route'
+import { Route as AdminAnaliticaRouteRouteImport } from './routes/admin/analitica/route'
 import { Route as AdminAuditoriaRouteImport } from './routes/admin/auditoria'
 import { Route as AdminBancoRouteImport } from './routes/admin/banco'
+import { Route as AdminComunicacionRouteRouteImport } from './routes/admin/comunicacion/route'
 import { Route as AdminConfiguracionRouteImport } from './routes/admin/configuracion'
-import { Route as AdminContenidoRouteImport } from './routes/admin/contenido'
-import { Route as AdminEstudiantesRouteImport } from './routes/admin/estudiantes'
+import { Route as AdminContenidoRouteRouteImport } from './routes/admin/contenido/route'
+import { Route as AdminEstudiantesRouteRouteImport } from './routes/admin/estudiantes/route'
 import { Route as AdminGamificacionRouteImport } from './routes/admin/gamificacion'
+import { Route as AdminIngresosRouteRouteImport } from './routes/admin/ingresos/route'
 import { Route as AdminNotificacionesRouteImport } from './routes/admin/notificaciones'
 import { Route as AdminPerfilRouteImport } from './routes/admin/perfil'
 import { Route as AdminRevisionLearningPathsRouteImport } from './routes/admin/revision-learning-paths'
 import { Route as AdminSoporteRouteImport } from './routes/admin/soporte'
 import { Route as AdminUsuariosActivosRouteImport } from './routes/admin/usuarios-activos'
 import { Route as AdminWhatsappRouteImport } from './routes/admin/whatsapp'
+import { Route as AdminYarisRouteRouteImport } from './routes/admin/yaris/route'
 import { Route as AdminYarisChatsRouteImport } from './routes/admin/yaris-chats'
 import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as CheckoutReturnRouteImport } from './routes/checkout.return'
@@ -82,10 +87,33 @@ import { Route as ModulosSlugRouteImport } from './routes/modulos_.$slug'
 import { Route as RespuestasSlugRouteImport } from './routes/respuestas_.$slug'
 import { Route as RutaIndexRouteImport } from './routes/ruta_.index'
 import { Route as RutaCursoRouteImport } from './routes/ruta_.$curso'
+import { Route as AdminAjustesIndexRouteImport } from './routes/admin/ajustes/index'
+import { Route as AdminAjustesFlightpointsRouteImport } from './routes/admin/ajustes/flightpoints'
+import { Route as AdminAjustesSistemaRouteImport } from './routes/admin/ajustes/sistema'
+import { Route as AdminAnaliticaIndexRouteImport } from './routes/admin/analitica/index'
+import { Route as AdminAnaliticaComportamientoRouteImport } from './routes/admin/analitica/comportamiento'
+import { Route as AdminAnaliticaRespuestasRouteImport } from './routes/admin/analitica/respuestas'
+import { Route as AdminComunicacionIndexRouteImport } from './routes/admin/comunicacion/index'
+import { Route as AdminComunicacionAvisosRouteImport } from './routes/admin/comunicacion/avisos'
+import { Route as AdminComunicacionWhatsappRouteImport } from './routes/admin/comunicacion/whatsapp'
+import { Route as AdminContenidoIndexRouteImport } from './routes/admin/contenido/index'
+import { Route as AdminContenidoBancoRouteImport } from './routes/admin/contenido/banco'
+import { Route as AdminContenidoClasesRouteImport } from './routes/admin/contenido/clases'
+import { Route as AdminContenidoMaterialesRouteImport } from './routes/admin/contenido/materiales'
+import { Route as AdminEstudiantesIndexRouteImport } from './routes/admin/estudiantes/index'
+import { Route as AdminEstudiantesEnVivoRouteImport } from './routes/admin/estudiantes/en-vivo'
+import { Route as AdminEstudiantesPerfilRouteImport } from './routes/admin/estudiantes/perfil'
+import { Route as AdminEstudiantesVencimientosRouteImport } from './routes/admin/estudiantes/vencimientos'
+import { Route as AdminIngresosIndexRouteImport } from './routes/admin/ingresos/index'
+import { Route as AdminIngresosDisputasRouteImport } from './routes/admin/ingresos/disputas'
+import { Route as AdminIngresosStripeRouteImport } from './routes/admin/ingresos/stripe'
 import { Route as AdminOperacionesIndexRouteImport } from './routes/admin/operaciones/index'
 import { Route as AdminOperacionesDisputasRouteImport } from './routes/admin/operaciones/disputas'
 import { Route as AdminOperacionesStripeRouteImport } from './routes/admin/operaciones/stripe'
 import { Route as AdminOperacionesYarisRouteImport } from './routes/admin/operaciones/yaris'
+import { Route as AdminYarisIndexRouteImport } from './routes/admin/yaris/index'
+import { Route as AdminYarisConsumoRouteImport } from './routes/admin/yaris/consumo'
+import { Route as AdminYarisPromptRouteImport } from './routes/admin/yaris/prompt'
 import { Route as ApiAdminLearningPathReviewRouteImport } from './routes/api/admin/learning-path-review'
 import { Route as ApiPublicClientErrorsRouteImport } from './routes/api/public/client-errors'
 import { Route as ApiRtariDebriefRouteImport } from './routes/api/rtari/debrief'
@@ -96,6 +124,7 @@ import { Route as ApiYarisStreamRouteImport } from './routes/api/yaris/stream'
 import { Route as DashboardMateriasIndexRouteImport } from './routes/dashboard/materias/index'
 import { Route as DashboardMateriasSubjectIdRouteImport } from './routes/dashboard/materias/$subjectId'
 import { Route as DashboardRutasIndexRouteImport } from './routes/dashboard/rutas/index'
+import { Route as AdminIngresosDiaDayRouteImport } from './routes/admin/ingresos/dia.$day'
 import { Route as AdminOperacionesDiaDayRouteImport } from './routes/admin/operaciones/dia.$day'
 import { Route as ApiPublicHooksFpSyncRouteImport } from './routes/api/public/hooks/fp-sync'
 import { Route as ApiPublicHooksHealthCheckRouteImport } from './routes/api/public/hooks/health-check'
@@ -108,6 +137,11 @@ import { Route as DashboardRutasCategoriaMateriaContenedorLpRouteImport } from '
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BancoDePreguntasCiaacRoute = BancoDePreguntasCiaacRouteImport.update({
@@ -247,90 +281,110 @@ const SobreFlightpathRoute = SobreFlightpathRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
-  id: '/admin/',
-  path: '/admin/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAccesosRoute = AdminAccesosRouteImport.update({
-  id: '/admin/accesos',
-  path: '/admin/accesos',
-  getParentRoute: () => rootRouteImport,
+  id: '/accesos',
+  path: '/accesos',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminActivityRatioRoute = AdminActivityRatioRouteImport.update({
-  id: '/admin/activity-ratio',
-  path: '/admin/activity-ratio',
-  getParentRoute: () => rootRouteImport,
+  id: '/activity-ratio',
+  path: '/activity-ratio',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminAnaliticaRoute = AdminAnaliticaRouteImport.update({
-  id: '/admin/analitica',
-  path: '/admin/analitica',
-  getParentRoute: () => rootRouteImport,
+const AdminAjustesRouteRoute = AdminAjustesRouteRouteImport.update({
+  id: '/ajustes',
+  path: '/ajustes',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAnaliticaRouteRoute = AdminAnaliticaRouteRouteImport.update({
+  id: '/analitica',
+  path: '/analitica',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAuditoriaRoute = AdminAuditoriaRouteImport.update({
-  id: '/admin/auditoria',
-  path: '/admin/auditoria',
-  getParentRoute: () => rootRouteImport,
+  id: '/auditoria',
+  path: '/auditoria',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminBancoRoute = AdminBancoRouteImport.update({
-  id: '/admin/banco',
-  path: '/admin/banco',
-  getParentRoute: () => rootRouteImport,
+  id: '/banco',
+  path: '/banco',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminComunicacionRouteRoute = AdminComunicacionRouteRouteImport.update({
+  id: '/comunicacion',
+  path: '/comunicacion',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminConfiguracionRoute = AdminConfiguracionRouteImport.update({
-  id: '/admin/configuracion',
-  path: '/admin/configuracion',
-  getParentRoute: () => rootRouteImport,
+  id: '/configuracion',
+  path: '/configuracion',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminContenidoRoute = AdminContenidoRouteImport.update({
-  id: '/admin/contenido',
-  path: '/admin/contenido',
-  getParentRoute: () => rootRouteImport,
+const AdminContenidoRouteRoute = AdminContenidoRouteRouteImport.update({
+  id: '/contenido',
+  path: '/contenido',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminEstudiantesRoute = AdminEstudiantesRouteImport.update({
-  id: '/admin/estudiantes',
-  path: '/admin/estudiantes',
-  getParentRoute: () => rootRouteImport,
+const AdminEstudiantesRouteRoute = AdminEstudiantesRouteRouteImport.update({
+  id: '/estudiantes',
+  path: '/estudiantes',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminGamificacionRoute = AdminGamificacionRouteImport.update({
-  id: '/admin/gamificacion',
-  path: '/admin/gamificacion',
-  getParentRoute: () => rootRouteImport,
+  id: '/gamificacion',
+  path: '/gamificacion',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminIngresosRouteRoute = AdminIngresosRouteRouteImport.update({
+  id: '/ingresos',
+  path: '/ingresos',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminNotificacionesRoute = AdminNotificacionesRouteImport.update({
-  id: '/admin/notificaciones',
-  path: '/admin/notificaciones',
-  getParentRoute: () => rootRouteImport,
+  id: '/notificaciones',
+  path: '/notificaciones',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminPerfilRoute = AdminPerfilRouteImport.update({
-  id: '/admin/perfil',
-  path: '/admin/perfil',
-  getParentRoute: () => rootRouteImport,
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminRevisionLearningPathsRoute =
   AdminRevisionLearningPathsRouteImport.update({
-    id: '/admin/revision-learning-paths',
-    path: '/admin/revision-learning-paths',
-    getParentRoute: () => rootRouteImport,
+    id: '/revision-learning-paths',
+    path: '/revision-learning-paths',
+    getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminSoporteRoute = AdminSoporteRouteImport.update({
-  id: '/admin/soporte',
-  path: '/admin/soporte',
-  getParentRoute: () => rootRouteImport,
+  id: '/soporte',
+  path: '/soporte',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminUsuariosActivosRoute = AdminUsuariosActivosRouteImport.update({
-  id: '/admin/usuarios-activos',
-  path: '/admin/usuarios-activos',
-  getParentRoute: () => rootRouteImport,
+  id: '/usuarios-activos',
+  path: '/usuarios-activos',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminWhatsappRoute = AdminWhatsappRouteImport.update({
-  id: '/admin/whatsapp',
-  path: '/admin/whatsapp',
-  getParentRoute: () => rootRouteImport,
+  id: '/whatsapp',
+  path: '/whatsapp',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminYarisRouteRoute = AdminYarisRouteRouteImport.update({
+  id: '/yaris',
+  path: '/yaris',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminYarisChatsRoute = AdminYarisChatsRouteImport.update({
-  id: '/admin/yaris-chats',
-  path: '/admin/yaris-chats',
-  getParentRoute: () => rootRouteImport,
+  id: '/yaris-chats',
+  path: '/yaris-chats',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const BlogSlugRoute = BlogSlugRouteImport.update({
   id: '/blog_/$slug',
@@ -472,26 +526,147 @@ const RutaCursoRoute = RutaCursoRouteImport.update({
   path: '/ruta/$curso',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminAjustesIndexRoute = AdminAjustesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminAjustesRouteRoute,
+} as any)
+const AdminAjustesFlightpointsRoute =
+  AdminAjustesFlightpointsRouteImport.update({
+    id: '/flightpoints',
+    path: '/flightpoints',
+    getParentRoute: () => AdminAjustesRouteRoute,
+  } as any)
+const AdminAjustesSistemaRoute = AdminAjustesSistemaRouteImport.update({
+  id: '/sistema',
+  path: '/sistema',
+  getParentRoute: () => AdminAjustesRouteRoute,
+} as any)
+const AdminAnaliticaIndexRoute = AdminAnaliticaIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminAnaliticaRouteRoute,
+} as any)
+const AdminAnaliticaComportamientoRoute =
+  AdminAnaliticaComportamientoRouteImport.update({
+    id: '/comportamiento',
+    path: '/comportamiento',
+    getParentRoute: () => AdminAnaliticaRouteRoute,
+  } as any)
+const AdminAnaliticaRespuestasRoute =
+  AdminAnaliticaRespuestasRouteImport.update({
+    id: '/respuestas',
+    path: '/respuestas',
+    getParentRoute: () => AdminAnaliticaRouteRoute,
+  } as any)
+const AdminComunicacionIndexRoute = AdminComunicacionIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminComunicacionRouteRoute,
+} as any)
+const AdminComunicacionAvisosRoute = AdminComunicacionAvisosRouteImport.update({
+  id: '/avisos',
+  path: '/avisos',
+  getParentRoute: () => AdminComunicacionRouteRoute,
+} as any)
+const AdminComunicacionWhatsappRoute =
+  AdminComunicacionWhatsappRouteImport.update({
+    id: '/whatsapp',
+    path: '/whatsapp',
+    getParentRoute: () => AdminComunicacionRouteRoute,
+  } as any)
+const AdminContenidoIndexRoute = AdminContenidoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminContenidoRouteRoute,
+} as any)
+const AdminContenidoBancoRoute = AdminContenidoBancoRouteImport.update({
+  id: '/banco',
+  path: '/banco',
+  getParentRoute: () => AdminContenidoRouteRoute,
+} as any)
+const AdminContenidoClasesRoute = AdminContenidoClasesRouteImport.update({
+  id: '/clases',
+  path: '/clases',
+  getParentRoute: () => AdminContenidoRouteRoute,
+} as any)
+const AdminContenidoMaterialesRoute =
+  AdminContenidoMaterialesRouteImport.update({
+    id: '/materiales',
+    path: '/materiales',
+    getParentRoute: () => AdminContenidoRouteRoute,
+  } as any)
+const AdminEstudiantesIndexRoute = AdminEstudiantesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminEstudiantesRouteRoute,
+} as any)
+const AdminEstudiantesEnVivoRoute = AdminEstudiantesEnVivoRouteImport.update({
+  id: '/en-vivo',
+  path: '/en-vivo',
+  getParentRoute: () => AdminEstudiantesRouteRoute,
+} as any)
+const AdminEstudiantesPerfilRoute = AdminEstudiantesPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AdminEstudiantesRouteRoute,
+} as any)
+const AdminEstudiantesVencimientosRoute =
+  AdminEstudiantesVencimientosRouteImport.update({
+    id: '/vencimientos',
+    path: '/vencimientos',
+    getParentRoute: () => AdminEstudiantesRouteRoute,
+  } as any)
+const AdminIngresosIndexRoute = AdminIngresosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminIngresosRouteRoute,
+} as any)
+const AdminIngresosDisputasRoute = AdminIngresosDisputasRouteImport.update({
+  id: '/disputas',
+  path: '/disputas',
+  getParentRoute: () => AdminIngresosRouteRoute,
+} as any)
+const AdminIngresosStripeRoute = AdminIngresosStripeRouteImport.update({
+  id: '/stripe',
+  path: '/stripe',
+  getParentRoute: () => AdminIngresosRouteRoute,
+} as any)
 const AdminOperacionesIndexRoute = AdminOperacionesIndexRouteImport.update({
-  id: '/admin/operaciones/',
-  path: '/admin/operaciones/',
-  getParentRoute: () => rootRouteImport,
+  id: '/operaciones/',
+  path: '/operaciones/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminOperacionesDisputasRoute =
   AdminOperacionesDisputasRouteImport.update({
-    id: '/admin/operaciones/disputas',
-    path: '/admin/operaciones/disputas',
-    getParentRoute: () => rootRouteImport,
+    id: '/operaciones/disputas',
+    path: '/operaciones/disputas',
+    getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminOperacionesStripeRoute = AdminOperacionesStripeRouteImport.update({
-  id: '/admin/operaciones/stripe',
-  path: '/admin/operaciones/stripe',
-  getParentRoute: () => rootRouteImport,
+  id: '/operaciones/stripe',
+  path: '/operaciones/stripe',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminOperacionesYarisRoute = AdminOperacionesYarisRouteImport.update({
-  id: '/admin/operaciones/yaris',
-  path: '/admin/operaciones/yaris',
-  getParentRoute: () => rootRouteImport,
+  id: '/operaciones/yaris',
+  path: '/operaciones/yaris',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminYarisIndexRoute = AdminYarisIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminYarisRouteRoute,
+} as any)
+const AdminYarisConsumoRoute = AdminYarisConsumoRouteImport.update({
+  id: '/consumo',
+  path: '/consumo',
+  getParentRoute: () => AdminYarisRouteRoute,
+} as any)
+const AdminYarisPromptRoute = AdminYarisPromptRouteImport.update({
+  id: '/prompt',
+  path: '/prompt',
+  getParentRoute: () => AdminYarisRouteRoute,
 } as any)
 const ApiAdminLearningPathReviewRoute =
   ApiAdminLearningPathReviewRouteImport.update({
@@ -545,10 +720,15 @@ const DashboardRutasIndexRoute = DashboardRutasIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRutasRoute,
 } as any)
+const AdminIngresosDiaDayRoute = AdminIngresosDiaDayRouteImport.update({
+  id: '/dia/$day',
+  path: '/dia/$day',
+  getParentRoute: () => AdminIngresosRouteRoute,
+} as any)
 const AdminOperacionesDiaDayRoute = AdminOperacionesDiaDayRouteImport.update({
-  id: '/admin/operaciones/dia/$day',
-  path: '/admin/operaciones/dia/$day',
-  getParentRoute: () => rootRouteImport,
+  id: '/operaciones/dia/$day',
+  path: '/operaciones/dia/$day',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const ApiPublicHooksFpSyncRoute = ApiPublicHooksFpSyncRouteImport.update({
   id: '/api/public/hooks/fp-sync',
@@ -594,6 +774,7 @@ const DashboardRutasCategoriaMateriaContenedorLpRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/banco-de-preguntas-ciaac': typeof BancoDePreguntasCiaacRoute
   '/blog': typeof BlogRoute
   '/calculadora-ciaac': typeof CalculadoraCiaacRoute
@@ -621,14 +802,18 @@ export interface FileRoutesByFullPath {
   '/simulador-ciaac': typeof SimuladorCiaacRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre-flightpath': typeof SobreFlightpathRoute
+  '/admin/ajustes': typeof AdminAjustesRouteRouteWithChildren
+  '/admin/analitica': typeof AdminAnaliticaRouteRouteWithChildren
+  '/admin/comunicacion': typeof AdminComunicacionRouteRouteWithChildren
+  '/admin/contenido': typeof AdminContenidoRouteRouteWithChildren
+  '/admin/estudiantes': typeof AdminEstudiantesRouteRouteWithChildren
+  '/admin/ingresos': typeof AdminIngresosRouteRouteWithChildren
+  '/admin/yaris': typeof AdminYarisRouteRouteWithChildren
   '/admin/accesos': typeof AdminAccesosRoute
   '/admin/activity-ratio': typeof AdminActivityRatioRoute
-  '/admin/analitica': typeof AdminAnaliticaRoute
   '/admin/auditoria': typeof AdminAuditoriaRoute
   '/admin/banco': typeof AdminBancoRoute
   '/admin/configuracion': typeof AdminConfiguracionRoute
-  '/admin/contenido': typeof AdminContenidoRoute
-  '/admin/estudiantes': typeof AdminEstudiantesRoute
   '/admin/gamificacion': typeof AdminGamificacionRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/perfil': typeof AdminPerfilRoute
@@ -666,9 +851,25 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/ruta/': typeof RutaIndexRoute
+  '/admin/ajustes/flightpoints': typeof AdminAjustesFlightpointsRoute
+  '/admin/ajustes/sistema': typeof AdminAjustesSistemaRoute
+  '/admin/analitica/comportamiento': typeof AdminAnaliticaComportamientoRoute
+  '/admin/analitica/respuestas': typeof AdminAnaliticaRespuestasRoute
+  '/admin/comunicacion/avisos': typeof AdminComunicacionAvisosRoute
+  '/admin/comunicacion/whatsapp': typeof AdminComunicacionWhatsappRoute
+  '/admin/contenido/banco': typeof AdminContenidoBancoRoute
+  '/admin/contenido/clases': typeof AdminContenidoClasesRoute
+  '/admin/contenido/materiales': typeof AdminContenidoMaterialesRoute
+  '/admin/estudiantes/en-vivo': typeof AdminEstudiantesEnVivoRoute
+  '/admin/estudiantes/perfil': typeof AdminEstudiantesPerfilRoute
+  '/admin/estudiantes/vencimientos': typeof AdminEstudiantesVencimientosRoute
+  '/admin/ingresos/disputas': typeof AdminIngresosDisputasRoute
+  '/admin/ingresos/stripe': typeof AdminIngresosStripeRoute
   '/admin/operaciones/disputas': typeof AdminOperacionesDisputasRoute
   '/admin/operaciones/stripe': typeof AdminOperacionesStripeRoute
   '/admin/operaciones/yaris': typeof AdminOperacionesYarisRoute
+  '/admin/yaris/consumo': typeof AdminYarisConsumoRoute
+  '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
@@ -677,9 +878,17 @@ export interface FileRoutesByFullPath {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/admin/ajustes/': typeof AdminAjustesIndexRoute
+  '/admin/analitica/': typeof AdminAnaliticaIndexRoute
+  '/admin/comunicacion/': typeof AdminComunicacionIndexRoute
+  '/admin/contenido/': typeof AdminContenidoIndexRoute
+  '/admin/estudiantes/': typeof AdminEstudiantesIndexRoute
+  '/admin/ingresos/': typeof AdminIngresosIndexRoute
   '/admin/operaciones/': typeof AdminOperacionesIndexRoute
+  '/admin/yaris/': typeof AdminYarisIndexRoute
   '/dashboard/materias/': typeof DashboardMateriasIndexRoute
   '/dashboard/rutas/': typeof DashboardRutasIndexRoute
+  '/admin/ingresos/dia/$day': typeof AdminIngresosDiaDayRoute
   '/admin/operaciones/dia/$day': typeof AdminOperacionesDiaDayRoute
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
@@ -719,12 +928,9 @@ export interface FileRoutesByTo {
   '/sobre-flightpath': typeof SobreFlightpathRoute
   '/admin/accesos': typeof AdminAccesosRoute
   '/admin/activity-ratio': typeof AdminActivityRatioRoute
-  '/admin/analitica': typeof AdminAnaliticaRoute
   '/admin/auditoria': typeof AdminAuditoriaRoute
   '/admin/banco': typeof AdminBancoRoute
   '/admin/configuracion': typeof AdminConfiguracionRoute
-  '/admin/contenido': typeof AdminContenidoRoute
-  '/admin/estudiantes': typeof AdminEstudiantesRoute
   '/admin/gamificacion': typeof AdminGamificacionRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/perfil': typeof AdminPerfilRoute
@@ -761,9 +967,25 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/ruta': typeof RutaIndexRoute
+  '/admin/ajustes/flightpoints': typeof AdminAjustesFlightpointsRoute
+  '/admin/ajustes/sistema': typeof AdminAjustesSistemaRoute
+  '/admin/analitica/comportamiento': typeof AdminAnaliticaComportamientoRoute
+  '/admin/analitica/respuestas': typeof AdminAnaliticaRespuestasRoute
+  '/admin/comunicacion/avisos': typeof AdminComunicacionAvisosRoute
+  '/admin/comunicacion/whatsapp': typeof AdminComunicacionWhatsappRoute
+  '/admin/contenido/banco': typeof AdminContenidoBancoRoute
+  '/admin/contenido/clases': typeof AdminContenidoClasesRoute
+  '/admin/contenido/materiales': typeof AdminContenidoMaterialesRoute
+  '/admin/estudiantes/en-vivo': typeof AdminEstudiantesEnVivoRoute
+  '/admin/estudiantes/perfil': typeof AdminEstudiantesPerfilRoute
+  '/admin/estudiantes/vencimientos': typeof AdminEstudiantesVencimientosRoute
+  '/admin/ingresos/disputas': typeof AdminIngresosDisputasRoute
+  '/admin/ingresos/stripe': typeof AdminIngresosStripeRoute
   '/admin/operaciones/disputas': typeof AdminOperacionesDisputasRoute
   '/admin/operaciones/stripe': typeof AdminOperacionesStripeRoute
   '/admin/operaciones/yaris': typeof AdminOperacionesYarisRoute
+  '/admin/yaris/consumo': typeof AdminYarisConsumoRoute
+  '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
@@ -772,9 +994,17 @@ export interface FileRoutesByTo {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/admin/ajustes': typeof AdminAjustesIndexRoute
+  '/admin/analitica': typeof AdminAnaliticaIndexRoute
+  '/admin/comunicacion': typeof AdminComunicacionIndexRoute
+  '/admin/contenido': typeof AdminContenidoIndexRoute
+  '/admin/estudiantes': typeof AdminEstudiantesIndexRoute
+  '/admin/ingresos': typeof AdminIngresosIndexRoute
   '/admin/operaciones': typeof AdminOperacionesIndexRoute
+  '/admin/yaris': typeof AdminYarisIndexRoute
   '/dashboard/materias': typeof DashboardMateriasIndexRoute
   '/dashboard/rutas': typeof DashboardRutasIndexRoute
+  '/admin/ingresos/dia/$day': typeof AdminIngresosDiaDayRoute
   '/admin/operaciones/dia/$day': typeof AdminOperacionesDiaDayRoute
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
@@ -787,6 +1017,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/banco-de-preguntas-ciaac': typeof BancoDePreguntasCiaacRoute
   '/blog': typeof BlogRoute
   '/calculadora-ciaac': typeof CalculadoraCiaacRoute
@@ -814,14 +1045,18 @@ export interface FileRoutesById {
   '/simulador-ciaac': typeof SimuladorCiaacRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre-flightpath': typeof SobreFlightpathRoute
+  '/admin/ajustes': typeof AdminAjustesRouteRouteWithChildren
+  '/admin/analitica': typeof AdminAnaliticaRouteRouteWithChildren
+  '/admin/comunicacion': typeof AdminComunicacionRouteRouteWithChildren
+  '/admin/contenido': typeof AdminContenidoRouteRouteWithChildren
+  '/admin/estudiantes': typeof AdminEstudiantesRouteRouteWithChildren
+  '/admin/ingresos': typeof AdminIngresosRouteRouteWithChildren
+  '/admin/yaris': typeof AdminYarisRouteRouteWithChildren
   '/admin/accesos': typeof AdminAccesosRoute
   '/admin/activity-ratio': typeof AdminActivityRatioRoute
-  '/admin/analitica': typeof AdminAnaliticaRoute
   '/admin/auditoria': typeof AdminAuditoriaRoute
   '/admin/banco': typeof AdminBancoRoute
   '/admin/configuracion': typeof AdminConfiguracionRoute
-  '/admin/contenido': typeof AdminContenidoRoute
-  '/admin/estudiantes': typeof AdminEstudiantesRoute
   '/admin/gamificacion': typeof AdminGamificacionRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/perfil': typeof AdminPerfilRoute
@@ -859,9 +1094,25 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/ruta_/': typeof RutaIndexRoute
+  '/admin/ajustes/flightpoints': typeof AdminAjustesFlightpointsRoute
+  '/admin/ajustes/sistema': typeof AdminAjustesSistemaRoute
+  '/admin/analitica/comportamiento': typeof AdminAnaliticaComportamientoRoute
+  '/admin/analitica/respuestas': typeof AdminAnaliticaRespuestasRoute
+  '/admin/comunicacion/avisos': typeof AdminComunicacionAvisosRoute
+  '/admin/comunicacion/whatsapp': typeof AdminComunicacionWhatsappRoute
+  '/admin/contenido/banco': typeof AdminContenidoBancoRoute
+  '/admin/contenido/clases': typeof AdminContenidoClasesRoute
+  '/admin/contenido/materiales': typeof AdminContenidoMaterialesRoute
+  '/admin/estudiantes/en-vivo': typeof AdminEstudiantesEnVivoRoute
+  '/admin/estudiantes/perfil': typeof AdminEstudiantesPerfilRoute
+  '/admin/estudiantes/vencimientos': typeof AdminEstudiantesVencimientosRoute
+  '/admin/ingresos/disputas': typeof AdminIngresosDisputasRoute
+  '/admin/ingresos/stripe': typeof AdminIngresosStripeRoute
   '/admin/operaciones/disputas': typeof AdminOperacionesDisputasRoute
   '/admin/operaciones/stripe': typeof AdminOperacionesStripeRoute
   '/admin/operaciones/yaris': typeof AdminOperacionesYarisRoute
+  '/admin/yaris/consumo': typeof AdminYarisConsumoRoute
+  '/admin/yaris/prompt': typeof AdminYarisPromptRoute
   '/api/admin/learning-path-review': typeof ApiAdminLearningPathReviewRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/rtari/debrief': typeof ApiRtariDebriefRoute
@@ -870,9 +1121,17 @@ export interface FileRoutesById {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/admin/ajustes/': typeof AdminAjustesIndexRoute
+  '/admin/analitica/': typeof AdminAnaliticaIndexRoute
+  '/admin/comunicacion/': typeof AdminComunicacionIndexRoute
+  '/admin/contenido/': typeof AdminContenidoIndexRoute
+  '/admin/estudiantes/': typeof AdminEstudiantesIndexRoute
+  '/admin/ingresos/': typeof AdminIngresosIndexRoute
   '/admin/operaciones/': typeof AdminOperacionesIndexRoute
+  '/admin/yaris/': typeof AdminYarisIndexRoute
   '/dashboard/materias/': typeof DashboardMateriasIndexRoute
   '/dashboard/rutas/': typeof DashboardRutasIndexRoute
+  '/admin/ingresos/dia/$day': typeof AdminIngresosDiaDayRoute
   '/admin/operaciones/dia/$day': typeof AdminOperacionesDiaDayRoute
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
@@ -886,6 +1145,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/banco-de-preguntas-ciaac'
     | '/blog'
     | '/calculadora-ciaac'
@@ -913,14 +1173,18 @@ export interface FileRouteTypes {
     | '/simulador-ciaac'
     | '/sitemap.xml'
     | '/sobre-flightpath'
+    | '/admin/ajustes'
+    | '/admin/analitica'
+    | '/admin/comunicacion'
+    | '/admin/contenido'
+    | '/admin/estudiantes'
+    | '/admin/ingresos'
+    | '/admin/yaris'
     | '/admin/accesos'
     | '/admin/activity-ratio'
-    | '/admin/analitica'
     | '/admin/auditoria'
     | '/admin/banco'
     | '/admin/configuracion'
-    | '/admin/contenido'
-    | '/admin/estudiantes'
     | '/admin/gamificacion'
     | '/admin/notificaciones'
     | '/admin/perfil'
@@ -958,9 +1222,25 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/dashboard/'
     | '/ruta/'
+    | '/admin/ajustes/flightpoints'
+    | '/admin/ajustes/sistema'
+    | '/admin/analitica/comportamiento'
+    | '/admin/analitica/respuestas'
+    | '/admin/comunicacion/avisos'
+    | '/admin/comunicacion/whatsapp'
+    | '/admin/contenido/banco'
+    | '/admin/contenido/clases'
+    | '/admin/contenido/materiales'
+    | '/admin/estudiantes/en-vivo'
+    | '/admin/estudiantes/perfil'
+    | '/admin/estudiantes/vencimientos'
+    | '/admin/ingresos/disputas'
+    | '/admin/ingresos/stripe'
     | '/admin/operaciones/disputas'
     | '/admin/operaciones/stripe'
     | '/admin/operaciones/yaris'
+    | '/admin/yaris/consumo'
+    | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
     | '/api/rtari/debrief'
@@ -969,9 +1249,17 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/admin/ajustes/'
+    | '/admin/analitica/'
+    | '/admin/comunicacion/'
+    | '/admin/contenido/'
+    | '/admin/estudiantes/'
+    | '/admin/ingresos/'
     | '/admin/operaciones/'
+    | '/admin/yaris/'
     | '/dashboard/materias/'
     | '/dashboard/rutas/'
+    | '/admin/ingresos/dia/$day'
     | '/admin/operaciones/dia/$day'
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
@@ -1011,12 +1299,9 @@ export interface FileRouteTypes {
     | '/sobre-flightpath'
     | '/admin/accesos'
     | '/admin/activity-ratio'
-    | '/admin/analitica'
     | '/admin/auditoria'
     | '/admin/banco'
     | '/admin/configuracion'
-    | '/admin/contenido'
-    | '/admin/estudiantes'
     | '/admin/gamificacion'
     | '/admin/notificaciones'
     | '/admin/perfil'
@@ -1053,9 +1338,25 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dashboard'
     | '/ruta'
+    | '/admin/ajustes/flightpoints'
+    | '/admin/ajustes/sistema'
+    | '/admin/analitica/comportamiento'
+    | '/admin/analitica/respuestas'
+    | '/admin/comunicacion/avisos'
+    | '/admin/comunicacion/whatsapp'
+    | '/admin/contenido/banco'
+    | '/admin/contenido/clases'
+    | '/admin/contenido/materiales'
+    | '/admin/estudiantes/en-vivo'
+    | '/admin/estudiantes/perfil'
+    | '/admin/estudiantes/vencimientos'
+    | '/admin/ingresos/disputas'
+    | '/admin/ingresos/stripe'
     | '/admin/operaciones/disputas'
     | '/admin/operaciones/stripe'
     | '/admin/operaciones/yaris'
+    | '/admin/yaris/consumo'
+    | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
     | '/api/rtari/debrief'
@@ -1064,9 +1365,17 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/admin/ajustes'
+    | '/admin/analitica'
+    | '/admin/comunicacion'
+    | '/admin/contenido'
+    | '/admin/estudiantes'
+    | '/admin/ingresos'
     | '/admin/operaciones'
+    | '/admin/yaris'
     | '/dashboard/materias'
     | '/dashboard/rutas'
+    | '/admin/ingresos/dia/$day'
     | '/admin/operaciones/dia/$day'
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
@@ -1078,6 +1387,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/banco-de-preguntas-ciaac'
     | '/blog'
     | '/calculadora-ciaac'
@@ -1105,14 +1415,18 @@ export interface FileRouteTypes {
     | '/simulador-ciaac'
     | '/sitemap.xml'
     | '/sobre-flightpath'
+    | '/admin/ajustes'
+    | '/admin/analitica'
+    | '/admin/comunicacion'
+    | '/admin/contenido'
+    | '/admin/estudiantes'
+    | '/admin/ingresos'
+    | '/admin/yaris'
     | '/admin/accesos'
     | '/admin/activity-ratio'
-    | '/admin/analitica'
     | '/admin/auditoria'
     | '/admin/banco'
     | '/admin/configuracion'
-    | '/admin/contenido'
-    | '/admin/estudiantes'
     | '/admin/gamificacion'
     | '/admin/notificaciones'
     | '/admin/perfil'
@@ -1150,9 +1464,25 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/dashboard/'
     | '/ruta_/'
+    | '/admin/ajustes/flightpoints'
+    | '/admin/ajustes/sistema'
+    | '/admin/analitica/comportamiento'
+    | '/admin/analitica/respuestas'
+    | '/admin/comunicacion/avisos'
+    | '/admin/comunicacion/whatsapp'
+    | '/admin/contenido/banco'
+    | '/admin/contenido/clases'
+    | '/admin/contenido/materiales'
+    | '/admin/estudiantes/en-vivo'
+    | '/admin/estudiantes/perfil'
+    | '/admin/estudiantes/vencimientos'
+    | '/admin/ingresos/disputas'
+    | '/admin/ingresos/stripe'
     | '/admin/operaciones/disputas'
     | '/admin/operaciones/stripe'
     | '/admin/operaciones/yaris'
+    | '/admin/yaris/consumo'
+    | '/admin/yaris/prompt'
     | '/api/admin/learning-path-review'
     | '/api/public/client-errors'
     | '/api/rtari/debrief'
@@ -1161,9 +1491,17 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/admin/ajustes/'
+    | '/admin/analitica/'
+    | '/admin/comunicacion/'
+    | '/admin/contenido/'
+    | '/admin/estudiantes/'
+    | '/admin/ingresos/'
     | '/admin/operaciones/'
+    | '/admin/yaris/'
     | '/dashboard/materias/'
     | '/dashboard/rutas/'
+    | '/admin/ingresos/dia/$day'
     | '/admin/operaciones/dia/$day'
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
@@ -1176,6 +1514,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
   BancoDePreguntasCiaacRoute: typeof BancoDePreguntasCiaacRoute
   BlogRoute: typeof BlogRoute
   CalculadoraCiaacRoute: typeof CalculadoraCiaacRoute
@@ -1203,22 +1542,6 @@ export interface RootRouteChildren {
   SimuladorCiaacRoute: typeof SimuladorCiaacRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SobreFlightpathRoute: typeof SobreFlightpathRoute
-  AdminAccesosRoute: typeof AdminAccesosRoute
-  AdminActivityRatioRoute: typeof AdminActivityRatioRoute
-  AdminAnaliticaRoute: typeof AdminAnaliticaRoute
-  AdminAuditoriaRoute: typeof AdminAuditoriaRoute
-  AdminBancoRoute: typeof AdminBancoRoute
-  AdminConfiguracionRoute: typeof AdminConfiguracionRoute
-  AdminContenidoRoute: typeof AdminContenidoRoute
-  AdminEstudiantesRoute: typeof AdminEstudiantesRoute
-  AdminGamificacionRoute: typeof AdminGamificacionRoute
-  AdminNotificacionesRoute: typeof AdminNotificacionesRoute
-  AdminPerfilRoute: typeof AdminPerfilRoute
-  AdminRevisionLearningPathsRoute: typeof AdminRevisionLearningPathsRoute
-  AdminSoporteRoute: typeof AdminSoporteRoute
-  AdminUsuariosActivosRoute: typeof AdminUsuariosActivosRoute
-  AdminWhatsappRoute: typeof AdminWhatsappRoute
-  AdminYarisChatsRoute: typeof AdminYarisChatsRoute
   BlogSlugRoute: typeof BlogSlugRoute
   CheckoutReturnRoute: typeof CheckoutReturnRoute
   CiaacMateriaRoute: typeof CiaacMateriaRoute
@@ -1226,11 +1549,7 @@ export interface RootRouteChildren {
   ModulosSlugRoute: typeof ModulosSlugRoute
   RespuestasSlugRoute: typeof RespuestasSlugRoute
   RutaCursoRoute: typeof RutaCursoRoute
-  AdminIndexRoute: typeof AdminIndexRoute
   RutaIndexRoute: typeof RutaIndexRoute
-  AdminOperacionesDisputasRoute: typeof AdminOperacionesDisputasRoute
-  AdminOperacionesStripeRoute: typeof AdminOperacionesStripeRoute
-  AdminOperacionesYarisRoute: typeof AdminOperacionesYarisRoute
   ApiAdminLearningPathReviewRoute: typeof ApiAdminLearningPathReviewRoute
   ApiPublicClientErrorsRoute: typeof ApiPublicClientErrorsRoute
   ApiRtariDebriefRoute: typeof ApiRtariDebriefRoute
@@ -1238,8 +1557,6 @@ export interface RootRouteChildren {
   ApiRtariSessionRoute: typeof ApiRtariSessionRoute
   ApiRtariSettleRoute: typeof ApiRtariSettleRoute
   ApiYarisStreamRoute: typeof ApiYarisStreamRoute
-  AdminOperacionesIndexRoute: typeof AdminOperacionesIndexRoute
-  AdminOperacionesDiaDayRoute: typeof AdminOperacionesDiaDayRoute
   ApiPublicHooksFpSyncRoute: typeof ApiPublicHooksFpSyncRoute
   ApiPublicHooksHealthCheckRoute: typeof ApiPublicHooksHealthCheckRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
@@ -1252,6 +1569,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/banco-de-preguntas-ciaac': {
@@ -1445,122 +1769,150 @@ declare module '@tanstack/react-router' {
     }
     '/admin/': {
       id: '/admin/'
-      path: '/admin'
+      path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/accesos': {
       id: '/admin/accesos'
-      path: '/admin/accesos'
+      path: '/accesos'
       fullPath: '/admin/accesos'
       preLoaderRoute: typeof AdminAccesosRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/activity-ratio': {
       id: '/admin/activity-ratio'
-      path: '/admin/activity-ratio'
+      path: '/activity-ratio'
       fullPath: '/admin/activity-ratio'
       preLoaderRoute: typeof AdminActivityRatioRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ajustes': {
+      id: '/admin/ajustes'
+      path: '/ajustes'
+      fullPath: '/admin/ajustes'
+      preLoaderRoute: typeof AdminAjustesRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/analitica': {
       id: '/admin/analitica'
-      path: '/admin/analitica'
+      path: '/analitica'
       fullPath: '/admin/analitica'
-      preLoaderRoute: typeof AdminAnaliticaRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AdminAnaliticaRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/auditoria': {
       id: '/admin/auditoria'
-      path: '/admin/auditoria'
+      path: '/auditoria'
       fullPath: '/admin/auditoria'
       preLoaderRoute: typeof AdminAuditoriaRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/banco': {
       id: '/admin/banco'
-      path: '/admin/banco'
+      path: '/banco'
       fullPath: '/admin/banco'
       preLoaderRoute: typeof AdminBancoRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/comunicacion': {
+      id: '/admin/comunicacion'
+      path: '/comunicacion'
+      fullPath: '/admin/comunicacion'
+      preLoaderRoute: typeof AdminComunicacionRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/configuracion': {
       id: '/admin/configuracion'
-      path: '/admin/configuracion'
+      path: '/configuracion'
       fullPath: '/admin/configuracion'
       preLoaderRoute: typeof AdminConfiguracionRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/contenido': {
       id: '/admin/contenido'
-      path: '/admin/contenido'
+      path: '/contenido'
       fullPath: '/admin/contenido'
-      preLoaderRoute: typeof AdminContenidoRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AdminContenidoRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/estudiantes': {
       id: '/admin/estudiantes'
-      path: '/admin/estudiantes'
+      path: '/estudiantes'
       fullPath: '/admin/estudiantes'
-      preLoaderRoute: typeof AdminEstudiantesRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AdminEstudiantesRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/gamificacion': {
       id: '/admin/gamificacion'
-      path: '/admin/gamificacion'
+      path: '/gamificacion'
       fullPath: '/admin/gamificacion'
       preLoaderRoute: typeof AdminGamificacionRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ingresos': {
+      id: '/admin/ingresos'
+      path: '/ingresos'
+      fullPath: '/admin/ingresos'
+      preLoaderRoute: typeof AdminIngresosRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/notificaciones': {
       id: '/admin/notificaciones'
-      path: '/admin/notificaciones'
+      path: '/notificaciones'
       fullPath: '/admin/notificaciones'
       preLoaderRoute: typeof AdminNotificacionesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/perfil': {
       id: '/admin/perfil'
-      path: '/admin/perfil'
+      path: '/perfil'
       fullPath: '/admin/perfil'
       preLoaderRoute: typeof AdminPerfilRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/revision-learning-paths': {
       id: '/admin/revision-learning-paths'
-      path: '/admin/revision-learning-paths'
+      path: '/revision-learning-paths'
       fullPath: '/admin/revision-learning-paths'
       preLoaderRoute: typeof AdminRevisionLearningPathsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/soporte': {
       id: '/admin/soporte'
-      path: '/admin/soporte'
+      path: '/soporte'
       fullPath: '/admin/soporte'
       preLoaderRoute: typeof AdminSoporteRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/usuarios-activos': {
       id: '/admin/usuarios-activos'
-      path: '/admin/usuarios-activos'
+      path: '/usuarios-activos'
       fullPath: '/admin/usuarios-activos'
       preLoaderRoute: typeof AdminUsuariosActivosRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/whatsapp': {
       id: '/admin/whatsapp'
-      path: '/admin/whatsapp'
+      path: '/whatsapp'
       fullPath: '/admin/whatsapp'
       preLoaderRoute: typeof AdminWhatsappRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/yaris': {
+      id: '/admin/yaris'
+      path: '/yaris'
+      fullPath: '/admin/yaris'
+      preLoaderRoute: typeof AdminYarisRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/yaris-chats': {
       id: '/admin/yaris-chats'
-      path: '/admin/yaris-chats'
+      path: '/yaris-chats'
       fullPath: '/admin/yaris-chats'
       preLoaderRoute: typeof AdminYarisChatsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/blog_/$slug': {
       id: '/blog_/$slug'
@@ -1758,33 +2110,194 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RutaCursoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/ajustes/': {
+      id: '/admin/ajustes/'
+      path: '/'
+      fullPath: '/admin/ajustes/'
+      preLoaderRoute: typeof AdminAjustesIndexRouteImport
+      parentRoute: typeof AdminAjustesRouteRoute
+    }
+    '/admin/ajustes/flightpoints': {
+      id: '/admin/ajustes/flightpoints'
+      path: '/flightpoints'
+      fullPath: '/admin/ajustes/flightpoints'
+      preLoaderRoute: typeof AdminAjustesFlightpointsRouteImport
+      parentRoute: typeof AdminAjustesRouteRoute
+    }
+    '/admin/ajustes/sistema': {
+      id: '/admin/ajustes/sistema'
+      path: '/sistema'
+      fullPath: '/admin/ajustes/sistema'
+      preLoaderRoute: typeof AdminAjustesSistemaRouteImport
+      parentRoute: typeof AdminAjustesRouteRoute
+    }
+    '/admin/analitica/': {
+      id: '/admin/analitica/'
+      path: '/'
+      fullPath: '/admin/analitica/'
+      preLoaderRoute: typeof AdminAnaliticaIndexRouteImport
+      parentRoute: typeof AdminAnaliticaRouteRoute
+    }
+    '/admin/analitica/comportamiento': {
+      id: '/admin/analitica/comportamiento'
+      path: '/comportamiento'
+      fullPath: '/admin/analitica/comportamiento'
+      preLoaderRoute: typeof AdminAnaliticaComportamientoRouteImport
+      parentRoute: typeof AdminAnaliticaRouteRoute
+    }
+    '/admin/analitica/respuestas': {
+      id: '/admin/analitica/respuestas'
+      path: '/respuestas'
+      fullPath: '/admin/analitica/respuestas'
+      preLoaderRoute: typeof AdminAnaliticaRespuestasRouteImport
+      parentRoute: typeof AdminAnaliticaRouteRoute
+    }
+    '/admin/comunicacion/': {
+      id: '/admin/comunicacion/'
+      path: '/'
+      fullPath: '/admin/comunicacion/'
+      preLoaderRoute: typeof AdminComunicacionIndexRouteImport
+      parentRoute: typeof AdminComunicacionRouteRoute
+    }
+    '/admin/comunicacion/avisos': {
+      id: '/admin/comunicacion/avisos'
+      path: '/avisos'
+      fullPath: '/admin/comunicacion/avisos'
+      preLoaderRoute: typeof AdminComunicacionAvisosRouteImport
+      parentRoute: typeof AdminComunicacionRouteRoute
+    }
+    '/admin/comunicacion/whatsapp': {
+      id: '/admin/comunicacion/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/admin/comunicacion/whatsapp'
+      preLoaderRoute: typeof AdminComunicacionWhatsappRouteImport
+      parentRoute: typeof AdminComunicacionRouteRoute
+    }
+    '/admin/contenido/': {
+      id: '/admin/contenido/'
+      path: '/'
+      fullPath: '/admin/contenido/'
+      preLoaderRoute: typeof AdminContenidoIndexRouteImport
+      parentRoute: typeof AdminContenidoRouteRoute
+    }
+    '/admin/contenido/banco': {
+      id: '/admin/contenido/banco'
+      path: '/banco'
+      fullPath: '/admin/contenido/banco'
+      preLoaderRoute: typeof AdminContenidoBancoRouteImport
+      parentRoute: typeof AdminContenidoRouteRoute
+    }
+    '/admin/contenido/clases': {
+      id: '/admin/contenido/clases'
+      path: '/clases'
+      fullPath: '/admin/contenido/clases'
+      preLoaderRoute: typeof AdminContenidoClasesRouteImport
+      parentRoute: typeof AdminContenidoRouteRoute
+    }
+    '/admin/contenido/materiales': {
+      id: '/admin/contenido/materiales'
+      path: '/materiales'
+      fullPath: '/admin/contenido/materiales'
+      preLoaderRoute: typeof AdminContenidoMaterialesRouteImport
+      parentRoute: typeof AdminContenidoRouteRoute
+    }
+    '/admin/estudiantes/': {
+      id: '/admin/estudiantes/'
+      path: '/'
+      fullPath: '/admin/estudiantes/'
+      preLoaderRoute: typeof AdminEstudiantesIndexRouteImport
+      parentRoute: typeof AdminEstudiantesRouteRoute
+    }
+    '/admin/estudiantes/en-vivo': {
+      id: '/admin/estudiantes/en-vivo'
+      path: '/en-vivo'
+      fullPath: '/admin/estudiantes/en-vivo'
+      preLoaderRoute: typeof AdminEstudiantesEnVivoRouteImport
+      parentRoute: typeof AdminEstudiantesRouteRoute
+    }
+    '/admin/estudiantes/perfil': {
+      id: '/admin/estudiantes/perfil'
+      path: '/perfil'
+      fullPath: '/admin/estudiantes/perfil'
+      preLoaderRoute: typeof AdminEstudiantesPerfilRouteImport
+      parentRoute: typeof AdminEstudiantesRouteRoute
+    }
+    '/admin/estudiantes/vencimientos': {
+      id: '/admin/estudiantes/vencimientos'
+      path: '/vencimientos'
+      fullPath: '/admin/estudiantes/vencimientos'
+      preLoaderRoute: typeof AdminEstudiantesVencimientosRouteImport
+      parentRoute: typeof AdminEstudiantesRouteRoute
+    }
+    '/admin/ingresos/': {
+      id: '/admin/ingresos/'
+      path: '/'
+      fullPath: '/admin/ingresos/'
+      preLoaderRoute: typeof AdminIngresosIndexRouteImport
+      parentRoute: typeof AdminIngresosRouteRoute
+    }
+    '/admin/ingresos/disputas': {
+      id: '/admin/ingresos/disputas'
+      path: '/disputas'
+      fullPath: '/admin/ingresos/disputas'
+      preLoaderRoute: typeof AdminIngresosDisputasRouteImport
+      parentRoute: typeof AdminIngresosRouteRoute
+    }
+    '/admin/ingresos/stripe': {
+      id: '/admin/ingresos/stripe'
+      path: '/stripe'
+      fullPath: '/admin/ingresos/stripe'
+      preLoaderRoute: typeof AdminIngresosStripeRouteImport
+      parentRoute: typeof AdminIngresosRouteRoute
+    }
     '/admin/operaciones/': {
       id: '/admin/operaciones/'
-      path: '/admin/operaciones'
+      path: '/operaciones'
       fullPath: '/admin/operaciones/'
       preLoaderRoute: typeof AdminOperacionesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/operaciones/disputas': {
       id: '/admin/operaciones/disputas'
-      path: '/admin/operaciones/disputas'
+      path: '/operaciones/disputas'
       fullPath: '/admin/operaciones/disputas'
       preLoaderRoute: typeof AdminOperacionesDisputasRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/operaciones/stripe': {
       id: '/admin/operaciones/stripe'
-      path: '/admin/operaciones/stripe'
+      path: '/operaciones/stripe'
       fullPath: '/admin/operaciones/stripe'
       preLoaderRoute: typeof AdminOperacionesStripeRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/operaciones/yaris': {
       id: '/admin/operaciones/yaris'
-      path: '/admin/operaciones/yaris'
+      path: '/operaciones/yaris'
       fullPath: '/admin/operaciones/yaris'
       preLoaderRoute: typeof AdminOperacionesYarisRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/yaris/': {
+      id: '/admin/yaris/'
+      path: '/'
+      fullPath: '/admin/yaris/'
+      preLoaderRoute: typeof AdminYarisIndexRouteImport
+      parentRoute: typeof AdminYarisRouteRoute
+    }
+    '/admin/yaris/consumo': {
+      id: '/admin/yaris/consumo'
+      path: '/consumo'
+      fullPath: '/admin/yaris/consumo'
+      preLoaderRoute: typeof AdminYarisConsumoRouteImport
+      parentRoute: typeof AdminYarisRouteRoute
+    }
+    '/admin/yaris/prompt': {
+      id: '/admin/yaris/prompt'
+      path: '/prompt'
+      fullPath: '/admin/yaris/prompt'
+      preLoaderRoute: typeof AdminYarisPromptRouteImport
+      parentRoute: typeof AdminYarisRouteRoute
     }
     '/api/admin/learning-path-review': {
       id: '/api/admin/learning-path-review'
@@ -1856,12 +2369,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRutasIndexRouteImport
       parentRoute: typeof DashboardRutasRoute
     }
+    '/admin/ingresos/dia/$day': {
+      id: '/admin/ingresos/dia/$day'
+      path: '/dia/$day'
+      fullPath: '/admin/ingresos/dia/$day'
+      preLoaderRoute: typeof AdminIngresosDiaDayRouteImport
+      parentRoute: typeof AdminIngresosRouteRoute
+    }
     '/admin/operaciones/dia/$day': {
       id: '/admin/operaciones/dia/$day'
-      path: '/admin/operaciones/dia/$day'
+      path: '/operaciones/dia/$day'
       fullPath: '/admin/operaciones/dia/$day'
       preLoaderRoute: typeof AdminOperacionesDiaDayRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/api/public/hooks/fp-sync': {
       id: '/api/public/hooks/fp-sync'
@@ -1914,6 +2434,185 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface AdminAjustesRouteRouteChildren {
+  AdminAjustesFlightpointsRoute: typeof AdminAjustesFlightpointsRoute
+  AdminAjustesSistemaRoute: typeof AdminAjustesSistemaRoute
+  AdminAjustesIndexRoute: typeof AdminAjustesIndexRoute
+}
+
+const AdminAjustesRouteRouteChildren: AdminAjustesRouteRouteChildren = {
+  AdminAjustesFlightpointsRoute: AdminAjustesFlightpointsRoute,
+  AdminAjustesSistemaRoute: AdminAjustesSistemaRoute,
+  AdminAjustesIndexRoute: AdminAjustesIndexRoute,
+}
+
+const AdminAjustesRouteRouteWithChildren =
+  AdminAjustesRouteRoute._addFileChildren(AdminAjustesRouteRouteChildren)
+
+interface AdminAnaliticaRouteRouteChildren {
+  AdminAnaliticaComportamientoRoute: typeof AdminAnaliticaComportamientoRoute
+  AdminAnaliticaRespuestasRoute: typeof AdminAnaliticaRespuestasRoute
+  AdminAnaliticaIndexRoute: typeof AdminAnaliticaIndexRoute
+}
+
+const AdminAnaliticaRouteRouteChildren: AdminAnaliticaRouteRouteChildren = {
+  AdminAnaliticaComportamientoRoute: AdminAnaliticaComportamientoRoute,
+  AdminAnaliticaRespuestasRoute: AdminAnaliticaRespuestasRoute,
+  AdminAnaliticaIndexRoute: AdminAnaliticaIndexRoute,
+}
+
+const AdminAnaliticaRouteRouteWithChildren =
+  AdminAnaliticaRouteRoute._addFileChildren(AdminAnaliticaRouteRouteChildren)
+
+interface AdminComunicacionRouteRouteChildren {
+  AdminComunicacionAvisosRoute: typeof AdminComunicacionAvisosRoute
+  AdminComunicacionWhatsappRoute: typeof AdminComunicacionWhatsappRoute
+  AdminComunicacionIndexRoute: typeof AdminComunicacionIndexRoute
+}
+
+const AdminComunicacionRouteRouteChildren: AdminComunicacionRouteRouteChildren =
+  {
+    AdminComunicacionAvisosRoute: AdminComunicacionAvisosRoute,
+    AdminComunicacionWhatsappRoute: AdminComunicacionWhatsappRoute,
+    AdminComunicacionIndexRoute: AdminComunicacionIndexRoute,
+  }
+
+const AdminComunicacionRouteRouteWithChildren =
+  AdminComunicacionRouteRoute._addFileChildren(
+    AdminComunicacionRouteRouteChildren,
+  )
+
+interface AdminContenidoRouteRouteChildren {
+  AdminContenidoBancoRoute: typeof AdminContenidoBancoRoute
+  AdminContenidoClasesRoute: typeof AdminContenidoClasesRoute
+  AdminContenidoMaterialesRoute: typeof AdminContenidoMaterialesRoute
+  AdminContenidoIndexRoute: typeof AdminContenidoIndexRoute
+}
+
+const AdminContenidoRouteRouteChildren: AdminContenidoRouteRouteChildren = {
+  AdminContenidoBancoRoute: AdminContenidoBancoRoute,
+  AdminContenidoClasesRoute: AdminContenidoClasesRoute,
+  AdminContenidoMaterialesRoute: AdminContenidoMaterialesRoute,
+  AdminContenidoIndexRoute: AdminContenidoIndexRoute,
+}
+
+const AdminContenidoRouteRouteWithChildren =
+  AdminContenidoRouteRoute._addFileChildren(AdminContenidoRouteRouteChildren)
+
+interface AdminEstudiantesRouteRouteChildren {
+  AdminEstudiantesEnVivoRoute: typeof AdminEstudiantesEnVivoRoute
+  AdminEstudiantesPerfilRoute: typeof AdminEstudiantesPerfilRoute
+  AdminEstudiantesVencimientosRoute: typeof AdminEstudiantesVencimientosRoute
+  AdminEstudiantesIndexRoute: typeof AdminEstudiantesIndexRoute
+}
+
+const AdminEstudiantesRouteRouteChildren: AdminEstudiantesRouteRouteChildren = {
+  AdminEstudiantesEnVivoRoute: AdminEstudiantesEnVivoRoute,
+  AdminEstudiantesPerfilRoute: AdminEstudiantesPerfilRoute,
+  AdminEstudiantesVencimientosRoute: AdminEstudiantesVencimientosRoute,
+  AdminEstudiantesIndexRoute: AdminEstudiantesIndexRoute,
+}
+
+const AdminEstudiantesRouteRouteWithChildren =
+  AdminEstudiantesRouteRoute._addFileChildren(
+    AdminEstudiantesRouteRouteChildren,
+  )
+
+interface AdminIngresosRouteRouteChildren {
+  AdminIngresosDisputasRoute: typeof AdminIngresosDisputasRoute
+  AdminIngresosStripeRoute: typeof AdminIngresosStripeRoute
+  AdminIngresosIndexRoute: typeof AdminIngresosIndexRoute
+  AdminIngresosDiaDayRoute: typeof AdminIngresosDiaDayRoute
+}
+
+const AdminIngresosRouteRouteChildren: AdminIngresosRouteRouteChildren = {
+  AdminIngresosDisputasRoute: AdminIngresosDisputasRoute,
+  AdminIngresosStripeRoute: AdminIngresosStripeRoute,
+  AdminIngresosIndexRoute: AdminIngresosIndexRoute,
+  AdminIngresosDiaDayRoute: AdminIngresosDiaDayRoute,
+}
+
+const AdminIngresosRouteRouteWithChildren =
+  AdminIngresosRouteRoute._addFileChildren(AdminIngresosRouteRouteChildren)
+
+interface AdminYarisRouteRouteChildren {
+  AdminYarisConsumoRoute: typeof AdminYarisConsumoRoute
+  AdminYarisPromptRoute: typeof AdminYarisPromptRoute
+  AdminYarisIndexRoute: typeof AdminYarisIndexRoute
+}
+
+const AdminYarisRouteRouteChildren: AdminYarisRouteRouteChildren = {
+  AdminYarisConsumoRoute: AdminYarisConsumoRoute,
+  AdminYarisPromptRoute: AdminYarisPromptRoute,
+  AdminYarisIndexRoute: AdminYarisIndexRoute,
+}
+
+const AdminYarisRouteRouteWithChildren = AdminYarisRouteRoute._addFileChildren(
+  AdminYarisRouteRouteChildren,
+)
+
+interface AdminRouteRouteChildren {
+  AdminAjustesRouteRoute: typeof AdminAjustesRouteRouteWithChildren
+  AdminAnaliticaRouteRoute: typeof AdminAnaliticaRouteRouteWithChildren
+  AdminComunicacionRouteRoute: typeof AdminComunicacionRouteRouteWithChildren
+  AdminContenidoRouteRoute: typeof AdminContenidoRouteRouteWithChildren
+  AdminEstudiantesRouteRoute: typeof AdminEstudiantesRouteRouteWithChildren
+  AdminIngresosRouteRoute: typeof AdminIngresosRouteRouteWithChildren
+  AdminYarisRouteRoute: typeof AdminYarisRouteRouteWithChildren
+  AdminAccesosRoute: typeof AdminAccesosRoute
+  AdminActivityRatioRoute: typeof AdminActivityRatioRoute
+  AdminAuditoriaRoute: typeof AdminAuditoriaRoute
+  AdminBancoRoute: typeof AdminBancoRoute
+  AdminConfiguracionRoute: typeof AdminConfiguracionRoute
+  AdminGamificacionRoute: typeof AdminGamificacionRoute
+  AdminNotificacionesRoute: typeof AdminNotificacionesRoute
+  AdminPerfilRoute: typeof AdminPerfilRoute
+  AdminRevisionLearningPathsRoute: typeof AdminRevisionLearningPathsRoute
+  AdminSoporteRoute: typeof AdminSoporteRoute
+  AdminUsuariosActivosRoute: typeof AdminUsuariosActivosRoute
+  AdminWhatsappRoute: typeof AdminWhatsappRoute
+  AdminYarisChatsRoute: typeof AdminYarisChatsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminOperacionesDisputasRoute: typeof AdminOperacionesDisputasRoute
+  AdminOperacionesStripeRoute: typeof AdminOperacionesStripeRoute
+  AdminOperacionesYarisRoute: typeof AdminOperacionesYarisRoute
+  AdminOperacionesIndexRoute: typeof AdminOperacionesIndexRoute
+  AdminOperacionesDiaDayRoute: typeof AdminOperacionesDiaDayRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminAjustesRouteRoute: AdminAjustesRouteRouteWithChildren,
+  AdminAnaliticaRouteRoute: AdminAnaliticaRouteRouteWithChildren,
+  AdminComunicacionRouteRoute: AdminComunicacionRouteRouteWithChildren,
+  AdminContenidoRouteRoute: AdminContenidoRouteRouteWithChildren,
+  AdminEstudiantesRouteRoute: AdminEstudiantesRouteRouteWithChildren,
+  AdminIngresosRouteRoute: AdminIngresosRouteRouteWithChildren,
+  AdminYarisRouteRoute: AdminYarisRouteRouteWithChildren,
+  AdminAccesosRoute: AdminAccesosRoute,
+  AdminActivityRatioRoute: AdminActivityRatioRoute,
+  AdminAuditoriaRoute: AdminAuditoriaRoute,
+  AdminBancoRoute: AdminBancoRoute,
+  AdminConfiguracionRoute: AdminConfiguracionRoute,
+  AdminGamificacionRoute: AdminGamificacionRoute,
+  AdminNotificacionesRoute: AdminNotificacionesRoute,
+  AdminPerfilRoute: AdminPerfilRoute,
+  AdminRevisionLearningPathsRoute: AdminRevisionLearningPathsRoute,
+  AdminSoporteRoute: AdminSoporteRoute,
+  AdminUsuariosActivosRoute: AdminUsuariosActivosRoute,
+  AdminWhatsappRoute: AdminWhatsappRoute,
+  AdminYarisChatsRoute: AdminYarisChatsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminOperacionesDisputasRoute: AdminOperacionesDisputasRoute,
+  AdminOperacionesStripeRoute: AdminOperacionesStripeRoute,
+  AdminOperacionesYarisRoute: AdminOperacionesYarisRoute,
+  AdminOperacionesIndexRoute: AdminOperacionesIndexRoute,
+  AdminOperacionesDiaDayRoute: AdminOperacionesDiaDayRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
 
 interface DashboardRutasRouteChildren {
   DashboardRutasIndexRoute: typeof DashboardRutasIndexRoute
@@ -1994,6 +2693,7 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
   BancoDePreguntasCiaacRoute: BancoDePreguntasCiaacRoute,
   BlogRoute: BlogRoute,
   CalculadoraCiaacRoute: CalculadoraCiaacRoute,
@@ -2022,22 +2722,6 @@ const rootRouteChildren: RootRouteChildren = {
   SimuladorCiaacRoute: SimuladorCiaacRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SobreFlightpathRoute: SobreFlightpathRoute,
-  AdminAccesosRoute: AdminAccesosRoute,
-  AdminActivityRatioRoute: AdminActivityRatioRoute,
-  AdminAnaliticaRoute: AdminAnaliticaRoute,
-  AdminAuditoriaRoute: AdminAuditoriaRoute,
-  AdminBancoRoute: AdminBancoRoute,
-  AdminConfiguracionRoute: AdminConfiguracionRoute,
-  AdminContenidoRoute: AdminContenidoRoute,
-  AdminEstudiantesRoute: AdminEstudiantesRoute,
-  AdminGamificacionRoute: AdminGamificacionRoute,
-  AdminNotificacionesRoute: AdminNotificacionesRoute,
-  AdminPerfilRoute: AdminPerfilRoute,
-  AdminRevisionLearningPathsRoute: AdminRevisionLearningPathsRoute,
-  AdminSoporteRoute: AdminSoporteRoute,
-  AdminUsuariosActivosRoute: AdminUsuariosActivosRoute,
-  AdminWhatsappRoute: AdminWhatsappRoute,
-  AdminYarisChatsRoute: AdminYarisChatsRoute,
   BlogSlugRoute: BlogSlugRoute,
   CheckoutReturnRoute: CheckoutReturnRoute,
   CiaacMateriaRoute: CiaacMateriaRoute,
@@ -2045,11 +2729,7 @@ const rootRouteChildren: RootRouteChildren = {
   ModulosSlugRoute: ModulosSlugRoute,
   RespuestasSlugRoute: RespuestasSlugRoute,
   RutaCursoRoute: RutaCursoRoute,
-  AdminIndexRoute: AdminIndexRoute,
   RutaIndexRoute: RutaIndexRoute,
-  AdminOperacionesDisputasRoute: AdminOperacionesDisputasRoute,
-  AdminOperacionesStripeRoute: AdminOperacionesStripeRoute,
-  AdminOperacionesYarisRoute: AdminOperacionesYarisRoute,
   ApiAdminLearningPathReviewRoute: ApiAdminLearningPathReviewRoute,
   ApiPublicClientErrorsRoute: ApiPublicClientErrorsRoute,
   ApiRtariDebriefRoute: ApiRtariDebriefRoute,
@@ -2057,8 +2737,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRtariSessionRoute: ApiRtariSessionRoute,
   ApiRtariSettleRoute: ApiRtariSettleRoute,
   ApiYarisStreamRoute: ApiYarisStreamRoute,
-  AdminOperacionesIndexRoute: AdminOperacionesIndexRoute,
-  AdminOperacionesDiaDayRoute: AdminOperacionesDiaDayRoute,
   ApiPublicHooksFpSyncRoute: ApiPublicHooksFpSyncRoute,
   ApiPublicHooksHealthCheckRoute: ApiPublicHooksHealthCheckRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,

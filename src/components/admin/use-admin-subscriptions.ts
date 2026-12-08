@@ -87,8 +87,8 @@ export function useAdminSubscriptions(): AdminSubscriptions {
 
 /** Texto honesto sobre la fuente de Stripe para mostrar junto a los datos. */
 export function subsNotice(s: AdminSubscriptions): string | null {
-  if (s.state === "demo")
-    return "Modo demo: sin conexión a Stripe. Los Pro se muestran según el perfil, sin verificar la suscripción.";
+  // En la demo lo explica el chip "Demo" de la barra superior (un solo aviso).
+  if (s.state === "demo") return null;
   if (s.state === "loading") return "Consultando suscripciones de Stripe…";
   if (s.state === "error")
     return `No se pudo leer Stripe (${s.error ?? "error"}). Los Pro se muestran según el perfil, sin verificar.`;

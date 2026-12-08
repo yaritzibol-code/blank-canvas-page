@@ -103,9 +103,16 @@ async function mount() {
       .readFileSync(file("src/routes/admin/revision-learning-paths.tsx"), "utf8")
       .includes("useSessionUser"),
   );
+  // La pestaña de Learning Paths (módulo Contenido) entra con recarga
+  // completa: la marca vive en admin-modules y la respetan las pestañas y la
+  // búsqueda global.
+  const fs = require("node:fs");
+  const modules = fs.readFileSync(file("src/components/admin/admin-modules.ts"), "utf8");
+  assert.match(modules, /path: "\/admin\/revision-learning-paths",\s*\n\s*reload: true/);
+  assert.match(fs.readFileSync(file("src/components/admin/ui.tsx"), "utf8"), /reloadDocument=\{t\.reload\}/);
   assert.match(
-    require("node:fs").readFileSync(file("src/components/admin/AdminShell.tsx"), "utf8"),
-    /reloadDocument=\{item.path === "\/admin\/revision-learning-paths"\}/,
+    fs.readFileSync(file("src/components/admin/AdminQuickSearch.tsx"), "utf8"),
+    /section\.reload\) window\.location\.assign/,
   );
   console.log(
     "PASS isolated review root: direct/refresh/trailing-slash mount never starts app hydration, session hooks, preferences, presence/activity or offer; normal startup unchanged; SPA entry reloads before review.",

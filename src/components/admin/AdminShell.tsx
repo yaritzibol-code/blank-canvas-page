@@ -1,202 +1,144 @@
 /**
- * AdminShell — marco compartido del Panel Admin: sidebar agrupada (colapsable
- * en escritorio, cajón en móvil), barra superior con búsqueda global y la
- * identidad de la administradora, y el encabezado de página. Incluye el guard
- * de rol admin. Estilos: ./admin.css (design system `adm-`).
+ * Marco del Panel Admin, en tres piezas:
+ * - `AdminFrame` (layout `src/routes/admin/route.tsx`): sidebar por módulos
+ *   (colapsable en escritorio, cajón en móvil), barra superior con búsqueda
+ *   global, chips de ambiente (Demo / Pruebas) e identidad. Incluye el guard
+ *   de rol admin. Se monta una vez y sobrevive a la navegación.
+ * - `AdminModuleLayout` (layout de cada módulo, `<módulo>/route.tsx`): pinta
+ *   las pestañas del módulo una sola vez y el `<Outlet>`.
+ * - `AdminShell` (cada página): encabezado de página + contenido; avisa al
+ *   marco del título y del ancho.
+ * Módulos y pestañas: ./admin-modules.ts. Estilos: ./admin.css (`adm-`).
  */
 import "./admin.css";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
-import { logout, useRequireAuth } from "@/lib/store";
+import { cloudEnabled, logout, useRequireAuth } from "@/lib/store";
+import { getAdminEnv } from "@/lib/admin-env";
 import { useLiveData } from "@/hooks/use-live-data";
 import { LiveIndicator } from "@/components/shared/LiveIndicator";
 import type { AdminTone } from "@/lib/admin/admin-presentation";
 import { AdminQuickSearch, type QuickSearchSection } from "./AdminQuickSearch";
-import { Avatar, IconButton, PageHeader, Pill, useDialogBehavior, useLocalPref } from "./ui";
+import {
+  ADMIN_MODULE_GROUPS,
+  ADMIN_SETTINGS_MODULE,
+  adminSearchEntries,
+  isTabActive,
+  moduleForPath,
+  moduleOf,
+  type AdminModule,
+  type AdminNavKey,
+} from "./admin-modules";
+import { moduleBadges, useAdminToday } from "./use-admin-today";
+import {
+  Avatar,
+  cx,
+  HelpTip,
+  IconButton,
+  ModuleTabs,
+  PageHeader,
+  Pill,
+  useDialogBehavior,
+  useLocalPref,
+} from "./ui";
 
 export { Flash, Modal, useFlash, type FlashMsg } from "./ui";
+export type { AdminNavKey } from "./admin-modules";
 
-export type AdminNavKey =
-  | "resumen"
-  | "estudiantes"
-  | "accesos"
-  | "analitica"
-  | "banco"
-  | "contenido"
-  | "soporte"
-  | "notificaciones"
-  | "whatsapp"
-  | "configuracion"
-  | "operaciones"
-  | "operaciones_stripe"
-  | "operaciones_yaris"
-  | "operaciones_disputas"
-  | "usuarios_activos"
-  | "auditoria"
-  | "yaris_chats"
-  | "activity_ratio"
-  | "gamificacion";
+/** Secciones navegables para la búsqueda global: módulos y sus pestañas. */
+const QUICK_SECTIONS: QuickSearchSection[] = adminSearchEntries();
 
-interface NavItem {
-  icon: FPIconName;
-  label: string;
-  key?: AdminNavKey;
-  path?: string;
-  action?: "logout";
-}
+type Badge = { count: number; severity: "danger" | "warning" | "info" };
 
-export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Panel",
-    items: [
-      { icon: "gauge", label: "Resumen", key: "resumen", path: "/admin" },
-      { icon: "users", label: "Estudiantes", key: "estudiantes", path: "/admin/estudiantes" },
-      { icon: "shield", label: "Accesos y membresías", key: "accesos", path: "/admin/accesos" },
-      { icon: "stats", label: "Analítica general", key: "analitica", path: "/admin/analitica" },
-    ],
-  },
-  {
-    label: "Operaciones",
-    items: [
-      { icon: "chart", label: "Panel de control", key: "operaciones", path: "/admin/operaciones" },
-      {
-        icon: "user",
-        label: "Usuarios activos",
-        key: "usuarios_activos",
-        path: "/admin/usuarios-activos",
-      },
-      {
-        icon: "bolt",
-        label: "Activity Ratio",
-        key: "activity_ratio",
-        path: "/admin/activity-ratio",
-      },
-      {
-        icon: "refresh",
-        label: "Eventos de Stripe",
-        key: "operaciones_stripe",
-        path: "/admin/operaciones/stripe",
-      },
-      {
-        icon: "scale",
-        label: "Disputas y evidencias",
-        key: "operaciones_disputas",
-        path: "/admin/operaciones/disputas",
-      },
-      {
-        icon: "brain",
-        label: "Yaris & IA",
-        key: "operaciones_yaris",
-        path: "/admin/operaciones/yaris",
-      },
-      {
-        icon: "doc",
-        label: "Auditoría de cuestionarios",
-        key: "auditoria",
-        path: "/admin/auditoria",
-      },
-      {
-        icon: "chat",
-        label: "Conversaciones con Yaris",
-        key: "yaris_chats",
-        path: "/admin/yaris-chats",
-      },
-      {
-        icon: "trophy",
-        label: "Gamificación",
-        key: "gamificacion",
-        path: "/admin/gamificacion",
-      },
-    ],
-  },
-  {
-    label: "Contenido",
-    items: [
-      { icon: "help", label: "Banco de preguntas", key: "banco", path: "/admin/banco" },
-      { icon: "play", label: "Clases y materiales", key: "contenido", path: "/admin/contenido" },
-      { icon: "eye", label: "Revisar Learning Paths", path: "/admin/revision-learning-paths" },
-    ],
-  },
-  {
-    label: "Comunicación",
-    items: [
-      {
-        icon: "radio",
-        label: "Notificaciones",
-        key: "notificaciones",
-        path: "/admin/notificaciones",
-      },
-      { icon: "headset", label: "Soporte y feedback", key: "soporte", path: "/admin/soporte" },
-      { icon: "chat", label: "WhatsApp y recordatorios", key: "whatsapp", path: "/admin/whatsapp" },
-    ],
-  },
-  {
-    label: "Cuenta",
-    items: [
-      {
-        icon: "settings",
-        label: "Configuración interna",
-        key: "configuracion",
-        path: "/admin/configuracion",
-      },
-      { icon: "eye", label: "Ver como estudiante", path: "/dashboard" },
-      { icon: "close", label: "Cerrar sesión", action: "logout" },
-    ],
-  },
-];
-
-/** Secciones navegables para la búsqueda global (sin acciones ni la vista de estudiante). */
-const QUICK_SECTIONS: QuickSearchSection[] = ADMIN_NAV.flatMap((g) =>
-  g.items
-    .filter((i) => i.path && i.path.startsWith("/admin"))
-    .map((i) => ({
-      label: i.label,
-      path: i.path as string,
-      icon: i.icon,
-      group: g.label,
-      reload: i.path === "/admin/revision-learning-paths",
-    })),
-);
-
-function groupOf(key: AdminNavKey): string | undefined {
-  return ADMIN_NAV.find((g) => g.items.some((i) => i.key === key))?.label;
-}
-
-export function AdminShell({
-  title,
-  active,
-  backTo,
-  actions,
-  maxWidth = 1180,
-  eyebrow,
-  description,
-  hideHeader = false,
-  children,
+function NavLink({
+  m,
+  current,
+  collapsed,
+  badge,
+  onNavigate,
 }: {
-  /** Título de la página (encabezado serif y barra superior). */
-  title: string;
-  active: AdminNavKey;
-  /** Enlace de regreso sobre el título (p. ej. a la lista). */
-  backTo?: { label: string; to: string };
-  /** Acciones de la página: se muestran a la derecha del encabezado. */
-  actions?: ReactNode;
-  maxWidth?: number;
-  /** Eyebrow del encabezado; por defecto, el grupo de la navegación. */
-  eyebrow?: ReactNode;
-  /** Una o dos frases bajo el título: qué es esta pantalla y para qué sirve. */
-  description?: ReactNode;
-  /** La página pinta su propio encabezado (p. ej. el perfil). */
-  hideHeader?: boolean;
-  children: ReactNode;
+  m: AdminModule;
+  current: boolean;
+  collapsed: boolean;
+  badge?: Badge;
+  onNavigate: () => void;
 }) {
+  const badgeText = badge ? (badge.count > 99 ? "99+" : String(badge.count)) : null;
+  return (
+    <Link
+      to={m.path as "/admin"}
+      activeOptions={{ exact: true, includeSearch: false }}
+      className="adm-nav-item"
+      aria-current={current ? "page" : undefined}
+      title={collapsed ? m.label : undefined}
+      onClick={onNavigate}
+    >
+      <span className="adm-nav-icon" aria-hidden="true">
+        <Icon n={m.icon} size={17} />
+      </span>
+      <span className="adm-nav-text">{m.label}</span>
+      {badge && badgeText && (
+        <span className={cx("adm-nav-badge", `adm-tone-${badge.severity}`)}>
+          <span aria-hidden="true">{badgeText}</span>
+          <span className="adm-sr-only">
+            , {badge.count} {badge.count === 1 ? "pendiente" : "pendientes"}
+          </span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** Lo que cada página le cuenta al marco (título de la barra, módulo, ancho). */
+interface PageMeta {
+  title: string;
+  active?: AdminNavKey;
+  maxWidth: number;
+}
+
+const DEFAULT_MAX_WIDTH = 1180;
+
+const FrameContext = createContext<{
+  page: PageMeta;
+  setPage: (p: PageMeta) => void;
+} | null>(null);
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Marco persistente del panel: se usa una vez, en el layout `/admin`. */
+export function AdminFrame({ children }: { children?: ReactNode }) {
+  const [page, setPageState] = useState<PageMeta>({ title: "", maxWidth: DEFAULT_MAX_WIDTH });
+  const setPage = useCallback((p: PageMeta) => {
+    setPageState((prev) =>
+      prev.title === p.title && prev.active === p.active && prev.maxWidth === p.maxWidth ? prev : p,
+    );
+  }, []);
+  const { pathname } = useLocation();
+  const title = page.title;
   const { user, ready } = useRequireAuth("admin");
   const navigate = useNavigate();
   const live = useLiveData(ready);
   const [collapsed, setCollapsed] = useLocalPref<boolean>("fp-admin-sidebar-collapsed", false);
   const [navOpen, setNavOpen] = useState(false);
   const [searchSheet, setSearchSheet] = useState(false);
+  const [env, setEnv] = useState<{ demo: boolean; sandbox: boolean }>({
+    demo: false,
+    sandbox: false,
+  });
   const sidebarRef = useRef<HTMLElement | null>(null);
+  const today = useAdminToday();
+  const badges = moduleBadges(today.rows);
 
   // El cajón móvil se comporta como diálogo: Escape, foco atrapado y devuelto.
   useDialogBehavior(navOpen, sidebarRef, () => setNavOpen(false));
@@ -211,12 +153,19 @@ export function AdminShell({
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+  // Ambiente: se lee tras montar (localStorage / credenciales) para no
+  // desajustar la hidratación.
+  useEffect(() => {
+    const demo = !cloudEnabled();
+    setEnv({ demo, sandbox: !demo && getAdminEnv() === "sandbox" });
+  }, []);
 
   if (!ready) return <div className="adm-root" style={{ background: "#030a18" }} />;
 
   const adminName = user?.nombre?.trim() || "Administradora";
   const firstName = adminName.split(" ")[0];
-  const group = groupOf(active);
+  const mod = moduleForPath(pathname) ?? (page.active ? moduleOf(page.active) : undefined);
+  const crumbModule = mod && mod.label !== title ? mod.label : null;
 
   const handleLogout = () => {
     logout();
@@ -262,40 +211,19 @@ export function AdminShell({
         </div>
 
         <nav className="adm-nav" aria-label="Panel de administración">
-          {ADMIN_NAV.map((sec) => (
-            <div key={sec.label} className="adm-nav-group">
-              <p className="adm-nav-label">{sec.label}</p>
+          {ADMIN_MODULE_GROUPS.map((sec) => (
+            <div key={sec.label ?? "main"} className="adm-nav-group">
+              {sec.label && <p className="adm-nav-label">{sec.label}</p>}
               <ul>
-                {sec.items.map((item) => (
-                  <li key={item.label}>
-                    {item.action === "logout" ? (
-                      <button
-                        type="button"
-                        className="adm-nav-item is-danger"
-                        onClick={handleLogout}
-                        title={collapsed ? item.label : undefined}
-                      >
-                        <span className="adm-nav-icon" aria-hidden="true">
-                          <Icon n="arrow" size={17} style={{ transform: "rotate(180deg)" }} />
-                        </span>
-                        <span className="adm-nav-text">{item.label}</span>
-                      </button>
-                    ) : (
-                      <Link
-                        to={item.path as "/dashboard"}
-                        reloadDocument={item.path === "/admin/revision-learning-paths"}
-                        activeOptions={{ exact: true, includeSearch: false }}
-                        className="adm-nav-item"
-                        aria-current={item.key && item.key === active ? "page" : undefined}
-                        title={collapsed ? item.label : undefined}
-                        onClick={closeNav}
-                      >
-                        <span className="adm-nav-icon" aria-hidden="true">
-                          <Icon n={item.icon} size={17} />
-                        </span>
-                        <span className="adm-nav-text">{item.label}</span>
-                      </Link>
-                    )}
+                {sec.modules.map((m) => (
+                  <li key={m.id}>
+                    <NavLink
+                      m={m}
+                      current={mod?.id === m.id}
+                      collapsed={collapsed}
+                      badge={badges[m.id]}
+                      onNavigate={closeNav}
+                    />
                   </li>
                 ))}
               </ul>
@@ -304,20 +232,59 @@ export function AdminShell({
         </nav>
 
         <div className="adm-sidebar-foot">
-          <Avatar name={adminName} size={32} variant="gold" />
-          <div className="adm-sidebar-who">
-            <strong>{firstName}</strong>
-            <small>Administradora</small>
+          <ul className="adm-sidebar-links">
+            <li>
+              <NavLink
+                m={ADMIN_SETTINGS_MODULE}
+                current={mod?.id === ADMIN_SETTINGS_MODULE.id}
+                collapsed={collapsed}
+                badge={badges[ADMIN_SETTINGS_MODULE.id]}
+                onNavigate={closeNav}
+              />
+            </li>
+            <li>
+              <Link
+                to="/dashboard"
+                className="adm-nav-item"
+                title={collapsed ? "Ver como estudiante" : undefined}
+                onClick={closeNav}
+              >
+                <span className="adm-nav-icon" aria-hidden="true">
+                  <Icon n="eye" size={17} />
+                </span>
+                <span className="adm-nav-text">Ver como estudiante</span>
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="adm-nav-item is-danger"
+                onClick={handleLogout}
+                title={collapsed ? "Cerrar sesión" : undefined}
+              >
+                <span className="adm-nav-icon" aria-hidden="true">
+                  <Icon n="arrow" size={17} style={{ transform: "rotate(180deg)" }} />
+                </span>
+                <span className="adm-nav-text">Cerrar sesión</span>
+              </button>
+            </li>
+          </ul>
+          <div className="adm-sidebar-me">
+            <Avatar name={adminName} size={30} variant="gold" />
+            <div className="adm-sidebar-who">
+              <strong>{firstName}</strong>
+              <small>Administradora</small>
+            </div>
+            <IconButton
+              icon={collapsed ? "chevR" : "chevL"}
+              label={collapsed ? "Expandir menú lateral" : "Contraer menú lateral"}
+              size="sm"
+              ghost
+              className="adm-only-desktop"
+              aria-pressed={collapsed}
+              onClick={() => setCollapsed(!collapsed)}
+            />
           </div>
-          <IconButton
-            icon={collapsed ? "chevR" : "chevL"}
-            label={collapsed ? "Expandir menú lateral" : "Contraer menú lateral"}
-            size="sm"
-            ghost
-            className="adm-only-desktop"
-            aria-pressed={collapsed}
-            onClick={() => setCollapsed(!collapsed)}
-          />
         </div>
       </aside>
 
@@ -332,9 +299,9 @@ export function AdminShell({
             onClick={() => setNavOpen(true)}
           />
           <div className="adm-crumbs">
-            {group && (
+            {crumbModule && (
               <>
-                <span className="adm-crumbs-group">{group}</span>
+                <span className="adm-crumbs-group">{crumbModule}</span>
                 <span className="adm-crumbs-sep" aria-hidden="true">
                   <Icon n="chevR" size={12} />
                 </span>
@@ -353,6 +320,23 @@ export function AdminShell({
           )}
 
           <div className="adm-topbar-end adm-topbar-actions">
+            {env.demo && (
+              <HelpTip label="Modo demo: qué significa" trigger="Demo" tone="info">
+                Estás en la demostración local: no hay base real ni Stripe. Las cifras salen de los
+                datos de esta demo, los Pro se muestran según el perfil sin verificar la
+                suscripción, y lo que vive en la nube (pagos, disputas, IA, presencia, bitácoras)
+                aparece vacío. Nada de lo que hagas aquí cobra ni cancela en Stripe.
+              </HelpTip>
+            )}
+            {env.sandbox && (
+              <HelpTip label="Ambiente de pruebas de Stripe" trigger="Pruebas" tone="warning">
+                Ingresos, Stripe y el detalle por día muestran el ambiente de pruebas de Stripe
+                (sandbox), no dinero real.{" "}
+                <Link to="/admin/ajustes/sistema" className="adm-link">
+                  Cambiar en Ajustes › Sistema
+                </Link>
+              </HelpTip>
+            )}
             <IconButton
               icon="search"
               label="Buscar estudiante o sección"
@@ -371,22 +355,101 @@ export function AdminShell({
         </header>
 
         <main id="adm-main" className="adm-main" tabIndex={-1}>
-          <div className="adm-page" style={{ maxWidth }}>
-            {!hideHeader && (
-              <PageHeader
-                back={backTo}
-                eyebrow={eyebrow ?? group}
-                title={title}
-                description={description}
-                actions={actions}
-              />
-            )}
-            {children}
-          </div>
+          <FrameContext.Provider value={{ page, setPage }}>
+            {children ?? <Outlet />}
+          </FrameContext.Provider>
         </main>
       </div>
     </div>
   );
+}
+
+/**
+ * Pestañas del módulo de la URL actual. Layout de cada módulo
+ * (`src/routes/admin/<módulo>/route.tsx`): se monta una vez por módulo.
+ */
+export function AdminModuleLayout({
+  counts,
+}: {
+  /** Contador opcional por pestaña (clave: ruta de la pestaña). */
+  counts?: Record<string, number | null | undefined>;
+} = {}) {
+  const { pathname } = useLocation();
+  const frame = useContext(FrameContext);
+  const mod = moduleForPath(pathname);
+  const maxWidth = frame?.page.maxWidth ?? DEFAULT_MAX_WIDTH;
+  const tabs = mod
+    ? mod.tabs.map((t) => ({
+        label: t.label,
+        to: t.path,
+        reload: t.reload,
+        active: isTabActive(t, pathname),
+        count: counts?.[t.path],
+      }))
+    : [];
+  return (
+    <>
+      {mod && tabs.length > 1 && (
+        <div className="adm-page adm-modbar" style={{ maxWidth }}>
+          <ModuleTabs label={`Secciones de ${mod.label}`} tabs={tabs} />
+        </div>
+      )}
+      <Outlet />
+    </>
+  );
+}
+
+/** Página del panel: encabezado (título, "?", acciones) y contenido. */
+export function AdminShell({
+  title,
+  active,
+  backTo,
+  actions,
+  maxWidth = DEFAULT_MAX_WIDTH,
+  eyebrow,
+  description,
+  hideHeader = false,
+  children,
+}: {
+  /** Título de la página (encabezado serif y barra superior). */
+  title: string;
+  /** Pantalla (respaldo: el módulo activo sale de la URL). */
+  active: AdminNavKey;
+  /** Enlace de regreso sobre el título (p. ej. a la lista). */
+  backTo?: { label: string; to: string };
+  /** Acciones de la página: se muestran a la derecha del encabezado. */
+  actions?: ReactNode;
+  maxWidth?: number;
+  /** Eyebrow del encabezado; por defecto, ninguno (el módulo ya se ve en las pestañas). */
+  eyebrow?: ReactNode;
+  /** Qué es esta pantalla y para qué sirve: se muestra en el "?" junto al título. */
+  description?: ReactNode;
+  /** La página pinta su propio encabezado (p. ej. el perfil o Hoy). */
+  hideHeader?: boolean;
+  children: ReactNode;
+}) {
+  const frame = useContext(FrameContext);
+  const setPage = frame?.setPage;
+  useIsoLayoutEffect(() => {
+    setPage?.({ title, active, maxWidth });
+  }, [setPage, title, active, maxWidth]);
+  const content = (
+    <div className="adm-page" style={{ maxWidth }}>
+      {!hideHeader && (
+        <PageHeader
+          back={backTo}
+          eyebrow={eyebrow}
+          title={title}
+          help={description}
+          actions={actions}
+        />
+      )}
+      {children}
+    </div>
+  );
+  // Fuera del layout `/admin` (no debería pasar): monta el marco completo.
+  if (!frame) return <AdminFrame>{content}</AdminFrame>;
+  return content;
 }
 
 /* ───────────────────────── Estilos heredados del panel ─────────────────────────

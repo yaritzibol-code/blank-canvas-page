@@ -2713,17 +2713,61 @@ button.adm-card-row:hover {
     overflow-x: auto;
     margin: 0 -16px;
     padding: 2px 16px 6px;
-    scroll-snap-type: x proximity;
+    scroll-snap-type: x mandatory;
     scroll-padding-inline: 16px;
     scrollbar-width: none;
+    /* Sin barra visible: el borde derecho se desvanece para que se note que
+       hay más tarjetas; el relleno final deja la última fuera del degradado. */
+    padding-right: 40px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
   }
   .adm-rail::-webkit-scrollbar {
     display: none;
   }
   .adm-rail > .adm-kpi {
-    flex: 0 0 148px;
+    flex: 0 0 140px;
     scroll-snap-align: start;
   }
+  /* Al llegar al final ya no hay nada más: se quita el degradado. */
+  @supports (animation-timeline: scroll()) {
+    .adm-rail {
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--adm-rail-fade, 44px)),
+        transparent
+      );
+      mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--adm-rail-fade, 44px)),
+        transparent
+      );
+      animation: adm-rail-fade linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 80% 100%;
+    }
+  }
+}
+@property --adm-rail-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 44px;
+}
+@keyframes adm-rail-fade {
+  to {
+    --adm-rail-fade: 0px;
+  }
+}
+/* CompassLogCard (pensada para el tema claro del estudiante) dentro del panel
+   oscuro: sus variables `--fd-*` toman los colores del admin. */
+.adm-compass-host {
+  --fd-text: var(--adm-text);
+  --fd-muted: var(--adm-text-3);
+  --fd-panel: rgba(255, 255, 255, 0.08);
+  --fd-border: var(--adm-line);
+  --fd-gold: var(--adm-gold);
+  --fd-faint: rgba(184, 197, 218, 0.35);
+  min-width: 0;
 }
 .adm-filter-panel {
   display: grid;
@@ -2949,5 +2993,814 @@ button.adm-card-row:hover {
 @media (max-width: 480px) {
   .adm-hero .adm-avatar {
     --size: 54px !important;
+  }
+}
+
+/* ═════════════════════════ REDISEÑO FASES 1–2 ═════════════════════════
+   Ayuda "?", chips de ambiente, pestañas de módulo, menú por módulos con
+   contadores, casilla "Cancelar también en Stripe" y la pantalla Hoy. */
+
+/* ───────── Ayuda contextual ───────── */
+.adm-page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.adm-help {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.adm-help-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--adm-line-2);
+  border-radius: 999px;
+  background: var(--adm-surface-sunken);
+  color: var(--adm-text-2);
+  font: 700 12px var(--adm-font);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.adm-help.is-sm .adm-help-btn {
+  width: 18px;
+  height: 18px;
+  font-size: 10.5px;
+}
+.adm-help-btn:hover,
+.adm-help-btn[aria-expanded="true"] {
+  border-color: var(--adm-line-gold);
+  color: var(--adm-gold-2);
+}
+.adm-help-btn:focus-visible,
+.adm-env-chip:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+.adm-help-pop {
+  position: absolute;
+  z-index: 260;
+  top: calc(100% + 8px);
+  left: -10px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 11px 13px;
+  border: 1px solid var(--adm-line-2);
+  border-radius: var(--adm-radius-sm);
+  background: var(--adm-surface-solid);
+  box-shadow: var(--adm-shadow-lift);
+  color: var(--adm-text-2);
+  font: 500 13px/1.55 var(--adm-font);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+}
+.adm-help-pop.is-end {
+  left: auto;
+  right: -10px;
+}
+.adm-help-pop[hidden] {
+  display: none;
+}
+.adm-help-pop strong {
+  color: #fff;
+}
+.adm-kpi-label-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.adm-kpi:has(.adm-help) {
+  overflow: visible;
+}
+
+/* ───────── Chips de ambiente (barra superior) ───────── */
+.adm-env-chip {
+  --tone: var(--adm-info);
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  color: color-mix(in srgb, var(--tone) 85%, #fff);
+  font: 700 12px var(--adm-font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.adm-env-chip[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+/* ───────── Pestañas de módulo ───────── */
+/* Barra de pestañas del layout de módulo: va sobre la página, que pierde su
+   margen superior para que el conjunto se vea como antes. */
+.adm-page.adm-modbar {
+  padding-bottom: 0;
+}
+.adm-modbar + .adm-page {
+  padding-top: 0;
+}
+.adm-modtabs {
+  margin: -6px 0 18px;
+  border-bottom: 1px solid var(--adm-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.adm-modtabs::-webkit-scrollbar {
+  display: none;
+}
+.adm-modtabs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 2px;
+}
+.adm-modtab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  color: var(--adm-text-3);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.adm-modtabs li:first-child .adm-modtab {
+  padding-left: 2px;
+}
+.adm-modtab:hover {
+  color: var(--adm-text);
+}
+.adm-modtab[aria-current="page"] {
+  color: #fff;
+}
+.adm-modtab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--adm-gold);
+}
+.adm-modtabs li:first-child .adm-modtab[aria-current="page"]::after {
+  left: 2px;
+}
+.adm-modtab:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.adm-modtab-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--adm-text-2);
+  font: 600 10.5px var(--adm-mono);
+  text-align: center;
+}
+
+/* ───────── Menú: contadores y pie ───────── */
+.adm-nav-badge {
+  --tone: var(--adm-warning);
+  margin-left: auto;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 20%, transparent);
+  color: color-mix(in srgb, var(--tone) 88%, #fff);
+  font: 700 10.5px var(--adm-mono);
+  flex-shrink: 0;
+}
+.adm-root[data-collapsed="true"] .adm-nav-badge {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 9px;
+}
+@media (max-width: 1023px) {
+  .adm-root[data-collapsed="true"] .adm-nav-badge {
+    position: static;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+}
+.adm-sidebar-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+.adm-sidebar-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+.adm-sidebar-links .adm-nav-item {
+  min-height: 36px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.adm-sidebar-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-root[data-collapsed="true"] .adm-sidebar-foot {
+  padding: 8px 8px 10px;
+}
+.adm-root[data-collapsed="true"] .adm-sidebar-me {
+  flex-direction: column;
+  padding: 8px 0 0;
+}
+@media (max-width: 1023px) {
+  .adm-root[data-collapsed="true"] .adm-sidebar-foot {
+    padding: 8px 10px 10px;
+  }
+  .adm-root[data-collapsed="true"] .adm-sidebar-me {
+    flex-direction: row;
+    padding: 8px 4px 0;
+  }
+}
+/* Pantallas bajas: el menú cabe sin desplazarse hasta ~640 px de alto. */
+@media (max-height: 760px) and (min-width: 1024px) {
+  .adm-nav {
+    padding-top: 6px;
+  }
+  .adm-nav-item {
+    min-height: 34px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .adm-nav-group + .adm-nav-group {
+    margin-top: 8px;
+  }
+}
+
+/* ───────── Cancelar también en Stripe ───────── */
+.adm-stripe-cancel {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--adm-danger) 35%, transparent);
+  border-radius: var(--adm-radius-sm);
+  background: color-mix(in srgb, var(--adm-danger) 7%, transparent);
+  color: var(--adm-text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.adm-stripe-cancel-sub {
+  margin: 0 0 10px;
+}
+.adm-stripe-cancel-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.adm-stripe-cancel-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--adm-gold);
+  flex-shrink: 0;
+}
+.adm-stripe-cancel-copy {
+  margin: 8px 0 0 28px;
+}
+.adm-stripe-cancel-copy strong {
+  color: #fff;
+}
+.adm-stripe-cancel-error {
+  margin: 10px 0 0;
+  color: var(--adm-danger);
+  font-weight: 600;
+}
+
+/* ───────── Hoy ───────── */
+.adm-hoy-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.adm-hoy-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .adm-hoy-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .adm-hoy-grid,
+  .adm-hoy-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.adm-todo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.adm-todo-row {
+  --tone: var(--adm-info);
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-todo-row:first-child {
+  border-top: 0;
+}
+.adm-todo-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent);
+}
+.adm-todo-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.adm-todo-main strong {
+  color: var(--adm-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.adm-todo-main small {
+  color: var(--adm-text-3);
+  font-size: 12px;
+}
+.adm-todo-count {
+  min-width: 34px;
+  text-align: right;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+}
+.adm-todo-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--adm-text-2);
+  font-size: 13.5px;
+}
+.adm-todo-note {
+  margin: 0;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--adm-line);
+  color: var(--adm-text-3);
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .adm-todo-row {
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    padding: 11px 14px;
+  }
+  .adm-todo-row > .adm-btn {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+}
+.adm-pulse-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.adm-pulse-big {
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+}
+.adm-pulse-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10.5px;
+}
+.adm-pulse-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-pulse-figs dt {
+  color: var(--adm-text-3);
+  font-size: 11.5px;
+}
+.adm-pulse-figs dd {
+  margin: 2px 0 0;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.adm-status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.adm-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--adm-line);
+  font-size: 13px;
+}
+.adm-status-list li:first-child .adm-status-row {
+  border-top: 0;
+}
+.adm-status-row.is-link:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+.adm-status-label {
+  color: var(--adm-text);
+  font-weight: 600;
+}
+.adm-status-value {
+  margin-left: auto;
+  color: var(--adm-text-2);
+  text-align: right;
+}
+.adm-plan-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.adm-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.adm-plan-row.is-total {
+  margin-top: 6px;
+  border-top: 1px solid var(--adm-line);
+  border-radius: 0 0 7px 7px;
+  padding-top: 10px;
+}
+.adm-plan-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--adm-text);
+}
+.adm-plan-pct {
+  width: 40px;
+  text-align: right;
+  font-size: 11.5px;
+}
+.adm-plan-n {
+  width: 44px;
+  text-align: right;
+}
+.adm-follow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.adm-follow-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.adm-follow-name {
+  flex: 0 1 auto;
+  font-size: 13px;
+}
+.adm-follow-go {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.adm-weak-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.adm-weak-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(110px, 44%);
+  gap: 10px;
+  align-items: center;
+  color: var(--adm-text);
+  font-size: 13px;
+}
+.adm-stripe-cancel-note {
+  margin: 10px 0 0;
+  color: var(--adm-text-3);
+  font-size: 12.5px;
+}
+
+/* ───────────────────────── Menú "⋯" de acciones de acceso (AccessActions) ───────────────────────── */
+.adm-access-dots {
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0;
+  transform: translateY(-1px);
+}
+.adm-access-trigger[data-state="open"] {
+  border-color: var(--adm-line-gold);
+  color: #fff;
+}
+.adm-access-menu {
+  z-index: 90;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--adm-line-2);
+  border-radius: 10px;
+  background: var(--adm-surface-solid);
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.85);
+  font-family: var(--adm-font);
+}
+.adm-access-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--adm-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.adm-access-item svg {
+  color: var(--adm-text-3);
+  flex: none;
+}
+.adm-access-item[data-highlighted] {
+  background: rgba(255, 255, 255, 0.06);
+}
+.adm-access-item.is-danger {
+  color: #f0826e;
+}
+.adm-access-item.is-danger svg {
+  color: currentColor;
+}
+.adm-access-item.is-danger[data-highlighted] {
+  background: rgba(231, 76, 60, 0.12);
+}
+.adm-access-sep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--adm-line);
+}
+@media (pointer: coarse) {
+  .adm-access-item {
+    min-height: 44px;
+  }
+}
+
+/* ───────────────────────── Fase 5: menos texto, tablas compactas, filtros en móvil ───────────────────────── */
+/* "?" junto al título de un panel o sección (`help`). */
+.adm-panel-title > .adm-help,
+.adm-section-title > .adm-help {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+.adm-section-title > .adm-help .adm-help-pop,
+.adm-panel-title > .adm-help .adm-help-pop {
+  font-family: var(--adm-font);
+  font-weight: 500;
+}
+
+/* Expansor de fila (columnas `detail` de DataTable). */
+.adm-row-exp-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.adm-row-exp-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.adm-row-exp {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--adm-text-3);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+.adm-row-exp:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+.adm-row-exp:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 1px;
+}
+.adm-row-exp[aria-expanded="true"] {
+  color: var(--adm-gold-2);
+  transform: rotate(90deg);
+}
+.adm-table tr[data-expanded="true"] td {
+  border-bottom-color: transparent;
+}
+.adm-table tr.adm-row-detail td {
+  padding: 0 14px 14px 46px;
+  background: rgba(3, 10, 24, 0.35);
+  white-space: normal;
+}
+.adm-table tr.adm-row-detail:hover td {
+  background: rgba(3, 10, 24, 0.35);
+}
+.adm-row-detail-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--adm-line);
+}
+.adm-row-detail-item {
+  min-width: 0;
+}
+.adm-row-detail-item dt {
+  margin-bottom: 4px;
+  color: var(--adm-text-3);
+  font: 600 9.5px var(--adm-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.adm-row-detail-item dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--adm-text);
+  font-size: 12.5px;
+}
+.adm-row-detail-item dd.is-num {
+  font-family: var(--adm-mono);
+  font-variant-numeric: tabular-nums;
+}
+.adm-card-more {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--adm-line);
+}
+.adm-card-more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--adm-text-2);
+  font: 700 12px var(--adm-font);
+  cursor: pointer;
+  list-style: none;
+}
+.adm-card-more > summary::-webkit-details-marker {
+  display: none;
+}
+.adm-card-more > summary::after {
+  content: "▸";
+  margin-left: 6px;
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+.adm-card-more[open] > summary::after {
+  transform: rotate(90deg);
+}
+.adm-card-more .adm-row-detail-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 0;
+  padding-top: 6px;
+}
+
+/* Acciones de una tarjeta (móvil): misma altura, la principal ocupa el resto. */
+.adm-card-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-card-actions > * {
+  min-height: 40px;
+}
+.adm-card-actions > .adm-btn:first-child {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.adm-card-actions > .adm-btn,
+.adm-card-actions > .adm-access-trigger {
+  height: auto;
+  min-height: 40px;
+}
+
+/* Móvil: los filtros dejan de ser una tarjeta y los grupos de chips hacen scroll horizontal. */
+@media (max-width: 760px) {
+  .adm-filter-panel {
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .adm-filter-panel .adm-filter-extra {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .adm-filter-extra[role="group"],
+  .adm-toolbar-row[role="group"],
+  .adm-chip-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -16px;
+    padding: 2px 16px 4px;
+    scrollbar-width: none;
+    scroll-padding-inline: 16px;
+  }
+  .adm-filter-extra[role="group"]::-webkit-scrollbar,
+  .adm-toolbar-row[role="group"]::-webkit-scrollbar,
+  .adm-chip-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .adm-filter-extra[role="group"] > *,
+  .adm-toolbar-row[role="group"] > *,
+  .adm-chip-scroll > * {
+    flex: none;
+  }
+  .adm-toolbar > .adm-seg {
+    max-width: 100%;
+  }
+}
+/* Orden junto a "Más filtros" (Estudiantes): en móvil comparten fila. */
+.adm-sort-slot {
+  display: flex;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .adm-sort-slot {
+    flex: 1 1 180px;
+  }
+  .adm-sort-slot > span {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .adm-sort-slot .adm-select {
+    flex: 1 1 auto;
+    width: 100%;
   }
 }

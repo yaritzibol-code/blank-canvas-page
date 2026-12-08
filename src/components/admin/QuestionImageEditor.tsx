@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import "./ui-extra-content.css";
 import { supa } from "@/lib/store/cloud";
 import { questionImageBucket, questionImageFileError } from "@/lib/question-image-policy";
 import { uploadQuestionImage } from "@/lib/admin-question-images.functions";
