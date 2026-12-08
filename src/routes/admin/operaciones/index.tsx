@@ -223,12 +223,6 @@ function OperacionesPage() {
     >
       <Flash flash={flash} />
       <div className="adm-stack-lg">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            Ingresos, suscripciones, IA y salud se leen de la base real y de Stripe. En la demo
-            verás la estructura del panel sin cifras.
-          </Notice>
-        )}
         {env === "sandbox" && !demo && (
           <Notice tone="warn" title="Estás viendo el ambiente de pruebas">
             Las cifras de cobros vienen de Stripe sandbox, no de dinero real.

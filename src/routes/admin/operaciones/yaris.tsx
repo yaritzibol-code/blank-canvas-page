@@ -8,7 +8,6 @@ import {
   DescriptionList,
   ErrorState,
   FormField,
-  Notice,
   Panel,
   Pill,
   SkeletonRows,
@@ -191,12 +190,6 @@ function YarisAdminPage() {
     >
       <Flash flash={flash} />
       <div className="adm-stack">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            El prompt y los límites se guardan en la base real. Aquí verás la estructura de la
-            pantalla sin poder guardar.
-          </Notice>
-        )}
         {err && <ErrorState title="Algo no salió bien" detail={err} onRetry={() => void load()} />}
 
         <div className="adm-split">

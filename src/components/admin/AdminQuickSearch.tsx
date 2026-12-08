@@ -1,6 +1,7 @@
 /**
  * Búsqueda global del panel (paleta de comandos): salta al perfil de un
- * estudiante o a cualquier sección del panel. Ctrl/⌘ + K la abre desde
+ * estudiante o a cualquier módulo o pestaña del panel (también por su nombre
+ * anterior). Ctrl/⌘ + K la abre desde
  * cualquier página. En móvil se muestra como hoja a pantalla completa.
  *
  * Reutiliza los datos y la búsqueda existentes (`getUsers` + `matchesSearch`);
@@ -20,6 +21,8 @@ export interface QuickSearchSection {
   group: string;
   /** Rutas que exigen recarga completa (revisión de Learning Paths). */
   reload?: boolean;
+  /** Nombres anteriores y sinónimos ("Accesos y membresías", "Activity Ratio"…). */
+  keywords?: string[];
 }
 
 type Option =
@@ -27,7 +30,7 @@ type Option =
   | { kind: "section"; id: string; section: QuickSearchSection };
 
 const MAX_STUDENTS = 6;
-const MAX_SECTIONS = 5;
+const MAX_SECTIONS = 6;
 
 function isMac() {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -66,7 +69,9 @@ export function AdminQuickSearch({
       : students
           .slice()
           .sort((a, b) => String(b.lastAccess ?? "").localeCompare(String(a.lastAccess ?? "")));
-    const secs = term ? sections.filter((s) => matchesSearch(term, [s.label, s.group])) : [];
+    const secs = term
+      ? sections.filter((s) => matchesSearch(term, [s.label, s.group, ...(s.keywords ?? [])]))
+      : [];
     return [
       ...picked.slice(0, MAX_STUDENTS).map((u): Option => ({ kind: "student", id: u.id, user: u })),
       ...secs

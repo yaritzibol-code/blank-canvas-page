@@ -255,12 +255,6 @@ function DrilldownPage() {
             }
           />
         )}
-        {valid && demo && (
-          <Notice tone="info" title="Modo demo">
-            El detalle por día se arma con la base real y Stripe. Aquí verás la estructura sin
-            datos.
-          </Notice>
-        )}
         {err && <ErrorState detail={err} onRetry={() => setReload((n) => n + 1)} />}
 
         {valid && (

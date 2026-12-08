@@ -247,12 +247,19 @@ export function PageHeader({
   eyebrow,
   title,
   description,
+  help,
+  helpLabel,
   actions,
   back,
 }: {
   eyebrow?: ReactNode;
   title: ReactNode;
+  /** Subtítulo visible: una línea corta. Lo largo va en `help`. */
   description?: ReactNode;
+  /** Explicación de la pantalla, detrás de un "?" junto al título. */
+  help?: ReactNode;
+  /** Nombre accesible del "?" (por defecto, el título si es texto). */
+  helpLabel?: string;
   actions?: ReactNode;
   back?: { label: string; to: string };
 }) {
@@ -265,7 +272,16 @@ export function PageHeader({
           </Link>
         )}
         {eyebrow && <Eyebrow as="p">{eyebrow}</Eyebrow>}
-        <h1 className="adm-page-title">{title}</h1>
+        <div className="adm-page-title-row">
+          <h1 className="adm-page-title">{title}</h1>
+          {help && (
+            <HelpTip
+              label={`Qué es ${helpLabel ?? (typeof title === "string" ? title : "esta pantalla")}`}
+            >
+              {help}
+            </HelpTip>
+          )}
+        </div>
         {description && <p className="adm-page-desc">{description}</p>}
       </div>
       {actions && <div className="adm-page-actions">{actions}</div>}
@@ -2415,3 +2431,116 @@ export const fieldGridStyle: CSSProperties = {
   gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))",
   gap: "16px 20px",
 };
+
+/* ═════════════════════════ Ayuda contextual ("?") ═════════════════════════ */
+
+/**
+ * Botón "?" que abre una nota breve: sustituye las descripciones largas bajo
+ * los títulos. Se abre con clic/Enter, se cierra con Escape, clic fuera o al
+ * volver a pulsar. La nota queda enlazada al botón (aria-controls/expanded).
+ */
+export function HelpTip({
+  label,
+  children,
+  size = "md",
+  trigger,
+  tone,
+}: {
+  /** Nombre accesible del botón, p. ej. "Qué significa Activos hoy". */
+  label: string;
+  children: ReactNode;
+  size?: "sm" | "md";
+  /** Texto del botón en lugar de "?" (se pinta como chip, p. ej. "Demo"). */
+  trigger?: ReactNode;
+  tone?: AdminTone;
+}) {
+  const [open, setOpen] = useState(false);
+  const [alignEnd, setAlignEnd] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setAlignEnd(r.left + 300 > window.innerWidth - 12);
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      btnRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <span ref={wrapRef} className={cx("adm-help", size === "sm" && "is-sm")}>
+      <button
+        ref={btnRef}
+        type="button"
+        className={cx(trigger ? "adm-env-chip" : "adm-help-btn", tone && `adm-tone-${tone}`)}
+        aria-label={trigger ? undefined : label}
+        title={trigger ? label : undefined}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {trigger ?? "?"}
+      </button>
+      <span id={id} role="note" hidden={!open} className={cx("adm-help-pop", alignEnd && "is-end")}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/* ═════════════════════════ Pestañas de módulo (navegación) ═════════════════════════ */
+
+export interface ModuleTabLink {
+  label: string;
+  to: string;
+  active: boolean;
+  count?: number | null;
+  /** Ruta que exige recarga completa. */
+  reload?: boolean;
+}
+
+/**
+ * Pestañas de un módulo que enlazan pantallas (rutas) distintas. Son enlaces
+ * de navegación, no `role="tab"`: cada una cambia de URL.
+ */
+export function ModuleTabs({ label, tabs }: { label: string; tabs: ModuleTabLink[] }) {
+  if (tabs.length < 2) return null;
+  return (
+    <nav className="adm-modtabs" aria-label={label}>
+      <ul>
+        {tabs.map((t) => (
+          <li key={t.to}>
+            <Link
+              to={t.to as "/admin"}
+              reloadDocument={t.reload}
+              activeOptions={{ exact: true, includeSearch: false }}
+              className="adm-modtab"
+              aria-current={t.active ? "page" : undefined}
+            >
+              {t.label}
+              {typeof t.count === "number" && t.count > 0 && (
+                <span className="adm-modtab-count">{t.count.toLocaleString("es-MX")}</span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

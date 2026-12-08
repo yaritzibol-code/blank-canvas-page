@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type StripeEnv, verifyWebhook } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import { enrollmentFlagFromCheckout } from "@/lib/enrollment-waiver";
+import { isAdminRevoke } from "@/lib/stripe-revoke";
 
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
@@ -135,6 +136,22 @@ async function handleSubscriptionUpsert(sub: any, env: StripeEnv) {
 
 async function handleSubscriptionDeleted(sub: any, env: StripeEnv) {
   const userId = sub.metadata?.userId;
+  // Revocada por el admin: el acceso termina al cancelar, no al fin del
+  // periodo pagado. El perfil ya lo dejó el admin (cancelado/pausado); no se
+  // sobrescribe aquí.
+  if (isAdminRevoke(sub)) {
+    const endedAt = sub.ended_at ?? sub.canceled_at;
+    await getSupabase()
+      .from("subscriptions")
+      .update({
+        status: "canceled",
+        current_period_end: new Date((endedAt ? endedAt * 1000 : Date.now())).toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("stripe_subscription_id", sub.id)
+      .eq("environment", env);
+    return;
+  }
   await getSupabase()
     .from("subscriptions")
     .update({ status: "canceled", updated_at: new Date().toISOString() })

@@ -302,12 +302,6 @@ function UsuariosActivosPage() {
       }
     >
       <div className="adm-stack">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            La presencia en vivo necesita la base real. Aquí solo aparecería esta misma pestaña si
-            el canal estuviera conectado.
-          </Notice>
-        )}
         {!demo && usandoRespaldo && (
           <Notice tone="info" title="Mostrando el respaldo por actividad">
             El canal en vivo no reportó a nadie; se listan las sesiones con señal en los últimos 15

@@ -293,12 +293,6 @@ function StripeEventsPage() {
       <Flash flash={flash} />
       <div className="adm-stack-lg">
         <div className="adm-stack">
-          {demo && (
-            <Notice tone="info" title="Modo demo">
-              Los webhooks de Stripe se guardan en la base real. Aquí verás la estructura de la
-              bitácora sin eventos.
-            </Notice>
-          )}
           {err && (
             <Notice
               tone="error"

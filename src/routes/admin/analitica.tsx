@@ -8,13 +8,13 @@ import {
   KpiGrid,
   KpiTile,
   Meter,
-  Notice,
   Panel,
   Pill,
   Section,
   Timeline,
 } from "@/components/admin/ui";
 import { BarList, DayBars } from "@/components/admin/ui-extra-ops";
+import { EstudioBaseReal } from "@/components/admin/EstudioBaseReal";
 import { computeStudentCounters } from "@/lib/admin/student-status";
 import {
   countByDay,
@@ -25,7 +25,6 @@ import {
 } from "@/lib/admin/admin-presentation";
 import { percent } from "@/lib/admin/ops-presentation";
 import {
-  cloudEnabled,
   getActivity,
   getReports,
   getUsers,
@@ -88,7 +87,6 @@ function AdminAnaliticaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
-  const demo = !cloudEnabled();
   const activePct = percent(counters.activeWeek, counters.students) ?? 0;
   const inactivos = Math.max(counters.students - counters.activeWeek, 0);
   const totalUso = g.usoHerramientas.reduce((s, h) => s + h.count, 0);
@@ -112,12 +110,6 @@ function AdminAnaliticaPage() {
       }
     >
       <div className="adm-stack-lg">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            Las cifras salen de los datos locales de esta demostración, no de la base real.
-          </Notice>
-        )}
-
         {/* ───────── KPIs principales ───────── */}
         <KpiGrid>
           <KpiTile
@@ -205,7 +197,9 @@ function AdminAnaliticaPage() {
           </div>
         </Panel>
 
-        {/* ───────── Desempeño ───────── */}
+        {/* ───────── Desempeño (base real: antes en Resumen) ───────── */}
+        <EstudioBaseReal />
+
         <Section
           eyebrow="Desempeño académico"
           title="Dónde reforzar"

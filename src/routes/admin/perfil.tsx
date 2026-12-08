@@ -50,6 +50,7 @@ import {
   WarningsNotice,
 } from "@/components/admin/StudentPanels";
 import { subsNotice, useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
+import { StripeCancelOption, useStripeCancel } from "@/components/admin/StripeCancelOption";
 import {
   adminAccessStatusFor,
   ACCESS_STATUS_LABEL,
@@ -87,7 +88,7 @@ import { KIND_VISUAL } from "@/components/admin/dossier/shared";
 // Una sola escala de color para calificaciones en todo el perfil (80 / 60, el
 // corte CIAAC), la misma del Expediente.
 import { buildTimeline, dossierStudyStats, fmtSecs, fmtWhen, scoreTone } from "@/lib/admin/dossier";
-import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
+import { PLANES, planById, planIdDe, type PlanId } from "@/lib/pricing";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
 
@@ -351,6 +352,12 @@ function StudentProfile({ student }: { student: User }) {
       : null;
 
   const [modal, setModal] = useState<ModalType>(null);
+  // "Cancelar también en Stripe": marcada al abrir cada diálogo que quita acceso.
+  const stripeCancel = useStripeCancel(student.id, sub, subs.environment);
+  useEffect(() => {
+    if (modal === "cancel" || modal === "pause" || modal === "change") stripeCancel.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal]);
   const { flash, showFlash } = useFlash();
   const [notes, setNotes] = useState("");
   const [waMsg, setWaMsg] = useState("");
@@ -436,26 +443,50 @@ function StudentProfile({ student }: { student: User }) {
     showFlash("Garantía activada correctamente");
   };
 
-  const doChangePlan = () => {
-    const name = applyPlanChange(student, newPlan, "desde el perfil");
+  const downgrading = planById(newPlan).tier === "basica";
+  const doChangePlan = async () => {
+    const { proceed, cancelledInStripe } = downgrading
+      ? await stripeCancel.run()
+      : { proceed: true, cancelledInStripe: false };
+    if (!proceed) return;
+    const name = applyPlanChange(
+      student,
+      newPlan,
+      `desde el perfil${cancelledInStripe ? " · suscripción cancelada en Stripe" : ""}`,
+    );
     setModal(null);
-    showFlash(`Plan actualizado a ${name}`);
+    showFlash(
+      `Plan actualizado a ${name}${cancelledInStripe ? " y suscripción cancelada en Stripe" : ""}`,
+    );
   };
 
   const isPaused = student.accessStatus === "pausado";
   const isOff = student.accessStatus === "cancelado" || student.accessStatus === "vencido";
 
-  const doPauseToggle = () => {
+  const doPauseToggle = async () => {
+    const { proceed, cancelledInStripe } = isPaused
+      ? { proceed: true, cancelledInStripe: false }
+      : await stripeCancel.run();
+    if (!proceed) return;
     updateUser(student.id, {
       accessStatus: isPaused ? adminAccessStatusFor(student.plan) : "pausado",
     });
     logAccessChange(
       student.id,
       isPaused ? "Reactivar acceso" : "Pausar acceso",
-      isPaused ? "Acceso reactivado por la administradora" : "Acceso pausado por la administradora",
+      (isPaused
+        ? "Acceso reactivado por la administradora"
+        : "Acceso pausado por la administradora") +
+        (cancelledInStripe ? " · suscripción cancelada en Stripe" : ""),
     );
     setModal(null);
-    showFlash(isPaused ? "Acceso reactivado" : "Acceso pausado");
+    showFlash(
+      isPaused
+        ? "Acceso reactivado"
+        : cancelledInStripe
+          ? "Acceso pausado y suscripción cancelada en Stripe"
+          : "Acceso pausado",
+    );
   };
 
   const doActivate = () => {
@@ -480,11 +511,21 @@ function StudentProfile({ student }: { student: User }) {
     showFlash("Fechas de acceso actualizadas");
   };
 
-  const doCancel = () => {
+  const doCancel = async () => {
+    const { proceed, cancelledInStripe } = await stripeCancel.run();
+    if (!proceed) return;
     updateUser(student.id, { accessStatus: "cancelado" });
-    logAccessChange(student.id, "Cancelar acceso", "Acceso cancelado por la administradora");
+    logAccessChange(
+      student.id,
+      "Cancelar acceso",
+      "Acceso cancelado por la administradora" +
+        (cancelledInStripe ? " · suscripción cancelada en Stripe" : ""),
+    );
     setModal(null);
-    showFlash("Acceso cancelado", true);
+    showFlash(
+      cancelledInStripe ? "Acceso cancelado y suscripción cancelada en Stripe" : "Acceso cancelado",
+      true,
+    );
   };
 
   const [resetting, setResetting] = useState(false);
@@ -721,20 +762,39 @@ function StudentProfile({ student }: { student: User }) {
         title="Cambiar plan"
         description={
           <>
-            Plan actual: <strong>{student.planNombre}</strong>. El cambio no toca Stripe
-            {k.source === "stripe" ? " (tiene una suscripción vigente que seguirá cobrándose)" : ""}
-            .
+            Plan actual: <strong>{student.planNombre}</strong>.
+            {downgrading && stripeCancel.available
+              ? ""
+              : " El cambio no toca Stripe" +
+                (k.source === "stripe"
+                  ? " (tiene una suscripción vigente que seguirá cobrándose)."
+                  : ".")}
           </>
         }
         footer={
           <>
-            <Button onClick={close}>Cancelar</Button>
-            <Button variant="primary" icon="refresh" onClick={doChangePlan}>
+            <Button onClick={close} disabled={stripeCancel.busy}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              icon="refresh"
+              loading={stripeCancel.busy}
+              onClick={() => void doChangePlan()}
+            >
               Cambiar plan
             </Button>
           </>
         }
       >
+        {downgrading && (
+          <StripeCancelOption
+            state={stripeCancel}
+            sub={sub}
+            kind="downgrade"
+            environment={subs.environment}
+          />
+        )}
         <ChoiceList
           label="Nuevo plan"
           value={newPlan}
@@ -835,14 +895,24 @@ function StudentProfile({ student }: { student: User }) {
           <>
             ¿Cancelar el acceso de <strong>{student.nombre || student.email}</strong>? Pierde Pro de
             inmediato.
-            {k.source === "stripe"
-              ? " Ojo: esto no cancela su suscripción en Stripe (usa Operaciones → Stripe)."
-              : ""}
+            <StripeCancelOption
+              state={stripeCancel}
+              sub={sub}
+              kind="cancel"
+              environment={subs.environment}
+            />
           </>
         }
-        confirmLabel="Sí, cancelar acceso"
-        onCancel={close}
-        onConfirm={doCancel}
+        confirmLabel={
+          stripeCancel.available && stripeCancel.checked
+            ? "Cancelar acceso y Stripe"
+            : "Sí, cancelar acceso"
+        }
+        busy={stripeCancel.busy}
+        onCancel={() => {
+          if (!stripeCancel.busy) close();
+        }}
+        onConfirm={() => void doCancel()}
       />
       <ConfirmDialog
         open={modal === "pause"}
@@ -857,12 +927,27 @@ function StudentProfile({ student }: { student: User }) {
             <>
               ¿Pausar el acceso de <strong>{student.nombre}</strong>? Pierde Pro mientras esté
               pausado.
+              <StripeCancelOption
+                state={stripeCancel}
+                sub={sub}
+                kind="pause"
+                environment={subs.environment}
+              />
             </>
           )
         }
-        confirmLabel={isPaused ? "Sí, reactivar" : "Sí, pausar"}
-        onCancel={close}
-        onConfirm={doPauseToggle}
+        confirmLabel={
+          isPaused
+            ? "Sí, reactivar"
+            : stripeCancel.available && stripeCancel.checked
+              ? "Pausar y cancelar Stripe"
+              : "Sí, pausar"
+        }
+        busy={stripeCancel.busy}
+        onCancel={() => {
+          if (!stripeCancel.busy) close();
+        }}
+        onConfirm={() => void doPauseToggle()}
       />
 
       {/* ───────── Encabezado ───────── */}
@@ -1202,7 +1287,7 @@ function StudentProfile({ student }: { student: User }) {
           <Panel
             icon="settings"
             title="Acciones de administración"
-            subtitle="Cambian el acceso guardado en el perfil y quedan en el historial. No tocan Stripe."
+            subtitle="Cambian el acceso guardado en el perfil y quedan en el historial. Pausar, cancelar o bajar a Básica ofrecen cancelar también en Stripe."
           >
             <div className="adm-action-groups">
               <ActionGroup

@@ -22,6 +22,7 @@ import {
 } from "@/components/admin/ui";
 import { daysLeftText, SegmentBadge } from "@/components/admin/StudentPanels";
 import { subsNotice, useAdminSubscriptions } from "@/components/admin/use-admin-subscriptions";
+import { StripeCancelOption, useStripeCancel } from "@/components/admin/StripeCancelOption";
 import {
   ACCESS_STATUS_LABEL,
   adminAccessStatusFor,
@@ -46,8 +47,17 @@ import {
   type User,
 } from "@/lib/store";
 
+const WINDOW_VALUES = ["todos", "semana", "mes", "vencidos", "sin"] as const;
+
 export const Route = createFileRoute("/admin/accesos")({
   component: AdminAccesosPage,
+  /** `win` abre la lista ya filtrada (p. ej. desde Hoy: "Pro vence en 7 días"). */
+  validateSearch: (s: Record<string, unknown>): { win?: (typeof WINDOW_VALUES)[number] } => ({
+    win:
+      typeof s.win === "string" && (WINDOW_VALUES as readonly string[]).includes(s.win)
+        ? (s.win as (typeof WINDOW_VALUES)[number])
+        : undefined,
+  }),
 });
 
 const PAGE_SIZE = 25;
@@ -104,10 +114,17 @@ function AdminAccesosPage() {
   const version = useStoreVersion();
   const subs = useAdminSubscriptions();
   const [fSeg, setFSeg] = useState<StudentSegment | "todos" | "pro">("todos");
-  const [win, setWin] = useState<Window>("todos");
+  const search = Route.useSearch();
+  const [win, setWin] = useState<Window>(search.win ?? "todos");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [pending, setPending] = useState<Pending>(null);
+  const pendingSub = pending && subs.subs ? (subs.subs.get(pending.u.id) ?? null) : undefined;
+  const stripeCancel = useStripeCancel(pending?.u.id, pendingSub, subs.environment);
+  const askAccess = (p: NonNullable<Pending>) => {
+    stripeCancel.reset();
+    setPending(p);
+  };
   const changes = useStore(() => getAccessChanges().slice(0, 12));
 
   const rows: Row[] = useMemo(() => {
@@ -169,15 +186,22 @@ function AdminAccesosPage() {
     showFlash(`Acceso de ${u.nombre.split(" ")[0] || u.email} extendido 30 días`);
   };
 
-  const doPauseToggle = (u: User) => {
+  const doPauseToggle = (u: User, cancelledInStripe = false) => {
     const paused = u.accessStatus === "pausado";
     updateUser(u.id, { accessStatus: paused ? adminAccessStatusFor(u.plan) : "pausado" });
     logAccessChange(
       u.id,
       paused ? "Reactivar acceso" : "Pausar acceso",
-      paused ? "Acceso reactivado" : "Acceso pausado",
+      (paused ? "Acceso reactivado" : "Acceso pausado") +
+        (cancelledInStripe ? " · suscripción cancelada en Stripe" : ""),
     );
-    showFlash(paused ? "Acceso reactivado" : "Acceso pausado");
+    showFlash(
+      paused
+        ? "Acceso reactivado"
+        : cancelledInStripe
+          ? "Acceso pausado y suscripción cancelada en Stripe"
+          : "Acceso pausado",
+    );
   };
 
   const doActivate = (u: User) => {
@@ -186,10 +210,18 @@ function AdminAccesosPage() {
     showFlash("Acceso activado");
   };
 
-  const doCancel = (u: User) => {
+  const doCancel = (u: User, cancelledInStripe = false) => {
     updateUser(u.id, { accessStatus: "cancelado" });
-    logAccessChange(u.id, "Cancelar acceso", "Acceso cancelado por la administradora");
-    showFlash("Acceso cancelado", true);
+    logAccessChange(
+      u.id,
+      "Cancelar acceso",
+      "Acceso cancelado por la administradora" +
+        (cancelledInStripe ? " · suscripción cancelada en Stripe" : ""),
+    );
+    showFlash(
+      cancelledInStripe ? "Acceso cancelado y suscripción cancelada en Stripe" : "Acceso cancelado",
+      true,
+    );
   };
 
   const actions = (u: User, k: StudentClassification, wrap = false) => {
@@ -230,7 +262,7 @@ function AdminAccesosPage() {
             size="sm"
             variant="ghost"
             icon="pause"
-            onClick={() => setPending({ kind: "pause", u })}
+            onClick={() => askAccess({ kind: "pause", u })}
             aria-label={`Pausar acceso de ${name}`}
           >
             Pausar
@@ -240,7 +272,7 @@ function AdminAccesosPage() {
           <Button
             size="sm"
             variant="danger"
-            onClick={() => setPending({ kind: "cancel", u })}
+            onClick={() => askAccess({ kind: "cancel", u })}
             aria-label={`Cancelar acceso de ${name}`}
           >
             Cancelar
@@ -344,7 +376,7 @@ function AdminAccesosPage() {
       title="Accesos y membresías"
       active="accesos"
       maxWidth={1320}
-      description="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Estas acciones cambian el acceso guardado en el perfil; no tocan Stripe."
+      description="Quién tiene acceso, de dónde viene (Stripe, administración o prueba) y cuándo vence. Ordenado por el vencimiento más próximo. Extender y activar cambian solo el acceso guardado en el perfil; al pausar o cancelar puedes cancelar también la suscripción de Stripe (la casilla aparece si tiene una)."
       actions={
         <Link to="/admin/estudiantes" className={buttonClass("secondary")}>
           <Icon n="users" size={16} /> Lista de estudiantes
@@ -541,17 +573,41 @@ function AdminAccesosPage() {
           pending ? (
             <>
               ¿{pending.kind === "cancel" ? "Cancelar" : "Pausar"} el acceso de{" "}
-              <strong>{pending.u.nombre || pending.u.email}</strong>? Pierde Pro de inmediato. No
-              cancela ninguna suscripción de Stripe.
+              <strong>{pending.u.nombre || pending.u.email}</strong>? Pierde Pro de inmediato.
+              <StripeCancelOption
+                state={stripeCancel}
+                sub={pendingSub}
+                kind={pending.kind}
+                environment={subs.environment}
+              />
+              {subs.state === "ok" && !stripeCancel.available
+                ? " No tiene una suscripción de Stripe activa que cancelar."
+                : ""}
             </>
           ) : null
         }
-        confirmLabel={pending?.kind === "cancel" ? "Sí, cancelar" : "Sí, pausar"}
-        onCancel={() => setPending(null)}
+        confirmLabel={
+          pending?.kind === "cancel"
+            ? stripeCancel.available && stripeCancel.checked
+              ? "Cancelar acceso y Stripe"
+              : "Sí, cancelar"
+            : stripeCancel.available && stripeCancel.checked
+              ? "Pausar y cancelar Stripe"
+              : "Sí, pausar"
+        }
+        busy={stripeCancel.busy}
+        onCancel={() => {
+          if (!stripeCancel.busy) setPending(null);
+        }}
         onConfirm={() => {
-          if (pending?.kind === "cancel") doCancel(pending.u);
-          else if (pending) doPauseToggle(pending.u);
-          setPending(null);
+          const p = pending;
+          if (!p) return;
+          void stripeCancel.run().then(({ proceed, cancelledInStripe }) => {
+            if (!proceed) return;
+            if (p.kind === "cancel") doCancel(p.u, cancelledInStripe);
+            else doPauseToggle(p.u, cancelledInStripe);
+            setPending(null);
+          });
         }}
       />
     </AdminShell>

@@ -31,7 +31,6 @@ import {
   IconButton,
   KpiGrid,
   KpiTile,
-  Notice,
   Panel,
   SearchInput,
   Segmented,
@@ -236,13 +235,6 @@ function YarisChatsPage() {
       }
     >
       <div className="adm-stack">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            La bitácora vive en la base real (tabla de mensajes de Yaris). En esta demostración no
-            hay conexión, así que no hay conversaciones que leer.
-          </Notice>
-        )}
-
         <div className="adm-filter-panel adm-x-fit">
           <div className="adm-toolbar">
             <SearchInput

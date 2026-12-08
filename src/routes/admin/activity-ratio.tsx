@@ -16,7 +16,6 @@ import {
   KpiTile,
   Meter,
   nextSort,
-  Notice,
   Panel,
   Pill,
   SearchInput,
@@ -380,12 +379,6 @@ function ActivityRatioPage() {
       }
     >
       <div className="adm-stack-lg">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            El registro de sesiones vive en la base real. Aquí verás la estructura de la pantalla
-            sin datos.
-          </Notice>
-        )}
         {error && <ErrorState detail={error} onRetry={() => void cargar()} />}
 
         <KpiGrid>

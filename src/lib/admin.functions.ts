@@ -9,6 +9,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
+import { ADMIN_REVOKE_COMMENT } from "./stripe-revoke";
 
 type Res<T> = T | { error: string };
 
@@ -220,7 +221,22 @@ export const adminRevokeSubscription = createServerFn({ method: "POST" })
     if (!sub?.stripe_subscription_id) return { error: "El usuario no tiene suscripción activa." };
     try {
       const stripe = createStripeClient(data.environment);
-      await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, { prorate: false });
+      // La marca viaja en el mismo evento `customer.subscription.deleted`: el
+      // webhook la usa para cortar el acceso ya (y no al final del periodo).
+      await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, {
+        prorate: false,
+        cancellation_details: { comment: ADMIN_REVOKE_COMMENT },
+      });
+      // Corta ya el Pro derivado de la suscripción, aunque el webhook tarde.
+      await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          status: "canceled",
+          current_period_end: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("stripe_subscription_id", sub.stripe_subscription_id as string)
+        .eq("environment", data.environment);
       await logBillingEvent({
         event: "plan_changed",
         environment: data.environment,

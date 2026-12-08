@@ -288,12 +288,6 @@ function AdminDisputasPage() {
       <style>{PRINT_CSS}</style>
 
       <div className="adm-stack-lg">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            Las disputas y las evidencias viven en la nube. Aquí verás la estructura de la pantalla;
-            el expediente se genera solo con la base real.
-          </Notice>
-        )}
         {disputesError && (
           <Notice tone="error" title="No se pudieron cargar las disputas">
             {disputesError}

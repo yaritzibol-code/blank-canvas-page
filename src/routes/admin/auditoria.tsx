@@ -16,7 +16,6 @@ import {
   KpiGrid,
   KpiTile,
   nextSort,
-  Notice,
   Pager,
   Panel,
   SearchInput,
@@ -191,13 +190,6 @@ function AuditoriaPage() {
       }
     >
       <div className="adm-stack">
-        {demo && (
-          <Notice tone="info" title="Modo demo">
-            La auditoría lee los intentos guardados en la base real. En esta demostración no hay
-            conexión, así que no hay intentos que mostrar.
-          </Notice>
-        )}
-
         <div className="adm-filter-panel adm-x-fit">
           <div className="adm-toolbar">
             <SearchInput

@@ -338,12 +338,6 @@ function GamificacionPage() {
       <Flash flash={flash} />
       <div className="adm-stack-lg">
         <div className="adm-stack" style={{ gap: 10 }}>
-          {demo && (
-            <Notice tone="info" title="Modo demo">
-              Las reglas, saldos y transacciones de FlightPoints viven en la base real. Aquí verás
-              la estructura del panel sin datos.
-            </Notice>
-          )}
           {loadError && <ErrorState detail={loadError} onRetry={cargar} />}
           {backfillMsg && (
             <Notice tone="ok" title="Recalcular FlightPoints">

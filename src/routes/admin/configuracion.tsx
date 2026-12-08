@@ -15,6 +15,7 @@ import {
   Toggle,
 } from "@/components/admin/ui";
 import { ChangedMark, CharCount, SaveBar } from "@/components/admin/ui-extra-comms";
+import { DataHealthSection } from "@/components/admin/DataHealthSection";
 import { cloudEnabled, getConfig, saveConfig, type InternalConfig } from "@/lib/store";
 import { getPublicPricing, getPublicSetupPricing } from "@/lib/payments.functions";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
@@ -823,6 +824,10 @@ function AdminConfiguracionPage() {
             </ul>
           </Panel>
         </aside>
+      </div>
+
+      <div style={{ marginTop: 28 }}>
+        <DataHealthSection />
       </div>
 
       <ConfirmDialog

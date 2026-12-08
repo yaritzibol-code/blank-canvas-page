@@ -10,6 +10,9 @@ import {
 } from "@/components/notificaciones/ResponderReporte";
 import { sePuedeResponder } from "@/components/notificaciones/opciones";
 import { AdminShell, Flash, fmtDateTime, timeAgo, useFlash } from "@/components/admin/AdminShell";
+// La bandeja usa las clases `adm-cm-*`: sin este import, al entrar directo
+// (recarga o enlace) la página se veía sin estilos.
+import "@/components/admin/admin-comms.css";
 import {
   Avatar,
   Button,
