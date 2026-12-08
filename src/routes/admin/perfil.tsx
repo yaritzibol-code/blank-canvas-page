@@ -1,11 +1,10 @@
 /** Panel Admin — Perfil de estudiante (PRD 9.4/9.5): encabezado claro, pestañas y acciones agrupadas. */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
 import {
   AdminShell,
   activityVisual,
-  cardStyle,
   Flash,
   fmtDate,
   fmtDateTime,
@@ -56,16 +55,12 @@ import {
   ACCESS_STATUS_LABEL,
   classifyStudent,
   matchesSearch,
-  summarizeToolSessions,
 } from "@/lib/admin/student-status";
 import { daysLeftTone, scoreTone } from "@/lib/admin/admin-presentation";
 import { adminListBillingAudit, type BillingAuditRow } from "@/lib/admin.functions";
 import {
   cloudEnabled,
   getAccessChanges,
-  getAonSessions,
-  getCompassSessions,
-  getEnglishSessions,
   getSimAttempts,
   getStreak,
   getUserById,
@@ -82,24 +77,58 @@ import {
   useStore,
   type User,
 } from "@/lib/store";
-import { StudentAudit } from "@/components/admin/StudentAudit";
-import { CompassLogCard } from "@/components/compass/CompassLogCard";
+import {
+  StudentDossier,
+  useDossierNames,
+  type DossierNav,
+} from "@/components/admin/dossier/StudentDossier";
+import { useStudentDossier } from "@/components/admin/dossier/use-student-dossier";
+import { KIND_VISUAL } from "@/components/admin/dossier/shared";
+import { buildTimeline, dossierStudyStats, fmtSecs, fmtWhen } from "@/lib/admin/dossier";
 import { PLANES, planIdDe, type PlanId } from "@/lib/pricing";
 import { fpFormat } from "@/lib/fp/shared";
 import { Callsign, Insignia } from "@/components/comunidad/pieces";
 
-const TABS = ["resumen", "plan", "actividad", "auditoria", "notas", "historial"] as const;
+const TABS = ["resumen", "expediente", "plan", "notas", "historial"] as const;
 type ProfileTab = (typeof TABS)[number];
+
+/**
+ * Búsqueda de la URL del perfil. `sec`, `f`, `item` y `p` son el estado
+ * navegable del Expediente (sección, filtros de la línea de tiempo, registro
+ * abierto y periodo) para poder recargar o compartir la vista.
+ */
+interface PerfilSearch extends DossierNav {
+  id?: string;
+  tab?: ProfileTab;
+}
+
+/** Pestañas antiguas que ahora viven dentro del Expediente. */
+const LEGACY_TABS: Record<string, string> = {
+  actividad: "ejercicios",
+  auditoria: "cuestionarios",
+};
+
+const optStr = (v: unknown, max = 200) =>
+  typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined;
 
 export const Route = createFileRoute("/admin/perfil")({
   component: AdminPerfilPage,
-  validateSearch: (search: Record<string, unknown>): { id?: string; tab?: ProfileTab } => ({
-    id: typeof search.id === "string" ? search.id : undefined,
-    tab:
-      typeof search.tab === "string" && (TABS as readonly string[]).includes(search.tab)
+  validateSearch: (search: Record<string, unknown>): PerfilSearch => {
+    const legacy = typeof search.tab === "string" ? LEGACY_TABS[search.tab] : undefined;
+    const tab: ProfileTab | undefined = legacy
+      ? "expediente"
+      : typeof search.tab === "string" && (TABS as readonly string[]).includes(search.tab)
         ? (search.tab as ProfileTab)
-        : undefined,
-  }),
+        : undefined;
+    return {
+      id: typeof search.id === "string" ? search.id : undefined,
+      tab,
+      sec: optStr(search.sec, 40) ?? legacy,
+      f: optStr(search.f),
+      item: optStr(search.item),
+      p: optStr(search.p, 8),
+    };
+  },
 });
 
 type ModalType =
@@ -244,16 +273,29 @@ function StudentPicker() {
 
 function StudentProfile({ student }: { student: User }) {
   const navigate = useNavigate({ from: "/admin/perfil" });
-  const { tab: tabParam } = Route.useSearch();
-  const tab: ProfileTab = tabParam ?? "resumen";
-  const setTab = (t: ProfileTab) =>
+  const search = Route.useSearch();
+  const tab: ProfileTab = search.tab ?? "resumen";
+  const setTab = (t: ProfileTab, extra?: Partial<DossierNav>) =>
     void navigate({
-      search: (prev: { id?: string; tab?: ProfileTab }) => ({
-        ...prev,
+      search: (prev: PerfilSearch) => ({
+        id: prev.id,
         tab: t === "resumen" ? undefined : t,
+        // El periodo se conserva; sección, filtros y registro son del Expediente.
+        p: prev.p,
+        ...(t === "expediente" ? { sec: prev.sec, f: prev.f } : {}),
+        ...extra,
       }),
       replace: true,
     });
+  const dossierNav: DossierNav = { sec: search.sec, f: search.f, item: search.item, p: search.p };
+  const onDossierNav = useCallback(
+    (patch: Partial<DossierNav>) =>
+      void navigate({
+        search: (prev: PerfilSearch) => ({ ...prev, ...patch }),
+        replace: true,
+      }),
+    [navigate],
+  );
 
   const subs = useAdminSubscriptions();
   const community = useCommunityDirectory();
@@ -261,24 +303,36 @@ function StudentProfile({ student }: { student: User }) {
   const sub = subs.subs ? (subs.subs.get(student.id) ?? null) : undefined;
   const k = classifyStudent(student, sub);
 
-  const stats = useStore(() => studentStats(student.id));
+  const localStats = useStore(() => studentStats(student.id));
   const streak = useStore(() => getStreak(student.id));
   const rutas = useStore(() => progresoPorRuta(student.id));
   const activity = useStore(() => recentActivity(student.id, 6));
   const changes = useStore(() => getAccessChanges(student.id));
   const sims = useStore(() => getSimAttempts(student.id));
-  const aonS = useStore(() => getAonSessions(student.id));
-  const engS = useStore(() => getEnglishSessions(student.id));
-  const compS = useStore(() => getCompassSessions(student.id));
-  const tools = useMemo(
-    () => ({
-      aon: summarizeToolSessions(aonS),
-      ingles: summarizeToolSessions(engS),
-      compass: summarizeToolSessions(compS),
-    }),
-    [aonS, engS, compS],
+  // Los datos de estudio de OTRA cuenta (user_state) no llegan al navegador de
+  // la admin: el expediente los lee en el servidor. Mientras carga (o en modo
+  // demo) se usa lo que haya en el store local.
+  const dossier = useStudentDossier(student.id, tab === "resumen" || tab === "expediente");
+  const dx = dossier.data;
+  const stats = useMemo(
+    () => (dx ? { ...localStats, ...dossierStudyStats(dx) } : localStats),
+    [dx, localStats],
   );
-  const bestSim = sims.length > 0 ? Math.round(Math.max(...sims.map((s) => s.scorePct))) : null;
+  const dossierNames = useDossierNames();
+  const recentDx = useMemo(
+    () =>
+      dx
+        ? buildTimeline(dx, dossierNames)
+            .filter((e) => e.kind !== "paginas" && e.kind !== "fp")
+            .slice(0, 5)
+        : null,
+    [dx, dossierNames],
+  );
+  const bestSim = dx
+    ? dossierStudyStats(dx).bestSim
+    : sims.length > 0
+      ? Math.round(Math.max(...sims.map((s) => s.scorePct)))
+      : null;
 
   const [modal, setModal] = useState<ModalType>(null);
   const { flash, showFlash } = useFlash();
@@ -460,10 +514,6 @@ function StudentProfile({ student }: { student: User }) {
   };
   const close = () => setModal(null);
   const notice = subsNotice(subs);
-  const toolText = (t: ReturnType<typeof summarizeToolSessions>) =>
-    t.sessions === 0
-      ? "Sin sesiones"
-      : `${t.sessions} ${t.sessions === 1 ? "sesión" : "sesiones"} · mejor ${t.best ?? "—"}${t.bestExam !== null ? ` · examen ${t.bestExam}` : ""}`;
 
   const conDatos = [...rutas.ciaac, ...rutas.lineaAerea].filter((m) => m.avg !== null);
   const fuerte = conDatos.length
@@ -473,23 +523,37 @@ function StudentProfile({ student }: { student: User }) {
     ? conDatos.reduce((a, b) => ((a.avg ?? 100) <= (b.avg ?? 100) ? a : b))
     : null;
 
-  const activityItems = activity.map((a) => {
-    const vis = activityVisual(a.kind);
-    return {
-      id: a.id,
-      icon: vis.icon,
-      tone: vis.tone,
-      title: a.label,
-      meta: a.durationMin > 0 ? `${a.durationMin} min` : undefined,
-      aside:
-        a.score !== null ? (
-          <Pill size="sm" tone={scoreTone(a.score)}>
-            <span className="adm-num">{a.score}%</span>
+  const activityItems = recentDx
+    ? recentDx.map((e) => ({
+        id: e.id,
+        icon: KIND_VISUAL[e.kind].icon,
+        tone: e.tone === "neutral" ? ("info" as const) : e.tone,
+        title: e.title,
+        meta: e.durationSec ? fmtSecs(e.durationSec) : undefined,
+        aside: e.scoreText ? (
+          <Pill size="sm" tone={e.tone}>
+            <span className="adm-num">{e.scoreText}</span>
           </Pill>
         ) : undefined,
-      time: timeAgo(a.date),
-    };
-  });
+        time: fmtWhen(e.at),
+      }))
+    : activity.map((a) => {
+        const vis = activityVisual(a.kind);
+        return {
+          id: a.id,
+          icon: vis.icon,
+          tone: vis.tone,
+          title: a.label,
+          meta: a.durationMin > 0 ? `${a.durationMin} min` : undefined,
+          aside:
+            a.score !== null ? (
+              <Pill size="sm" tone={scoreTone(a.score)}>
+                <span className="adm-num">{a.score}%</span>
+              </Pill>
+            ) : undefined,
+          time: timeAgo(a.date),
+        };
+      });
 
   const comunidadPill = comunidad && (
     <span
@@ -863,9 +927,8 @@ function StudentProfile({ student }: { student: User }) {
         onChange={setTab}
         tabs={[
           { id: "resumen", label: "Resumen", icon: "gauge" },
-          { id: "plan", label: "Plan y facturación", icon: "shield" },
-          { id: "actividad", label: "Actividad", icon: "stats" },
-          { id: "auditoria", label: "Auditoría", icon: "doc" },
+          { id: "expediente", label: "Expediente", icon: "eye" },
+          { id: "plan", label: "Plan y pagos", icon: "shield" },
           { id: "notas", label: "Notas", icon: "pencil", count: student.notasInternas ? 1 : null },
           { id: "historial", label: "Historial", icon: "list", count: changes.length },
         ]}
@@ -1012,9 +1075,9 @@ function StudentProfile({ student }: { student: User }) {
                     type="button"
                     className="adm-link"
                     style={{ background: "none", border: 0, fontSize: 12, cursor: "pointer" }}
-                    onClick={() => setTab("actividad")}
+                    onClick={() => setTab("expediente", { sec: "timeline" })}
                   >
-                    Ver todo
+                    Ver todo en el expediente
                   </button>
                 }
               >
@@ -1022,7 +1085,106 @@ function StudentProfile({ student }: { student: User }) {
               </Panel>
             </div>
           </div>
+
+          <Panel
+            icon="stats"
+            title="Actividad y desempeño"
+            subtitle={
+              dx
+                ? "Calculado con los datos sincronizados del estudiante."
+                : dossier.state.status === "loading"
+                  ? "Cargando los datos del estudiante…"
+                  : undefined
+            }
+            actions={
+              <Button size="sm" icon="eye" onClick={() => setTab("expediente")}>
+                Abrir expediente
+              </Button>
+            }
+          >
+            <DescriptionList
+              min={180}
+              items={[
+                {
+                  label: "Cuestionarios",
+                  value: <span className="adm-num">{stats.quizCount}</span>,
+                },
+                {
+                  label: "Simuladores",
+                  value: (
+                    <>
+                      <span className="adm-num">{stats.simCount}</span>
+                      {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
+                    </>
+                  ),
+                },
+                {
+                  label: "Promedio de aciertos",
+                  value: stats.avgScore !== null ? `${stats.avgScore}%` : "—",
+                },
+                {
+                  label: "Preguntas respondidas",
+                  value: <span className="adm-num">{stats.answered.toLocaleString("es-MX")}</span>,
+                },
+                {
+                  label: "Preparación estimada",
+                  value: stats.readiness !== null ? `${stats.readiness}%` : "—",
+                },
+                { label: "Avance del curso", value: `${stats.courseProgress}%` },
+                { label: "Tiempo de estudio", value: `${stats.studyHours} h` },
+                { label: "Learning Paths", value: `${stats.temasDone} completados` },
+                {
+                  label: "Clases / flashcards",
+                  value: `${stats.clasesVistas} clases · ${stats.flashDominadas} dominadas`,
+                },
+                {
+                  label: "FlightPoints",
+                  value:
+                    community.state === "demo"
+                      ? "Sin datos (demo)"
+                      : comunidad
+                        ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} · ${comunidad.logros} logros`
+                        : community.state === "loading"
+                          ? "Cargando…"
+                          : "—",
+                },
+                {
+                  label: "Comunidad",
+                  value:
+                    community.state === "demo"
+                      ? "Sin datos (demo)"
+                      : comunidad
+                        ? `${comunidad.callsign} · ${comunidad.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}${comunidad.privacidadElegida ? "" : " (aún no elige)"}`
+                        : community.state === "loading"
+                          ? "Cargando…"
+                          : "Sin perfil de Comunidad",
+                },
+              ]}
+            />
+          </Panel>
         </div>
+      </TabPanel>
+
+      {/* ───────── Expediente ───────── */}
+      <TabPanel idBase="perfil" id="expediente" active={tab === "expediente"}>
+        <StudentDossier
+          load={dossier.state}
+          onReload={dossier.reload}
+          userId={student.id}
+          nav={dossierNav}
+          onNav={onDossierNav}
+          header={
+            <>
+              <Avatar name={student.nombre || student.email} size={34} />
+              <span style={{ minWidth: 0 }}>
+                <span className="adm-cell-title">{student.nombre || "Sin nombre"}</span>
+                <span className="adm-cell-sub">
+                  {planLabel(student)} · acceso {timeAgo(student.lastAccess)}
+                </span>
+              </span>
+            </>
+          }
+        />
       </TabPanel>
 
       {/* ───────── Plan y facturación ───────── */}
@@ -1130,106 +1292,6 @@ function StudentProfile({ student }: { student: User }) {
         </div>
       </TabPanel>
 
-      {/* ───────── Actividad ───────── */}
-      <TabPanel idBase="perfil" id="actividad" active={tab === "actividad"}>
-        <div className="adm-stack">
-          <Panel icon="stats" title="Actividad y desempeño">
-            <DescriptionList
-              min={180}
-              items={[
-                {
-                  label: "Cuestionarios",
-                  value: <span className="adm-num">{stats.quizCount}</span>,
-                },
-                {
-                  label: "Simuladores",
-                  value: (
-                    <>
-                      <span className="adm-num">{stats.simCount}</span>
-                      {bestSim !== null ? ` · mejor ${bestSim}%` : ""}
-                    </>
-                  ),
-                },
-                {
-                  label: "Promedio de aciertos",
-                  value: stats.avgScore !== null ? `${stats.avgScore}%` : "—",
-                },
-                {
-                  label: "Preguntas respondidas",
-                  value: <span className="adm-num">{stats.answered.toLocaleString("es-MX")}</span>,
-                },
-                {
-                  label: "Preparación estimada",
-                  value: stats.readiness !== null ? `${stats.readiness}%` : "—",
-                },
-                { label: "Avance del curso", value: `${stats.courseProgress}%` },
-                { label: "Tiempo de estudio", value: `${stats.studyHours} h` },
-                { label: "Learning Paths", value: `${stats.temasDone} completados` },
-                {
-                  label: "Clases / flashcards",
-                  value: `${stats.clasesVistas} clases · ${stats.flashDominadas} dominadas`,
-                },
-                {
-                  label: "FlightPoints",
-                  value:
-                    community.state === "demo"
-                      ? "Sin datos (demo)"
-                      : comunidad
-                        ? `${fpFormat(comunidad.total)} FP · racha máx. ${comunidad.rachaMax} · ${comunidad.logros} logros`
-                        : community.state === "loading"
-                          ? "Cargando…"
-                          : "—",
-                },
-                {
-                  label: "Comunidad",
-                  value:
-                    community.state === "demo"
-                      ? "Sin datos (demo)"
-                      : comunidad
-                        ? `${comunidad.callsign} · ${comunidad.privacidad === "nombre" ? "muestra su nombre" : "anónimo"}${comunidad.privacidadElegida ? "" : " (aún no elige)"}`
-                        : community.state === "loading"
-                          ? "Cargando…"
-                          : "Sin perfil de Comunidad",
-                },
-              ]}
-            />
-          </Panel>
-
-          <div className="adm-grid-3">
-            <ToolCard
-              icon="brain"
-              title="AON"
-              text={toolText(tools.aon)}
-              sessions={tools.aon.sessions}
-            />
-            <ToolCard
-              icon="radio"
-              title="Inglés"
-              text={toolText(tools.ingles)}
-              sessions={tools.ingles.sessions}
-            />
-            <ToolCard
-              icon="compass"
-              title="COMPASS"
-              text={toolText(tools.compass)}
-              sessions={tools.compass.sessions}
-            />
-          </div>
-
-          <div className="adm-split">
-            <Panel icon="clock" title="Actividad reciente" subtitle="Últimos 6 eventos.">
-              <Timeline items={activityItems} />
-            </Panel>
-            <CompassLogCard userId={student.id} style={{ ...cardStyle }} />
-          </div>
-        </div>
-      </TabPanel>
-
-      {/* ───────── Auditoría ───────── */}
-      <TabPanel idBase="perfil" id="auditoria" active={tab === "auditoria"}>
-        <StudentAudit userId={student.id} />
-      </TabPanel>
-
       {/* ───────── Notas ───────── */}
       <TabPanel idBase="perfil" id="notas" active={tab === "notas"}>
         <Panel
@@ -1331,28 +1393,5 @@ function HeroFact({
         {children}
       </dd>
     </div>
-  );
-}
-
-function ToolCard({
-  icon,
-  title,
-  text,
-  sessions,
-}: {
-  icon: FPIconName;
-  title: string;
-  text: string;
-  sessions: number;
-}) {
-  return (
-    <Panel
-      icon={icon}
-      iconTone={sessions > 0 ? "gold" : "neutral"}
-      title={title}
-      subtitle={text}
-      body="none"
-      style={{ paddingBottom: 16 }}
-    />
   );
 }
