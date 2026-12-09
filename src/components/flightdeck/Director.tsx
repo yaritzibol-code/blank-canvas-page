@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TowerRadio } from "./TowerRadio";
+import { presintonizarTorre, TowerRadio } from "./TowerRadio";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, CaretRight, Moon, AirplaneTakeoff, Sun, X } from "@phosphor-icons/react";
 import {
@@ -459,6 +459,8 @@ export function Director() {
             className={"fd-destination-chip" + (selected === i ? " is-active" : "")}
             aria-pressed={selected === i}
             onClick={() => setSelected(i)}
+            onPointerEnter={() => presintonizarTorre(d.code)}
+            onFocus={() => presintonizarTorre(d.code)}
             style={{
               backgroundImage: `linear-gradient(180deg,rgba(2,7,15,.16),rgba(2,7,15,.95)),url("${ASSETS + d.photo}")`,
             }}
