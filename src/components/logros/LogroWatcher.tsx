@@ -2,6 +2,10 @@
  * Vigila la actividad del usuario y desbloquea logros en cuanto se cumplen.
  * Muestra un aviso discreto por cada logro y una celebración especial cuando
  * se obtiene el logro máximo de FlightPath.
+ *
+ * Varios logros a la vez (p. ej. el primer ingreso de alguien con historial)
+ * se juntan en un solo aviso, y la fanfarria suena una vez por tanda: antes
+ * sonaba con cada aviso, cada 6 s, y parecía un sonido en bucle.
  */
 import { useEffect, useState } from "react";
 import { sfx } from "@/lib/app-sfx";
@@ -11,18 +15,49 @@ import { useSessionUser, useStoreVersion } from "@/lib/store";
 import { evaluarLogros, logroPorId } from "@/lib/logros/engine";
 import { LOGRO_MAXIMO_ID } from "@/lib/logros/catalog";
 
+type Aviso = { tipo: "uno"; id: string } | { tipo: "varios"; ids: string[] };
+
+/** Hasta cuántos logros de una misma tanda se muestran uno por uno. */
+const MAX_AVISOS_SUELTOS = 2;
+
+const ESTILO_AVISO = {
+  position: "fixed",
+  right: 16,
+  bottom: 16,
+  zIndex: 4000,
+  maxWidth: 320,
+  display: "flex",
+  gap: 12,
+  alignItems: "center",
+  padding: "12px 14px",
+  borderRadius: "var(--fd-radius, 14px)",
+  background: "#081A35",
+  color: "white",
+  boxShadow: "0 12px 30px rgba(15,30,60,.3)",
+} as const;
+
 export function LogroWatcher() {
   const user = useSessionUser();
   const version = useStoreVersion();
-  const [cola, setCola] = useState<string[]>([]);
+  const [cola, setCola] = useState<Aviso[]>([]);
   const [maximo, setMaximo] = useState(false);
 
   useEffect(() => {
     if (!user) return;
     const nuevos = evaluarLogros(user.id);
     if (nuevos.length === 0) return;
-    if (nuevos.includes(LOGRO_MAXIMO_ID)) setMaximo(true);
-    setCola((q) => [...q, ...nuevos.filter((id) => id !== LOGRO_MAXIMO_ID)]);
+    const esMaximo = nuevos.includes(LOGRO_MAXIMO_ID);
+    const resto = nuevos.filter((id) => id !== LOGRO_MAXIMO_ID && logroPorId(id));
+    // Una sola fanfarria por tanda (y la celebración del máximo ya la incluye).
+    sfx.achievement();
+    if (esMaximo) setMaximo(true);
+    if (resto.length === 0) return;
+    setCola((q) => [
+      ...q,
+      ...(resto.length <= MAX_AVISOS_SUELTOS
+        ? resto.map((id): Aviso => ({ tipo: "uno", id }))
+        : [{ tipo: "varios", ids: resto } as Aviso]),
+    ]);
   }, [user?.id, version]);
 
   useEffect(() => {
@@ -31,38 +66,43 @@ export function LogroWatcher() {
     return () => clearTimeout(t);
   }, [cola]);
 
-  const actual = cola[0] ? logroPorId(cola[0]) : null;
-
-  // Fanfarria por cada logro que aparece (y por el máximo).
-  const actualId = actual?.id ?? null;
-  useEffect(() => {
-    if (actualId) sfx.achievement();
-  }, [actualId]);
-  useEffect(() => {
-    if (maximo) sfx.achievement();
-  }, [maximo]);
+  const aviso = cola[0] ?? null;
+  const actual = aviso?.tipo === "uno" ? logroPorId(aviso.id) : null;
+  const varios =
+    aviso?.tipo === "varios"
+      ? aviso.ids.map((id) => logroPorId(id)).filter((l): l is NonNullable<typeof l> => !!l)
+      : [];
 
   return (
     <>
+      {varios.length > 0 && (
+        <div role="status" style={ESTILO_AVISO}>
+          <span style={{ color: "#F2D27A", display: "flex" }}>
+            <Icon n="trophy" size={26} />
+          </span>
+          <span>
+            <span style={{ display: "block", fontSize: ".64rem", opacity: 0.75, fontWeight: 700 }}>
+              LOGROS DESBLOQUEADOS
+            </span>
+            <span style={{ display: "block", fontSize: ".88rem", fontWeight: 800 }}>
+              Desbloqueaste {varios.length} logros
+            </span>
+            <span style={{ display: "block", fontSize: ".72rem", opacity: 0.85 }}>
+              {varios
+                .slice(0, 2)
+                .map((l) => l.nombre)
+                .join(", ")}{" "}
+              y {varios.length - 2} más.{" "}
+              <Link to="/dashboard/perfil" style={{ color: "#F2D27A", fontWeight: 700 }}>
+                Verlos en tu perfil
+              </Link>
+            </span>
+          </span>
+        </div>
+      )}
+
       {actual && (
-        <div
-          role="status"
-          style={{
-            position: "fixed",
-            right: 16,
-            bottom: 16,
-            zIndex: 4000,
-            maxWidth: 320,
-            display: "flex",
-            gap: 12,
-            alignItems: "center",
-            padding: "12px 14px",
-            borderRadius: "var(--fd-radius, 14px)",
-            background: "#081A35",
-            color: "white",
-            boxShadow: "0 12px 30px rgba(15,30,60,.3)",
-          }}
-        >
+        <div role="status" style={ESTILO_AVISO}>
           <span style={{ color: "#F2D27A", display: "flex" }}>
             <Icon n={actual.icon as never} size={26} />
           </span>
