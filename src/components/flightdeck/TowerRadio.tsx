@@ -9,25 +9,40 @@
  *  - Apagada: sólo la música.
  *
  * Respeta el silencio y el volumen general de la app. Los navegadores no dejan
- * reproducir audio sin un gesto: si el primer intento se bloquea, arranca con
- * el primer toque de la alumna en la página.
+ * reproducir audio con sonido sin un gesto: el stream se sintoniza en silencio
+ * desde el inicio y se le sube el volumen con el primer toque, sin esperar a
+ * que conecte (ver torre-pool).
  */
 import { useEffect, useRef, useState } from "react";
 import { gameAudio, type AudioPrefs } from "@/lib/game-audio";
+import { sfx } from "@/lib/app-sfx";
 import { getConfig, useStore } from "@/lib/store";
+import { estaSintonizado, liberar, marcarEnUso, pausarTodos, preconectar, sintonizar, soltar } from "./torre-pool";
 
 type Modo = "ambiente" | "protagonista" | "off";
 type Senal = "sin_radio" | "conectando" | "en_vivo" | "esperando_toque" | "sin_senal" | "apagada";
 
 const MODO_KEY = "fp.torre.modo";
 const VOLUMEN: Record<Exclude<Modo, "off">, number> = { ambiente: 0.16, protagonista: 0.9 };
-/** Espera antes de conectar: girar el globo rápido no abre 5 streams. */
-const ESPERA_CAMBIO_MS = 700;
+/** Espera antes de cambiar de stream: girar el globo rápido no abre 5. */
+const ESPERA_CAMBIO_MS = 250;
 
 function leerModo(): Modo {
   if (typeof window === "undefined") return "ambiente";
   const v = window.localStorage.getItem(MODO_KEY);
   return v === "protagonista" || v === "off" ? v : "ambiente";
+}
+
+/**
+ * Pre-sintoniza en silencio la torre de un destino (al pasar el cursor o
+ * enfocarlo), para que al elegirlo suene sin espera.
+ */
+export function presintonizarTorre(code: string) {
+  if (typeof window === "undefined" || leerModo() === "off") return;
+  const url = (getConfig().torreStreams?.[code] ?? "").trim();
+  if (!url) return;
+  preconectar(url);
+  sintonizar(url);
 }
 
 export function TowerRadio({ code }: { code: string }) {
@@ -47,30 +62,61 @@ export function TowerRadio({ code }: { code: string }) {
   }, [modo, url]);
   useEffect(() => () => gameAudio.music(null), []);
 
-  // Stream de la torre del aeropuerto seleccionado.
+  // Stream de la torre del aeropuerto seleccionado. Se sintoniza en silencio
+  // desde que se abre el home (ver torre-pool) y sólo se le sube el volumen
+  // cuando el alumno ya tocó la página: así suena al instante.
+  const [reintento, setReintento] = useState(0);
+  const primeraVez = useRef(true);
   useEffect(() => {
     if (!url) {
       setSenal("sin_radio");
       return;
     }
+    preconectar(url);
     if (modo === "off") {
+      soltar(url);
       setSenal("apagada");
       return;
     }
-    setSenal("conectando");
     let vivo = true;
     let audio: HTMLAudioElement | null = null;
-    const alTocar = () => {
-      document.removeEventListener("pointerdown", alTocar);
-      if (vivo && audio) void intentar();
-    };
-    const intentar = async () => {
+    const sonando = () => !!audio && !audio.paused && audio.readyState >= 3;
+    const puedeSonar = () =>
+      (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
+        ?.hasBeenActive ?? false;
+
+    const abrir = () => {
+      if (!vivo) return;
+      audio = sintonizar(url);
       if (!audio) return;
+      marcarEnUso(url);
+      audioRef.current = audio;
+      audio.addEventListener("playing", alSonar);
+      audio.addEventListener("waiting", alEsperar);
+      audio.addEventListener("error", alFallar);
+      if (puedeSonar()) void subirVolumen();
+      else {
+        setSenal(sonando() ? "esperando_toque" : "conectando");
+        document.addEventListener("pointerdown", alTocar, { once: true });
+      }
+    };
+    const subirVolumen = async () => {
+      if (!vivo || !audio) return;
+      aplicarVolumen(audio, modo, gameAudio.getPrefs());
+      audio.muted = false;
+      if (sonando()) {
+        setSenal("en_vivo");
+        sfx.radioIn();
+        return;
+      }
+      setSenal("conectando");
       try {
         await audio.play();
       } catch (err) {
         if (!vivo) return;
         if ((err as Error)?.name === "NotAllowedError") {
+          audio.muted = true;
+          void audio.play().catch(() => {});
           setSenal("esperando_toque");
           document.addEventListener("pointerdown", alTocar, { once: true });
         } else {
@@ -78,23 +124,32 @@ export function TowerRadio({ code }: { code: string }) {
         }
       }
     };
-    const timer = window.setTimeout(() => {
-      audio = new Audio();
-      audio.preload = "none";
-      audio.src = url;
-      audioRef.current = audio;
-      aplicarVolumen(audio, modo, gameAudio.getPrefs());
-      audio.addEventListener("playing", () => vivo && setSenal("en_vivo"));
-      audio.addEventListener("error", () => vivo && setSenal("sin_senal"));
-      audio.addEventListener("stalled", () => vivo && setSenal("conectando"));
-      void intentar();
-    }, ESPERA_CAMBIO_MS);
+    function alSonar() {
+      if (!vivo || !audio) return;
+      if (!audio.muted) setSenal("en_vivo");
+      else setSenal(puedeSonar() ? "en_vivo" : "esperando_toque");
+    }
+    function alEsperar() {
+      if (vivo) setSenal("conectando");
+    }
+    function alFallar() {
+      if (vivo) setSenal("sin_senal");
+    }
+    function alTocar() {
+      void subirVolumen();
+    }
 
-    // Pestaña oculta: se corta para no gastar datos; al volver, se reconecta.
+    // El primer aeropuerto se sintoniza de inmediato; al girar el globo rápido
+    // se espera un instante para no abrir un stream por cada destino.
+    const espera = primeraVez.current || estaSintonizado(url) ? 0 : ESPERA_CAMBIO_MS;
+    primeraVez.current = false;
+    const timer = window.setTimeout(abrir, espera);
+
+    // Pestaña oculta: se cortan los streams para no gastar datos; al volver,
+    // se vuelve a sintonizar.
     const alCambiarVisibilidad = () => {
-      if (!audio) return;
-      if (document.visibilityState === "hidden") audio.pause();
-      else void intentar();
+      if (document.visibilityState === "hidden") pausarTodos();
+      else setReintento((n) => n + 1);
     };
     document.addEventListener("visibilitychange", alCambiarVisibilidad);
 
@@ -104,13 +159,16 @@ export function TowerRadio({ code }: { code: string }) {
       document.removeEventListener("pointerdown", alTocar);
       document.removeEventListener("visibilitychange", alCambiarVisibilidad);
       if (audio) {
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
+        audio.removeEventListener("playing", alSonar);
+        audio.removeEventListener("waiting", alEsperar);
+        audio.removeEventListener("error", alFallar);
+        if (audio.muted === false) sfx.radioOut();
       }
+      // Se queda sintonizado en silencio un rato, por si el alumno regresa.
+      liberar(url);
       if (audioRef.current === audio) audioRef.current = null;
     };
-  }, [url, modo === "off"]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [url, modo === "off", reintento]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Volumen: modo + volumen general + silencio.
   useEffect(() => {

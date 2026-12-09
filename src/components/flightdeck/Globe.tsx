@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Airplane } from "@phosphor-icons/react";
 import { ASSETS, DESTINATIONS } from "./destinations";
 import { FlightCard } from "./FlightCard";
+import { presintonizarTorre } from "./TowerRadio";
 import { etiquetaVuelo, posicionEstimada, useVuelosVivos, type VueloVivo } from "./vuelos";
 
 const RAD = Math.PI / 180;
@@ -409,6 +410,8 @@ export function Globe({
             }}
             className={"fd-marker" + (selected === i ? " is-active" : "")}
             onClick={() => onSelect(i)}
+            onPointerEnter={() => presintonizarTorre(d.code)}
+            onFocus={() => presintonizarTorre(d.code)}
             aria-label={`Seleccionar ${d.name}, ${d.city}`}
             aria-pressed={selected === i}
           >
