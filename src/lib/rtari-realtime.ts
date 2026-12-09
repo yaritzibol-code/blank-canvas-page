@@ -29,6 +29,14 @@ const ESPERA_CONEXION_MS = 30_000;
 const INTERRUPCION_MS = 1_500;
 /** Si la transcripción del alumno no llega, el sinodal contesta igual. */
 const ESPERA_PARA_CONTESTAR_MS = 6_000;
+/**
+ * Entrada suave de cada turno del sinodal: tapa el chasquido con el que a veces
+ * arranca el audio. Espera un instante, sube en una rampa corta, y si el aviso
+ * de audio no llega, el volumen vuelve solo.
+ */
+const ENTRADA_RETRASO_MS = 40;
+const ENTRADA_RAMPA_MS = 160;
+const ENTRADA_RESPALDO_MS = 600;
 
 /**
  * Lo que el reconocedor "oye" en un ruido o silencio: muletillas y las
@@ -170,6 +178,9 @@ export class RtariRealtimeSession {
   private audioEl: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
   private rafId: number | null = null;
+  /* ── Entrada suave de la voz del sinodal ── */
+  private fundidoRaf: number | null = null;
+  private fundidoTimer: ReturnType<typeof setTimeout> | null = null;
   /* ── Grabación de la entrevista (para auditoría) ── */
   private recCtx: AudioContext | null = null;
   private recorder: MediaRecorder | null = null;
@@ -729,6 +740,7 @@ export class RtariRealtimeSession {
     this.stopRecorder();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.mic = null;
+    this.cancelarFundido();
     if (this.audioEl) {
       // Pausar antes de soltar la fuente: si no, el elemento puede seguir
       // sonando con lo que ya tenía en el búfer.
@@ -875,6 +887,53 @@ export class RtariRealtimeSession {
     this.pedirRespuesta();
   }
 
+  /* ── Entrada suave de la voz ── */
+
+  /**
+   * Al empezar cada turno del sinodal, el audio en tiempo real a veces trae un
+   * chasquido o ruido en el primer instante (la voz arranca tras un silencio).
+   * Se baja el volumen en cuanto el servidor crea la respuesta y se sube con
+   * una rampa corta cuando empieza el audio: el chasquido queda tapado y la
+   * voz entra limpia.
+   *
+   * Si el aviso de "empezó el audio" no llegara, el volumen regresa solo: el
+   * sinodal nunca se queda mudo.
+   */
+  private silenciarEntrada() {
+    const el = this.audioEl;
+    if (!el) return;
+    this.cancelarFundido();
+    el.volume = 0;
+    this.fundidoTimer = setTimeout(() => this.subirVoz(0), ENTRADA_RESPALDO_MS);
+  }
+
+  private subirVoz(retraso: number) {
+    const el = this.audioEl;
+    if (!el) return;
+    this.cancelarFundido();
+    const arrancar = () => {
+      this.fundidoTimer = null;
+      const desde = el.volume;
+      if (desde >= 1) return;
+      const t0 = performance.now();
+      const paso = () => {
+        const k = Math.min(1, (performance.now() - t0) / ENTRADA_RAMPA_MS);
+        el.volume = desde + (1 - desde) * k * k;
+        this.fundidoRaf = k < 1 ? requestAnimationFrame(paso) : null;
+      };
+      this.fundidoRaf = requestAnimationFrame(paso);
+    };
+    if (retraso > 0) this.fundidoTimer = setTimeout(arrancar, retraso);
+    else arrancar();
+  }
+
+  private cancelarFundido() {
+    if (this.fundidoTimer) clearTimeout(this.fundidoTimer);
+    this.fundidoTimer = null;
+    if (this.fundidoRaf !== null) cancelAnimationFrame(this.fundidoRaf);
+    this.fundidoRaf = null;
+  }
+
   /** Corta al sinodal (respuesta y audio que ya iba en la bocina). */
   private cortarSinodal() {
     if (this.respuestaEnCurso) this.send({ type: "response.cancel" });
@@ -928,8 +987,12 @@ export class RtariRealtimeSession {
       return;
     }
 
+    if (type === "response.created" && !this.sinodalSonando) {
+      this.silenciarEntrada();
+    }
     if (type === "output_audio_buffer.started") {
       this.sinodalSonando = true;
+      this.subirVoz(ENTRADA_RETRASO_MS);
     } else if (type === "output_audio_buffer.stopped" || type === "output_audio_buffer.cleared") {
       this.sinodalSonando = false;
     }
