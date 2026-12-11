@@ -9,7 +9,13 @@ import {
   isEnrollmentWaived,
 } from "@/lib/pricing";
 import { PromoBanner } from "@/components/shared/PromoBanner";
-import { LA_CONVOCATORIA_ABIERTA, LA_CONVOCATORIA_COPY as COPY } from "@/lib/convocatoria";
+import {
+  ASPA_B737_FECHA_CIERRE,
+  ASPA_B737_URL,
+  ASPA_CONVOCATORIAS_URL,
+  LA_CONVOCATORIA_ABIERTA,
+  LA_CONVOCATORIA_COPY as COPY,
+} from "@/lib/convocatoria";
 import {
   AeroBackdrop,
   Btn,
@@ -55,11 +61,11 @@ const FAQS: { q: string; a: string }[] = [
   ...COPY.faqs,
   {
     q: "¿Qué se estudia para el examen teórico del Embraer 190?",
-    a: "El temario oficial se compone del ATP — Airline Transport Pilot (excepto los capítulos de Performance y Weight & Balance), el Pilot's Handbook of Aeronautical Knowledge (excepto el capítulo 1), el Jeppesen General Airway Manual en ocho bloques (definiciones, cartas, señales y marcas, radioayudas, procedimientos de vuelo, marco OACI, PBN y emergencias), Legislación (artículo 32 constitucional, convenios internacionales y el CPAM, el compendio de legislación nacional relacionada a tripulaciones de vuelo) y el Anexo 10 de la OACI, Volumen II, por capítulos.",
+    a: "El temario publicado para el E190 en noviembre se compuso del ATP — Airline Transport Pilot (excepto los capítulos de Performance y Weight & Balance), el Pilot's Handbook of Aeronautical Knowledge (excepto el capítulo 1), el Jeppesen General Airway Manual en ocho bloques (definiciones, cartas, señales y marcas, radioayudas, procedimientos de vuelo, marco OACI, PBN y emergencias), Legislación (artículo 32 constitucional, convenios internacionales y el CPAM, el compendio de legislación nacional relacionada a tripulaciones de vuelo) y el Anexo 10 de la OACI, Volumen II, por capítulos.",
   },
   {
     q: "¿Qué es el Jeppesen General Airway Manual?",
-    a: "Es el manual de referencia de Jeppesen sobre cartas, procedimientos y navegación aérea. Para esta convocatoria se evalúa en ocho bloques: definiciones y abreviaturas, simbología y lectura de cartas, señales y marcas de aeródromo, radioayudas, procedimientos de vuelo, marco normativo OACI, PBN y emergencias. En FlightPath lo practicas bloque por bloque con las materias de Manuales AIS y Navegación.",
+    a: "Es el manual de referencia de Jeppesen sobre cartas, procedimientos y navegación aérea. En la convocatoria E190 de noviembre se evaluó en ocho bloques: definiciones y abreviaturas, simbología y lectura de cartas, señales y marcas de aeródromo, radioayudas, procedimientos de vuelo, marco normativo OACI, PBN y emergencias. En FlightPath lo practicas bloque por bloque con las materias de Manuales AIS y Navegación.",
   },
   {
     q: "¿Cómo me ayuda el cuestionario de práctica de FlightPath?",
@@ -275,6 +281,18 @@ function EstadoConvocatoria() {
             <strong className="text-ink">{COPY.estado}.</strong> {COPY.aviso} {COPY.cintilloCierre}
           </p>
         </div>
+        <div className="mt-3 rounded-2xl border border-ink/10 bg-white/80 px-5 py-4 text-[13.5px] leading-relaxed text-ink/65">
+          <strong className="text-ink">Otro proceso: Primer Oficial Boeing 737 NG/MAX.</strong>{" "}
+          Plazo publicado por ASPA: {ASPA_B737_FECHA_CIERRE}.{" "}
+          <a className="font-semibold text-ink underline" href={ASPA_B737_URL}>
+            Consulta la convocatoria y su guía oficial
+          </a>
+          {" o revisa las "}
+          <a className="font-semibold text-ink underline" href={ASPA_CONVOCATORIAS_URL}>
+            convocatorias vigentes en ASPA
+          </a>
+          . FlightPath es práctica independiente.
+        </div>
       </div>
     </section>
   );
@@ -309,7 +327,7 @@ function Hero() {
                 {COPY.cta}
               </Btn>
               <Btn kind="light" size="lg" iconLeft="book" href="#temario">
-                Ver el temario oficial
+                Ver el temario E190 de noviembre
               </Btn>
             </div>
             <p className="mt-4 text-[12.5px] text-ink/45 flex items-center gap-1.5">

@@ -55,7 +55,7 @@ export const PRO_ANNUAL_LOOKUP_KEY = "flightpath_pro_annual";
 /**
  * Respaldo de la inscripción: pago único que se cobra junto con la primera
  * mensualidad (o con la anualidad). Debe coincidir con el `lookup_key` de
- * arriba en Stripe. Hoy está en promoción por la convocatoria.
+ * arriba en Stripe. La promoción de inscripción se aplica por fecha.
  */
 export const PRO_SETUP_FALLBACK: PlanPrice = {
   amount: 3000,
@@ -97,7 +97,7 @@ export const BENEFICIOS_PRO = [
 
 /**
  * Interruptor de la promoción "FlightPath sin costo de inscripción" (Black
- * Friday · Cyber Monday · nueva convocatoria de Aeroméxico).
+ * Friday · Cyber Monday en versiones anteriores).
  *
  * Con `true`, el checkout de Pro (mensual y anual) NO agrega la línea de
  * inscripción: el alumno sólo paga su suscripción. Lo aplica el servidor en
@@ -222,12 +222,11 @@ export function displaySetup(
 
 /**
  * Textos de la promoción. Todas las pantallas (banner, modal, precios, FAQ)
- * leen de aquí para decir exactamente lo mismo. La afirmación es la del dueño:
- * no agregues cifras ni porcentajes que no estén aquí.
+ * leen de aquí para separar la oferta de inscripción de cualquier proceso de selección.
  */
 export const ENROLLMENT_PROMO = {
   eyebrow: "Oferta especial",
-  motivos: ["Black Friday", "Cyber Monday", "Nueva convocatoria Aeroméxico"],
+  motivos: ["Inscripción $0 por tiempo limitado"],
   /** Titular del banner. */
   title: "FlightPath sin costo de inscripción",
   /** Etiqueta corta junto a los precios. */
@@ -235,13 +234,13 @@ export const ENROLLMENT_PROMO = {
   cta: "Ver detalles",
   /** Etiqueta del contador. */
   countdownLabel: "Termina en",
-  endsLabel: "La oferta termina el 12 de diciembre",
+  endsLabel: "La oferta termina el 12 de diciembre a las 23:59 (hora de CDMX)",
   details: {
-    eyebrow: "Black Friday · Cyber Monday · Nueva convocatoria Aeroméxico",
-    title: "¡Gracias, generación Aeroméxico!",
+    eyebrow: "Oferta de inscripción",
+    title: "FlightPath Pro sin costo de inscripción",
     body: [
-      "Queremos agradecerles y festejar: la mayoría de nuestros alumnos fueron seleccionados para entrar a Aeroméxico.",
-      "Como celebración, y aprovechando Black Friday, Cyber Monday y la nueva convocatoria de Aeroméxico, estamos dando FlightPath sin costo de inscripción: solo pagas tu mensualidad.",
+      "La inscripción cuesta $0 hasta el 12 de diciembre a las 23:59 (hora de CDMX). Solo pagas la mensualidad o anualidad que elijas.",
+      "La oferta es de FlightPath y no forma parte de ningún proceso de selección.",
     ],
     cta: "Quiero entrar",
     /** Aviso de no afiliación (COMPLIANCE.md §1): toda mención de la marca lo lleva. */
@@ -280,7 +279,7 @@ export function enrollmentFaq(
   }
   return {
     q: "¿Hay que pagar inscripción?",
-    a: `Por ahora no. Por Black Friday, Cyber Monday y la nueva convocatoria de Aeroméxico, FlightPath está sin costo de inscripción (antes ${formatPrice(setup)}): solo pagas tu mensualidad o tu anualidad.`,
+    a: `Hasta el 12 de diciembre a las 23:59 (hora de CDMX), la inscripción a FlightPath cuesta $0 (antes ${formatPrice(setup)}). Solo pagas tu mensualidad o anualidad.`,
   };
 }
 
