@@ -309,8 +309,7 @@ function PreciosPage() {
                       </span>
                     </div>
                     <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">
-                      Oferta especial por Black Friday, Cyber Monday y la nueva convocatoria de
-                      Aeroméxico: solo pagas{" "}
+                      Inscripción $0 hasta el 12 de diciembre a las 23:59 (hora de CDMX). Solo pagas{" "}
                       <b className="text-white">
                         ${precioPro.amount.toLocaleString("es-MX")} {precioPro.currency}
                         {anual ? "/año" : "/mes"}

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { FUENTES_SEO } from "@/lib/seo/fuentes-seo";
-import { LA_CONVOCATORIA_COPY } from "@/lib/convocatoria";
+import { ASPA_CONVOCATORIAS_URL, LA_CONVOCATORIA_COPY } from "@/lib/convocatoria";
 import {
   AeroBackdrop,
   Btn,
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/linea-aerea")({
       {
         name: "description",
         content:
-          "ATP, PHAK, Jeppesen General Airway Manual, CPAM y OACI Anexo 10: qué es cada fuente del temario del examen teórico de la convocatoria de línea aérea, qué entra y cómo estudiarla.",
+          "ATP, PHAK, Jeppesen General Airway Manual, CPAM y OACI Anexo 10: qué es cada fuente del temario histórico para Primer Oficial Embraer 190, publicado en noviembre de 2026.",
       },
       {
         name: "keywords",
@@ -101,7 +101,7 @@ function Hero() {
         <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-10 items-center">
           <div className="relative z-10">
             <div className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/70 backdrop-blur px-3 py-1.5 shadow-card">
-              <span className="w-1.5 h-1.5 rounded-full bg-coral-600 animate-pulse-dot" />
+              <span className="w-1.5 h-1.5 rounded-full bg-ink/35" />
               <span className="text-[12px] font-semibold text-ink/70">
                 Examen teórico · {LA_CONVOCATORIA_COPY.estado}
               </span>
@@ -111,17 +111,20 @@ function Hero() {
               <span className="block text-coral-600 mt-1">una por una.</span>
             </h1>
             <p className="mt-7 text-lg lg:text-xl text-ink/55 max-w-xl leading-relaxed">
-              El examen teórico de la convocatoria sale de cinco fuentes: ATP, PHAK, Jeppesen
-              General Airway Manual, CPAM y OACI Anexo 10. Aquí está qué es cada una, qué entra y
-              cómo estudiarla sin perderte.
+              El temario publicado para el Embraer 190 en noviembre de 2026 abarcó ATP, PHAK,
+              Jeppesen General Airway Manual, CPAM y OACI Anexo 10. Aquí puedes repasarlos como
+              práctica independiente. Para otros procesos, consulta a ASPA.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Btn kind="primary" size="lg" icon="arrow" href={START_HREF}>
                 Empezar a practicar
               </Btn>
               <Btn kind="light" size="lg" iconLeft="book" href="/convocatoria-aeromexico">
-                Ver la convocatoria
+                Ver el archivo E190
               </Btn>
+              <a className="self-center text-sm font-semibold text-ink underline" href={ASPA_CONVOCATORIAS_URL}>
+                Convocatorias vigentes en ASPA
+              </a>
             </div>
           </div>
           <div className="relative lg:h-[400px] flex items-center justify-center">
@@ -211,7 +214,7 @@ function CierreCta() {
             Crear mi cuenta gratis
           </Btn>
           <Btn kind="light" size="lg" href="/convocatoria-aeromexico">
-            Cómo funciona la convocatoria
+            Ver el proceso E190 de noviembre
           </Btn>
         </div>
       </div>
