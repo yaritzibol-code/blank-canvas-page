@@ -189,9 +189,9 @@ export const adminReprocessStripeEvent = createServerFn({ method: "POST" })
       .eq("stripe_event_id", data.stripeEventId)
       .maybeSingle();
     if (error || !row) return { error: "Evento no encontrado." };
-    const { processStripeEvent } = await import("@/routes/api/public/payments/webhook");
+    const { replayStripeEvent } = await import("@/routes/api/public/payments/webhook");
     try {
-      const outcome = await processStripeEvent(
+      const outcome = await replayStripeEvent(
         { type: row.type as string, data: { object: row.payload } },
         row.environment as StripeEnv,
       );
@@ -227,20 +227,13 @@ export const adminRevokeSubscription = createServerFn({ method: "POST" })
       const stripe = createStripeClient(data.environment);
       // La marca viaja en el mismo evento `customer.subscription.deleted`: el
       // webhook la usa para cortar el acceso ya (y no al final del periodo).
-      await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, {
+      const canceled = await stripe.subscriptions.cancel(sub.stripe_subscription_id as string, {
         prorate: false,
         cancellation_details: { comment: ADMIN_REVOKE_COMMENT },
       });
-      // Corta ya el Pro derivado de la suscripción, aunque el webhook tarde.
-      await supabaseAdmin
-        .from("subscriptions")
-        .update({
-          status: "canceled",
-          current_period_end: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("stripe_subscription_id", sub.stripe_subscription_id as string)
-        .eq("environment", data.environment);
+      // Aplica la misma revocación que el webhook y propaga errores locales al panel.
+      const { applyAdminRevocation } = await import("@/routes/api/public/payments/webhook");
+      await applyAdminRevocation(canceled, data.environment, data.targetUserId);
       await logBillingEvent({
         event: "plan_changed",
         environment: data.environment,

@@ -8,7 +8,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type StripeEnv, verifyWebhook } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import { enrollmentFlagFromCheckout } from "@/lib/enrollment-waiver";
-import { isAdminRevoke } from "@/lib/stripe-revoke";
+import { ADMIN_REVOKE_COMMENT, isAdminRevoke } from "@/lib/stripe-revoke";
 
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
@@ -35,6 +35,13 @@ function minimalPayload(obj: any) {
     status: obj?.status,
     current_period_end: item?.current_period_end ?? obj?.current_period_end ?? null,
     cancel_at_period_end: obj?.cancel_at_period_end ?? null,
+    // Guarda solo nuestra marca, no comentarios libres de cancelación.
+    ...(isAdminRevoke(obj) ? {
+      cancellation_details: { comment: ADMIN_REVOKE_COMMENT },
+      ended_at: obj.ended_at ?? null,
+      canceled_at: obj.canceled_at ?? null,
+    } : {}),
+    ...(invoiceSubscriptionId(obj) ? { subscription: invoiceSubscriptionId(obj) } : {}),
     price: priceLookup(item),
     metadata: obj?.metadata ?? {},
   };
@@ -49,6 +56,69 @@ function planNombreDeLookup(lookup: string): string {
   return /annual|anual|year/i.test(lookup) ? "Pro Anual" : "Pro Mensual";
 }
 
+function hasSubscriptionAccess(status: string, periodEnd: string | null, now = Date.now()) {
+  const end = periodEnd ? new Date(periodEnd).getTime() : null;
+  return (
+    (["active", "trialing", "past_due"].includes(status) && (end === null || end > now)) ||
+    (status === "canceled" && end !== null && end > now)
+  );
+}
+
+/** Conserva otra suscripción vigente o una extensión manual del mismo perfil. */
+export async function applyAdminRevocation(
+  sub: { id: string; ended_at?: number | null; canceled_at?: number | null; metadata?: { userId?: string } },
+  env: StripeEnv,
+  knownUserId?: string,
+) {
+  const supabase = getSupabase();
+  const endedAt = sub.ended_at ?? sub.canceled_at;
+  const now = Date.now();
+  const proposedEnd = typeof endedAt === "number" && Number.isFinite(endedAt)
+    ? Math.min(endedAt * 1000, now)
+    : now;
+  const { data: row, error: readError } = await supabase
+    .from("subscriptions")
+    .select("user_id,status,current_period_end")
+    .eq("stripe_subscription_id", sub.id)
+    .eq("environment", env)
+    .maybeSingle();
+  if (readError) throw readError;
+  const recordedEnd = row?.status === "canceled" && row.current_period_end
+    ? Date.parse(row.current_period_end)
+    : NaN;
+  const accessEnd = new Date(Number.isFinite(recordedEnd) ? Math.min(proposedEnd, recordedEnd) : proposedEnd).toISOString();
+  const userId = row?.user_id ?? knownUserId ?? sub.metadata?.userId;
+
+  // La fila y el espejo del perfil deben acordar: cualquiera puede conceder acceso.
+  if (row) {
+    const { error } = await supabase
+      .from("subscriptions")
+      .update({ status: "canceled", current_period_end: accessEnd, cancel_at_period_end: false, updated_at: new Date(now).toISOString() })
+      .eq("stripe_subscription_id", sub.id)
+      .eq("environment", env);
+    if (error) throw error;
+  }
+  if (!userId) return;
+
+  const { data: other, error: otherError } = await supabase
+    .from("subscriptions")
+    .select("status,current_period_end")
+    .eq("user_id", userId)
+    .eq("environment", env)
+    .neq("stripe_subscription_id", sub.id);
+  if (otherError) throw otherError;
+  if (other?.some((candidate) => hasSubscriptionAccess(candidate.status, candidate.current_period_end, now))) return;
+
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("data").eq("id", userId).maybeSingle();
+  if (profileError) throw profileError;
+  const prev = (profile?.data ?? {}) as Record<string, unknown>;
+  if (prev.accessStatus === "extendido" && typeof prev.accessEnd === "string" && Date.parse(prev.accessEnd) > now) return;
+  const { error } = await supabase.from("profiles").update({
+    data: { ...prev, plan: "basica", planNombre: "Básica (gratis)", accessStatus: prev.accessStatus === "pausado" ? "pausado" : "cancelado", accessEnd } as never,
+  }).eq("id", userId);
+  if (error) throw error;
+}
+
 async function syncProfileFromSubscription(
   userId: string,
   status: string,
@@ -58,9 +128,7 @@ async function syncProfileFromSubscription(
   const now = Date.now();
   const periodEndMs = periodEndISO ? new Date(periodEndISO).getTime() : null;
   const inWindow = periodEndMs === null || periodEndMs > now;
-  const subscribed =
-    (["active", "trialing", "past_due"].includes(status) && inWindow) ||
-    (status === "canceled" && periodEndMs !== null && periodEndMs > now);
+  const subscribed = hasSubscriptionAccess(status, periodEndISO, now);
 
   const supabase = getSupabase();
   const { data: prof } = await supabase.from("profiles").select("data").eq("id", userId).maybeSingle();
@@ -83,6 +151,10 @@ async function syncProfileFromSubscription(
 }
 
 async function handleSubscriptionUpsert(sub: any, env: StripeEnv) {
+  if (isAdminRevoke(sub)) {
+    await applyAdminRevocation(sub, env);
+    return;
+  }
   let userId = sub.metadata?.userId as string | undefined;
   // Suscripciones antiguas pueden no llevar metadata. Recuperamos la relación
   // desde el Customer y, como último respaldo, desde su correo verificado.
@@ -136,20 +208,8 @@ async function handleSubscriptionUpsert(sub: any, env: StripeEnv) {
 
 async function handleSubscriptionDeleted(sub: any, env: StripeEnv) {
   const userId = sub.metadata?.userId;
-  // Revocada por el admin: el acceso termina al cancelar, no al fin del
-  // periodo pagado. El perfil ya lo dejó el admin (cancelado/pausado); no se
-  // sobrescribe aquí.
   if (isAdminRevoke(sub)) {
-    const endedAt = sub.ended_at ?? sub.canceled_at;
-    await getSupabase()
-      .from("subscriptions")
-      .update({
-        status: "canceled",
-        current_period_end: new Date((endedAt ? endedAt * 1000 : Date.now())).toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("stripe_subscription_id", sub.id)
-      .eq("environment", env);
+    await applyAdminRevocation(sub, env);
     return;
   }
   await getSupabase()
@@ -174,17 +234,26 @@ async function handleSubscriptionDeleted(sub: any, env: StripeEnv) {
  * renovación queda reflejada en `subscriptions` y en el perfil aunque el
  * evento de suscripción llegue después o se pierda.
  */
-async function handleInvoiceEvent(invoice: any, env: StripeEnv) {
-  const subId: string | undefined =
-    (typeof invoice?.subscription === "string" ? invoice.subscription : undefined) ??
-    invoice?.parent?.subscription_details?.subscription ??
-    invoice?.lines?.data?.[0]?.parent?.subscription_item_details?.subscription;
-  if (!subId) return "ignored" as const;
+function invoiceSubscriptionId(invoice: any): string | undefined {
+  for (const reference of [
+    invoice?.subscription,
+    invoice?.parent?.subscription_details?.subscription,
+    invoice?.lines?.data?.[0]?.parent?.subscription_item_details?.subscription,
+  ]) {
+    const id = typeof reference === "string" ? reference : reference?.id;
+    if (typeof id === "string" && id.startsWith("sub_")) return id;
+  }
+}
 
+async function retrieveSubscription(subId: string, env: StripeEnv) {
   const { createStripeClient } = await import("@/lib/stripe.server");
-  const stripe = createStripeClient(env);
-  const sub = await stripe.subscriptions.retrieve(subId);
-  await handleSubscriptionUpsert(sub as unknown as Record<string, unknown>, env);
+  return await createStripeClient(env).subscriptions.retrieve(subId);
+}
+
+async function handleInvoiceEvent(invoice: any, env: StripeEnv) {
+  const subId = invoiceSubscriptionId(invoice);
+  if (!subId) return "ignored" as const;
+  await handleSubscriptionUpsert(await retrieveSubscription(subId, env), env);
   return "processed" as const;
 }
 
@@ -192,9 +261,14 @@ async function handleInvoiceEvent(invoice: any, env: StripeEnv) {
 export async function processStripeEvent(event: { type: string; data: { object: any } }, env: StripeEnv) {
   switch (event.type) {
     case "customer.subscription.created":
-    case "customer.subscription.updated":
-      await handleSubscriptionUpsert(event.data.object, env);
+    case "customer.subscription.updated": {
+      const sub = event.data.object;
+      if (typeof sub?.id !== "string" || !sub.id.startsWith("sub_")) return "ignored" as const;
+      // Stripe puede entregar un snapshot anterior después de cancelar. Consulta
+      // el estado actual en lugar de conceder acceso a partir de ese snapshot.
+      await handleSubscriptionUpsert(await retrieveSubscription(sub.id, env), env);
       return "processed" as const;
+    }
     case "customer.subscription.deleted":
       await handleSubscriptionDeleted(event.data.object, env);
       return "processed" as const;
@@ -298,6 +372,27 @@ export async function processStripeEvent(event: { type: string; data: { object: 
     default:
       return "ignored" as const;
   }
+}
+
+/** Los eventos viejos guardaron snapshots sin el motivo de cancelación. */
+export async function replayStripeEvent(event: { type: string; data: { object: any } }, env: StripeEnv) {
+  if (event.type === "customer.subscription.deleted") {
+    const object = event.data.object;
+    if (typeof object?.id !== "string" || !object.id.startsWith("sub_")) return "ignored" as const;
+    const current = await retrieveSubscription(object.id, env);
+    if (current.status !== "canceled") return "ignored" as const;
+    await handleSubscriptionDeleted(current, env);
+    return "processed" as const;
+  }
+  if (["invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed"].includes(event.type)) {
+    const invoice = event.data.object;
+    // Los registros anteriores omitieron la referencia a la suscripción.
+    if (!invoiceSubscriptionId(invoice) && typeof invoice?.id === "string" && invoice.id.startsWith("in_")) {
+      const { createStripeClient } = await import("@/lib/stripe.server");
+      return handleInvoiceEvent(await createStripeClient(env).invoices.retrieve(invoice.id), env);
+    }
+  }
+  return processStripeEvent(event, env);
 }
 
 async function logEvent(
