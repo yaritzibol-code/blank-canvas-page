@@ -9,15 +9,15 @@ const strip = require("node:module").stripTypeScriptTypes ?? ((code) => {
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const load = (file, names) => new Function(strip(read(file).replace(/^export /gm, "")) + "\nreturn {" + names.join(",") + "};")();
 
-const c = load("src/lib/convocatoria.ts", ["LA_CONVOCATORIA_ABIERTA", "LA_CONVOCATORIA_COPY", "ASPA_B737_URL", "ASPA_CONVOCATORIAS_URL"]);
+const c = load("src/lib/convocatoria.ts", ["LA_CONVOCATORIA_ABIERTA", "LA_CONVOCATORIA_COPY", "ASPA_E190_T1_2027_URL", "ASPA_CONVOCATORIAS_URL"]);
 assert.equal(c.LA_CONVOCATORIA_ABIERTA, false);
 assert.match(c.LA_CONVOCATORIA_COPY.estado, /E190 cerrado/);
 assert.match(c.LA_CONVOCATORIA_COPY.aviso, /30 de noviembre/);
 assert.match(c.LA_CONVOCATORIA_COPY.metaTitle, /registro cerrado/);
-assert.match(c.LA_CONVOCATORIA_COPY.faqs[0].a, /Boeing 737 NG\/MAX es una convocatoria distinta/);
-assert.equal(c.ASPA_B737_URL, "https://aspatrabajo.org.mx/convocatorias/primer-oficial-b737-ng-max-dic-2026");
+assert.match(c.LA_CONVOCATORIA_COPY.faqs[0].a, /Aún no abre el registro ni hay fecha exacta/);
+assert.equal(c.ASPA_E190_T1_2027_URL, "https://aspatrabajo.org.mx/convocatorias/primer-oficial-embraer-190-t1-2027");
 assert.equal(c.ASPA_CONVOCATORIAS_URL, "https://aspatrabajo.org.mx/convocatorias");
-assert.match(read("src/routes/convocatoria-aeromexico.tsx"), /href=\{ASPA_B737_URL\}/);
+assert.match(read("src/routes/convocatoria-aeromexico.tsx"), /href=\{ASPA_E190_T1_2027_URL\}/);
 assert.match(read("src/routes/linea-aerea.tsx"), /Ver el archivo E190/);
 
 const p = load("src/lib/pricing.ts", ["ENROLLMENT_PROMO", "PRO_MONTHLY_FALLBACK", "isEnrollmentWaived", "enrollmentTarget", "enrollmentFaq"]);
@@ -30,4 +30,4 @@ assert.deepEqual(p.PRO_MONTHLY_FALLBACK, { amount: 500, currency: "MXN", interva
 assert.doesNotMatch(JSON.stringify(p.ENROLLMENT_PROMO), /Nueva convocatoria|fueron seleccionados/i);
 assert.match(p.ENROLLMENT_PROMO.endsLabel, /12 de diciembre a las 23:59/);
 assert.match(read("src/routes/precios.tsx"), /Inscripción \$0 hasta el 12 de diciembre/);
-console.log("aspa-promo-copy: OK (E190 closed, distinct official 737 link, no hiring in promo, unchanged waiver boundary)");
+console.log("aspa-promo-copy: OK (E190 closed, distinct official E190 2027 preview, no hiring in promo, unchanged waiver boundary)");
