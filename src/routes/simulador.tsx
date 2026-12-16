@@ -1299,6 +1299,7 @@ function SimuladorPage() {
                 )}
 
                 <p style={{ fontFamily: "'Instrument Serif', serif", fontSize: "0.95rem", color: "var(--fd-text, #081A35)", lineHeight: 1.5, marginBottom: 18 }}>{reviewQ.text}</p>
+                <QuestionImages files={reviewQ.imagenes} fuente={reviewQ.fuente} />
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 18 }}>
                   {reviewQ.options.map((o, oi) => {
