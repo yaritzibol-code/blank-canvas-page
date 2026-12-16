@@ -1,0 +1,92 @@
+{
+  "faa-afh4-fig-4-2": {
+    "alt": "Ecuación del balance de energía: energía potencial más cinética y el efecto de empuje menos resistencia.",
+    "figure": "4-2",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 4.pdf",
+    "pdfPage": 3,
+    "explanation": "El diagrama separa el intercambio entre altura y velocidad del cambio de energía total: este último depende del balance entre empuje y resistencia.",
+    "width": 1363,
+    "height": 411
+  },
+  "faa-afh4-fig-4-3": {
+    "alt": "Analogía de depósitos de energía, con aportes de empuje, salida por resistencia e intercambio entre depósitos.",
+    "figure": "4-3",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 4.pdf",
+    "pdfPage": 4,
+    "explanation": "La potencia cambia el total; el elevador modifica su reparto entre energía potencial y cinética. No son dos mandos aislados para dos variables.",
+    "width": 1210,
+    "height": 853
+  },
+  "faa-afh4-fig-4-4": {
+    "alt": "Curvas de potencia requerida y disponible en función de la velocidad.",
+    "figure": "4-4",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 4.pdf",
+    "pdfPage": 5,
+    "explanation": "La distancia vertical entre curvas representa la potencia excedente. A baja velocidad puede agotarse el margen; volar más lento no garantiza disponer de más potencia para salir del descenso.",
+    "width": 1356,
+    "height": 1096
+  },
+  "faa-afh5-fig-5-8": {
+    "alt": "Tres perfiles con ángulos de ataque crecientes; los trazos de flujo se separan más en los paneles de mayor ángulo.",
+    "figure": "5-8",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 5.pdf",
+    "pdfPage": 12,
+    "explanation": "Compara los tres perfiles: al superar el ángulo crítico, el flujo se separa en mayor medida y disminuye la sustentación. La recuperación empieza reduciendo el ángulo de ataque, no intentando conservar la altitud a toda costa.",
+    "width": 1353,
+    "height": 528
+  },
+  "faa-afh16-fig-16-5": {
+    "alt": "Indicador de velocidad de un reactor con marca móvil de límite de velocidad.",
+    "figure": "16-5",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 16.pdf",
+    "pdfPage": 5,
+    "explanation": "La marca móvil indica el límite aplicable. A gran altitud puede prevalecer MMO antes de llegar al valor de VMO. Los números del instrumento son ilustrativos, no datos del E190.",
+    "width": 858,
+    "height": 563
+  },
+  "faa-afh16-fig-16-6": {
+    "alt": "Tres patrones de flujo transónico sobre un perfil alar.",
+    "figure": "16-6",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 16.pdf",
+    "pdfPage": 5,
+    "explanation": "Observa que una zona local alcanza condiciones sónicas aunque el avión todavía vuele a Mach menor que 1. Al crecer la región supersónica, aparece y se intensifica el choque y puede separarse la capa límite.",
+    "width": 880,
+    "height": 895
+  },
+  "faa-afh16-fig-16-10": {
+    "alt": "Paneles spoiler levantados sobre el ala y su efecto en el flujo.",
+    "figure": "16-10",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 16.pdf",
+    "pdfPage": 9,
+    "explanation": "Al levantarse los spoilers, disminuye la sustentación y aumenta la resistencia. En tierra, quitar sustentación permite que más carga actúe sobre las ruedas y mejora el margen disponible para frenar.",
+    "width": 1368,
+    "height": 728
+  },
+  "faa-afh16-fig-16-18": {
+    "alt": "Perfil ilustrativo de aproximación estabilizada, con hitos de configuración y trayectoria.",
+    "figure": "16-18",
+    "file": "Airplane Flying Handbook (FAA-H-8083-3C) Chapter 16.pdf",
+    "pdfPage": 22,
+    "explanation": "La figura conecta la preparación temprana con una final estable. Una senda correcta no compensa velocidad, empuje o configuración fuera de los criterios de la compañía.",
+    "width": 1363,
+    "height": 668
+  },
+  "faa-awh-fig-22-13": {
+    "alt": "Avión en aproximación frente a un microburst, con flechas de corriente descendente y flujo abierto hacia ambos lados.",
+    "figure": "22-13",
+    "file": "Aviation Weather Handbook (FAA-H-8083-28B).pdf",
+    "pdfPage": 266,
+    "explanation": "Lee el perfil de izquierda a derecha: el viento de frente inicial puede dar una ganancia aparente; después llegan el descenso y el cambio hacia viento de cola, que degradan el margen.",
+    "width": 918,
+    "height": 556
+  },
+  "faa-rmh-fig-7-2": {
+    "alt": "Ciclo de interacción con la automatización: pasos de anticipación, acción y comprobación.",
+    "figure": "7-2",
+    "file": "Risk Management Handbook (FAA-H-8083-2A).pdf",
+    "pdfPage": 52,
+    "explanation": "La verificación cierra el ciclo: leer el FMA confirma el modo. Falta comprobar que el avión y la trayectoria responden como se anticipó.",
+    "width": 565,
+    "height": 553
+  }
+}

@@ -121,7 +121,7 @@ function LineaAereaHero() {
 
 /* ─── Tarjetas de cuestionarios ──────────────────────── */
 
-const quizCardsCss = `
+export const quizCardsCss = `
   .fp-la-card { transition: transform .25s cubic-bezier(.3,1,.4,1), box-shadow .25s ease; }
   .fp-question-picker-backdrop { backdrop-filter: blur(6px); }
   .fp-question-picker-option, .fp-question-picker-qty { transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease; }
@@ -158,6 +158,7 @@ export function QuizCard({
   pdfs,
   onStart,
   ctaLabel = "Iniciar cuestionario →",
+  disabled = false,
 }: {
   dark?: boolean;
   cover?: string;
@@ -174,6 +175,7 @@ export function QuizCard({
   /** Si se define, la tarjeta abre un selector en vez de navegar. */
   onStart?: () => void;
   ctaLabel?: string;
+  disabled?: boolean;
 }) {
   return (
     <div
@@ -282,6 +284,8 @@ export function QuizCard({
           <button
             type="button"
             onClick={onStart}
+            disabled={disabled}
+            className="disabled:cursor-not-allowed disabled:opacity-65"
             style={{
               padding: "13px 20px",
               borderRadius: "var(--fd-radius, 12px)",

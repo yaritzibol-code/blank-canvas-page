@@ -161,6 +161,7 @@ function isLineaAerea(q: BankQuestion) {
 }
 
 export { LA_OFICIAL_FUENTE } from "@/lib/store/linea-aerea-meta";
+import { E190_ENERO_2027 } from "@/lib/store/aeromexico-meta";
 import { LA_OFICIAL_FUENTE as LAOF, LA_FUENTES } from "@/lib/store/linea-aerea-meta";
 
 /**
@@ -170,7 +171,7 @@ import { LA_OFICIAL_FUENTE as LAOF, LA_FUENTES } from "@/lib/store/linea-aerea-m
  */
 function simSource(banco: SimBank, paid: boolean): BankQuestion[] {
   const all = getPublishedQuestions();
-  if (paid) return all;
+  if (paid) return all.filter((q) => q.fuente !== E190_ENERO_2027);
   const own =
     banco === "la"
       ? all.filter((q) => !!q.fuente && LA_FUENTES.includes(q.fuente))
@@ -197,7 +198,7 @@ function simScope(banco: SimBank, paid: boolean) {
         };
   }
   return banco === "la"
-    ? { scope: "la" as const, limit: 600 }
+    ? { scope: "la" as const, fuentes: [...LA_FUENTES], limit: 600 }
     : { scope: "ciaac" as const, materias: MATERIAS.map((m) => m.slug), limit: 200 };
 }
 
