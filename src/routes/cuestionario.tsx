@@ -235,6 +235,34 @@ interface AprendiendoSnapshot {
   sessionSlugs: string[];
 }
 
+function ProgressStrip({ current, label, children }: {
+  current: number;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const strip = ref.current;
+    if (!strip) return;
+    function reveal() {
+      const active = strip?.children[current];
+      if (!strip || !active) return;
+      const item = active.getBoundingClientRect();
+      const bounds = strip.getBoundingClientRect();
+      if (item.left < bounds.left || item.right > bounds.right) {
+        strip.scrollLeft += item.left - bounds.left + (item.width - bounds.width) / 2;
+      }
+    }
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [current]);
+
+  return <span ref={ref} className="fp-progress-segments" role="group" aria-label={label}>{children}</span>;
+}
+
 function CuestionarioPage() {
   const { user, ready } = useRequireAuth();
   const search = Route.useSearch();
@@ -1351,12 +1379,13 @@ function CuestionarioPage() {
           }}
         >
           <span className="fp-progress-title">APRENDIENDO · {materiaLabel.toUpperCase()}</span>
-          <span className="fp-progress-segments" aria-label={`${answeredCount} de ${total} respondidas`}>
+          <ProgressStrip current={currentIdx} label={`${answeredCount} de ${total} respondidas`}>
             {questions.map((question, index) => (
               <button
                 key={question.questionId}
                 type="button"
                 aria-label={`Pregunta ${index + 1}`}
+                aria-current={index === currentIdx ? "step" : undefined}
                 disabled={index > highestVisitedIdx}
                 className={
                   index === currentIdx
@@ -1370,7 +1399,7 @@ function CuestionarioPage() {
                 onClick={() => showVisitedQuestion(index)}
               />
             ))}
-          </span>
+          </ProgressStrip>
           <strong className="fp-progress-count">{currentIdx + 1} / {total}</strong>
           <span className="fp-progress-chip">◷ {elapsedLabel}</span>
           <span className="fp-progress-chip is-combo">◆ COMBO x{Math.max(1, consecutiveCorrect)}</span>
