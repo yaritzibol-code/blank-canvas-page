@@ -11,19 +11,7 @@ import { questionImageBucket } from "@/lib/question-image-policy";
 
 const TTL = 60 * 60; // 1 hora
 
-/**
- * Bucket de figuras por manual.
- *
- * Cada manual con láminas propias tiene su bucket; las fuentes sin bucket
- * declarado (PHAK, LEG, ANX10…) caen a `jeppesen-images`, así que si alguna
- * de ellas llega a traer figuras hay que darle su propia entrada aquí Y su
- * política de lectura en `storage.objects` — sin las dos cosas la lámina no
- * se firma y la pregunta se ve sin imagen.
- */
-
-
-/** Cache de la sesión: evita volver a firmar la misma lámina al navegar. */
-const signed = new Map<string, string>();
+const signed = new Map<string, { url: string; expires: number }>();
 
 /**
  * Marco con altura reservada: la lámina entra encima del esqueleto sin mover
@@ -58,187 +46,139 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-export function QuestionImages({ files, fuente, fallbackSrc, adminReview = false }: { files?: string[]; fuente?: string; fallbackSrc?: string; adminReview?: boolean }) {
-  const BUCKET = questionImageBucket(fuente);
-  const key = (files ?? []).join(",");
-  const [urls, setUrls] = useState<string[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [missing, setMissing] = useState<Record<string, boolean>>({});
-  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
-  const [retry, setRetry] = useState(0);
-  const [unavailableFiles, setUnavailableFiles] = useState<string[]>([]);
+type Props = {
+  files?: string[];
+  fuente?: string;
+  fallbackSrc?: string;
+  adminReview?: boolean;
+};
 
-  useEffect(() => {
-    const names = key ? key.split(",") : [];
-    if (names.length === 0) {
-      setUrls([]);
-      return;
-    }
-    let alive = true;
-    setFailed(false);
-    setMissing({});
-    setLoaded({});
-    setUnavailableFiles([]);
-    if (adminReview) setUrls([]);
-
-    const cached = names.map((n) => signed.get(`${BUCKET}/${n}`));
-    if (cached.every((u): u is string => !!u)) {
-      setUrls(cached);
-      return;
-    }
-
-    void (async () => {
-      // Las láminas son parte de la pregunta: si la firma falla (sesión que
-      // acaba de refrescar, red intermitente) reintentamos antes de rendirnos.
-      for (let intento = 0; intento < 3 && alive; intento++) {
-        const s = supa();
-        if (s) {
-          const { data, error } = await s.storage.from(BUCKET).createSignedUrls(names, TTL);
-          if (!alive) return;
-          if (!error && data) {
-            const out: string[] = [];
-            const unavailable: string[] = [];
-            data.forEach((row, i) => {
-              const name = names[i];
-              if (row.signedUrl && name) {
-                signed.set(`${BUCKET}/${name}`, row.signedUrl);
-                out.push(row.signedUrl);
-              } else if (name) {
-                unavailable.push(name);
-              }
-            });
-            // El administrador debe detectar también una firma parcialmente fallida.
-            if (adminReview) {
-              names.slice(data.length).forEach((name) => unavailable.push(name));
-              setUnavailableFiles(unavailable);
-            }
-            if (out.length > 0) {
-              setUrls(out);
-              setFailed(false);
-              return;
-            }
-          }
-        }
-        await new Promise((r) => setTimeout(r, 400 * (intento + 1)));
-      }
-      if (alive) setFailed(true);
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [key, BUCKET, retry, adminReview]);
-
-  if (!files || files.length === 0) return null;
-
-  const cargando = !failed && urls.length === 0;
+export function QuestionImages({ files, fuente, ...props }: Props) {
+  if (!files?.length) return null;
+  const bucket = questionImageBucket(fuente);
+  const label = fuente === "ATP" ? "Figura del suplemento FAA (AKTS)"
+    : fuente === "LAOF" ? "Figura de la guía Embraer 190" : "Lámina de estudio";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 22 }}>
-      {cargando && (
-        <Frame adminReview={adminReview}>
-          {fallbackSrc && (
-            <img
-              src={fallbackSrc}
-              alt=""
-              aria-hidden
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.22, filter: "blur(2px)" }}
-            />
-          )}
-          <Skeleton label="CARGANDO LÁMINA" />
-        </Frame>
-      )}
-      {failed && (
-        <Frame adminReview={adminReview}>
-          {fallbackSrc && (
-            <img
-              src={fallbackSrc}
-              alt=""
-              aria-hidden
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.28 }}
-            />
-          )}
-          <div
-            style={{
-              position: "absolute", inset: 0, display: "flex", flexDirection: "column", gap: 10,
-              alignItems: "center", justifyContent: "center", padding: 16, textAlign: "center",
-              background: "color-mix(in srgb, var(--fd-panel, white) 76%, transparent)",
-            }}
-          >
-            <p style={{ fontSize: "0.8rem", color: "var(--fd-muted, #7E90AD)", fontFamily: "'Manrope', sans-serif", margin: 0 }}>
-              {adminReview ? "No se pudo cargar el recurso visual asociado a esta pregunta." : "No se pudo cargar la lámina de esta pregunta."}
+      {files.map((name, i) => (
+        <QuestionImage
+          key={JSON.stringify([bucket, name, i])}
+          bucket={bucket}
+          name={name}
+          alt={`${label} ${i + 1} de ${files.length}`}
+          first={i === 0}
+          {...props}
+        />
+      ))}
+    </div>
+  );
+}
+
+// Cada archivo conserva su lugar incluso si otro falla o termina antes.
+function QuestionImage({ bucket, name, alt, first, fallbackSrc, adminReview = false }:
+  Pick<Props, "fallbackSrc" | "adminReview"> & {
+    bucket: string; name: string; alt: string; first: boolean;
+  }) {
+  const key = `${bucket}/${name}`;
+  const [url, setUrl] = useState<string>();
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  function retry() {
+    signed.delete(key);
+    setLoaded(false);
+    setFailed(false);
+    setUrl(undefined);
+    setAttempt(n => n + 1);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const cached = signed.get(key);
+    if (attempt === 0 && cached && cached.expires > Date.now()) {
+      setUrl(cached.url);
+      return;
+    }
+    signed.delete(key);
+
+    async function sign() {
+      for (let i = 0; i < 3 && active; i++) {
+        const expires = Date.now() + (TTL - 60) * 1000;
+        try {
+          const result = await supa()?.storage.from(bucket).createSignedUrl(name, TTL);
+          if (!active) return;
+          if (!result?.error && result?.data?.signedUrl) {
+            const url = result.data.signedUrl;
+            signed.set(key, { url, expires });
+            setUrl(url);
+            return;
+          }
+        } catch {
+          // La red puede fallar también antes de recibir respuesta de Storage.
+        }
+        if (active && i < 2) await new Promise(resolve => setTimeout(resolve, 400 * (i + 1)));
+      }
+      if (active) setFailed(true);
+    }
+    void sign();
+    return () => { active = false; };
+  }, [key, bucket, name, attempt]);
+
+  if (!url || failed) {
+    return (
+      <Frame adminReview={adminReview}>
+        {fallbackSrc && (
+          <img src={fallbackSrc} alt="" aria-hidden
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.22 }} />
+        )}
+        {failed ? (
+          <div style={{ position: "relative", minHeight: adminReview ? 120 : 320, display: "grid", placeContent: "center", gap: 10, padding: 12, textAlign: "center" }}>
+            <p role="status" style={{ margin: 0, overflowWrap: "anywhere" }}>
+              No se pudo cargar la imagen. {adminReview ? name : alt}
             </p>
-            <button
-              type="button"
-              onClick={() => { setFailed(false); setRetry((n) => n + 1); }}
-              style={{
-                minHeight: 44, padding: "8px 14px", borderRadius: "var(--fd-radius, 10px)", cursor: "pointer",
-                border: "1px solid #163D70", background: "var(--fd-panel, white)", color: "var(--fd-text, #081A35)",
-                fontWeight: 700, fontSize: "0.8rem", fontFamily: "'Manrope', sans-serif",
-              }}
-            >
+            <button type="button" onClick={retry} style={{ minHeight: 44, cursor: "pointer", fontWeight: 700 }}>
               Reintentar
             </button>
           </div>
-        </Frame>
-      )}
-      {adminReview && !failed && unavailableFiles.map((name) => (
-        <p key={name} role="status" style={{ margin: 0, padding: "10px 12px", fontSize: ".8rem", color: "#B8C5DA", border: "1px solid rgba(255,255,255,.12)", borderRadius: 8, overflowWrap: "anywhere" }}>
-          No se pudo cargar el recurso visual asociado a esta pregunta. <span style={{ fontSize: ".72rem" }}>({name})</span>
-        </p>
-      ))}
-      {urls.map((u, i) =>
-        missing[u] ? (
-          // El archivo no está en el manual todavía: reintentar no sirve de nada,
-          // así que se avisa con claridad en vez de invitar a un botón inútil.
-          <Frame key={u} adminReview={adminReview}>
-            {fallbackSrc && (
-              <img
-                src={fallbackSrc}
-                alt=""
-                aria-hidden
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.28 }}
-              />
-            )}
-            <p
-              style={{
-                position: "absolute", inset: 0, display: "grid", placeItems: "center", margin: 0, padding: "14px 16px",
-                textAlign: "center", fontSize: "0.8rem", color: "var(--fd-muted, #7E90AD)", fontFamily: "'Manrope', sans-serif",
-                background: "color-mix(in srgb, var(--fd-panel, white) 76%, transparent)",
-              }}
-            >
-              {adminReview ? "No se pudo cargar el recurso visual asociado a esta pregunta." : "Esta figura todavía no está disponible. La pregunta se puede contestar con el texto."}
-            </p>
-          </Frame>
-        ) : (
-          <a key={u} href={u} target="_blank" rel="noreferrer" style={{ display: "block" }}>
-            <Frame adminReview={adminReview}>
-              {!loaded[u] && <Skeleton label="CARGANDO LÁMINA" />}
-              <img
-                src={u}
-                alt={`${fuente === "ATP" ? "Figura del suplemento FAA (AKTS)" : fuente === "LAOF" ? "Figura de la guía Embraer 190" : "Lámina del manual Jeppesen"} ${i + 1} de ${urls.length}`}
-                loading={i === 0 ? "eager" : "lazy"}
-                decoding="async"
-                onLoad={() => setLoaded((m) => ({ ...m, [u]: true }))}
-                onError={() => setMissing((m) => ({ ...m, [u]: true }))}
-                style={{
-                  display: "block",
-                  width: "100%",
-                  height: adminReview ? "auto" : undefined,
-                  maxHeight: adminReview ? "none" : 460,
-                  minHeight: adminReview ? undefined : 320,
-                  objectFit: "contain",
-                  background: "var(--fd-panel, white)",
-                  opacity: loaded[u] ? 1 : 0,
-                  transform: loaded[u] ? "scale(1)" : "scale(1.012)",
-                  transition: "opacity .38s ease, transform .38s ease",
-                }}
-              />
-            </Frame>
-          </a>
-        ),
-      )}
+        ) : <Skeleton label="CARGANDO LÁMINA" />}
+      </Frame>
+    );
+  }
 
-    </div>
+  return (
+    <a href={url} target="_blank" rel="noreferrer" style={{ display: "block" }}>
+      <Frame adminReview={adminReview}>
+        {!loaded && <Skeleton label="CARGANDO LÁMINA" />}
+        <img
+          src={url}
+          alt={alt}
+          loading={first ? "eager" : "lazy"}
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            // Una URL vencida o un fallo de descarga no implica que falte el archivo.
+            if (attempt === 0) retry();
+            else {
+              signed.delete(key);
+              setFailed(true);
+            }
+          }}
+          style={{
+            display: "block",
+            width: "100%",
+            height: adminReview ? "auto" : undefined,
+            maxHeight: adminReview ? "none" : 460,
+            minHeight: adminReview ? undefined : 320,
+            objectFit: "contain",
+            background: "var(--fd-panel, white)",
+            opacity: loaded ? 1 : 0,
+            transform: loaded ? "scale(1)" : "scale(1.012)",
+            transition: "opacity .38s ease, transform .38s ease",
+          }}
+        />
+      </Frame>
+    </a>
   );
 }
