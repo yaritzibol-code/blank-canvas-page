@@ -222,7 +222,7 @@ export function QuizResults({
   seconds: number;
   materias: MateriaResult[];
   /** Módulo al que vuelve "Cuestionarios". */
-  exitTo: "/dashboard/banco" | "/dashboard/linea-aerea";
+  exitTo: "/dashboard/banco" | "/dashboard/linea-aerea" | "/dashboard/aeromexico";
   onRestart: () => void;
   restartLabel?: string;
   /** Abre la revisión solo lectura del intento recién terminado. */

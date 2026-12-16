@@ -92,6 +92,12 @@ export const DESTINATIONS: Destination[] = [
         icon: Cards,
       },
       {
+        label: "Aeroméxico",
+        path: "/dashboard/aeromexico",
+        description: "Guías E190: Enero 2027 y Noviembre 2026",
+        icon: Target,
+      },
+      {
         label: "Línea Aérea",
         path: "/dashboard/linea-aerea",
         description: "Las 5 fuentes del examen de aerolínea",

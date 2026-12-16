@@ -33,6 +33,8 @@ import { useYarisAsk, useYarisStream, toHistory } from "@/lib/yaris-ask";
 import { yarisToHtml, sanitizeHtml } from "@/lib/yaris-format";
 import { PathyMark } from "@/components/shared/PathyMark";
 import { ReportProblemModal } from "@/components/shared/ReportProblemModal";
+import { E190_ENERO_2027, E190_ENERO_2027_TITULO } from "@/lib/store/aeromexico-meta";
+import { E190Feedback } from "@/components/banco/E190Feedback";
 import { QuestionImages } from "@/components/banco/QuestionImages";
 import { QuizQuestionNavigator } from "@/components/banco/QuizQuestionNavigator";
 import { PlanLimitNotice } from "@/components/shared/PlanLimitNotice";
@@ -53,13 +55,14 @@ export const Route = createFileRoute("/cuestionario")({
   component: () => <QuestionFrame><CuestionarioPage/></QuestionFrame>,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean } => {
-    const out: { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean } = {};
+  ): { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico" } => {
+    const out: { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico" } = {};
     if (typeof search.materias === "string" && search.materias) out.materias = search.materias;
     // `fuente` acota el pool a un manual del curso de Línea Aérea (ATP, PHAK…).
     if (typeof search.fuente === "string" && search.fuente) out.fuente = search.fuente.toUpperCase();
     // `banco=la` usa el banco de Línea Aérea; `fuentes` lo acota a varios manuales.
     if (search.banco === "la") out.banco = "la";
+    if (search.origen === "aeromexico") out.origen = "aeromexico";
     if (typeof search.fuentes === "string" && search.fuentes) out.fuentes = search.fuentes.toUpperCase();
     // `caps` acota el banco ATP a ciertos capítulos ("1,3,8"); vacío = todos.
     // Puede llegar como número ("caps=1") si el navegador lo interpreta así.
@@ -96,6 +99,7 @@ interface Question {
   imagenes?: string[];
   /** Manual de origen: define el bucket de figuras (ATP / Jeppesen). */
   fuente?: string;
+  eneroEvidence?: BankQuestion["eneroEvidence"];
   capitulo?: number;
   capituloTitulo?: string;
   seccion?: string;
@@ -207,6 +211,7 @@ function toLocalQ(q: BankQuestion): Question {
     text: q.text,
     imagenes: q.imagenes,
     fuente: q.fuente,
+    eneroEvidence: q.eneroEvidence,
     capitulo: q.capitulo,
     capituloTitulo: q.capituloTitulo,
     seccion: q.seccion,
@@ -316,7 +321,7 @@ function CuestionarioPage() {
         scope: "la" as const,
         ...(search.modo === "oficial"
           ? { fuentes: [LA_OFICIAL_FUENTE] }
-          : codes.length > 0 && { fuentes: [LA_OFICIAL_FUENTE, ...codes] }),
+          : { fuentes: laPoolFuentes(undefined, search.modo, codes) }),
         ...(materiasLa.length > 0 && { materias: materiasLa }),
         limit: Math.min(Math.max((search.qty ?? 50) * 4, 200), 600),
         ordered: false,
@@ -350,10 +355,13 @@ function CuestionarioPage() {
    * caía en CIAAC, así que quien entraba desde Línea Aérea acababa en otro
    * módulo al cerrar.
    */
-  const exitTo: "/dashboard/banco" | "/dashboard/linea-aerea" =
-    search.banco === "la" || search.fuente ? "/dashboard/linea-aerea" : "/dashboard/banco";
+  const exitTo = search.origen === "aeromexico" || search.fuente === E190_ENERO_2027
+    ? "/dashboard/aeromexico"
+    : search.banco === "la" || search.fuente ? "/dashboard/linea-aerea" : "/dashboard/banco";
   /** Nombre para el historial cuando la sesión es de Línea Aérea. */
-  const quizTitulo = search.fuente
+  const quizTitulo = search.fuente === E190_ENERO_2027
+    ? E190_ENERO_2027_TITULO
+    : search.fuente
     ? LINEA_AEREA_QUIZZES.find((q) => q.code === search.fuente)?.titulo
     : search.banco === "la" && search.modo === "oficial"
       ? LINEA_AEREA_OFICIAL.titulo
@@ -498,7 +506,7 @@ function CuestionarioPage() {
         ? search.materias.split(",").map((m: string) => m.trim()).filter(Boolean)
         : null;
       const all = getPublishedQuestions().filter((q) => {
-        if (!q.fuente) return false; // nunca preguntas CIAAC en el banco de Línea Aérea
+        if (!q.fuente || q.fuente === E190_ENERO_2027) return false; // edición exclusiva de Aeroméxico
         if (materiasLa && !materiasLa.includes(q.materia)) return false;
         if (search.modo === "oficial") return q.fuente === LA_OFICIAL_FUENTE;
         return q.fuente === LA_OFICIAL_FUENTE || codes.length === 0 || codes.includes(q.fuente);
@@ -1620,6 +1628,9 @@ function CuestionarioPage() {
                 >
                   <Icon n="book" size={13} /> {currentQ.feedback.cite}
                 </span>
+                )}
+                {currentQ.fuente === E190_ENERO_2027 && currentQ.eneroEvidence && (
+                  <E190Feedback evidence={currentQ.eneroEvidence} />
                 )}
                 <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <button

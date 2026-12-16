@@ -63,6 +63,7 @@ import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as CheckoutReturnRouteImport } from './routes/checkout.return'
 import { Route as CiaacMateriaRouteImport } from './routes/ciaac_.$materia'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as DashboardAeromexicoRouteImport } from './routes/dashboard/aeromexico'
 import { Route as DashboardAnalisisRouteImport } from './routes/dashboard/analisis'
 import { Route as DashboardAonRouteImport } from './routes/dashboard/aon'
 import { Route as DashboardBancoRouteImport } from './routes/dashboard/banco'
@@ -405,6 +406,11 @@ const CiaacMateriaRoute = CiaacMateriaRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAeromexicoRoute = DashboardAeromexicoRouteImport.update({
+  id: '/aeromexico',
+  path: '/aeromexico',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAnalisisRoute = DashboardAnalisisRouteImport.update({
@@ -831,6 +837,7 @@ export interface FileRoutesByFullPath {
   '/blog/$slug': typeof BlogSlugRoute
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac/$materia': typeof CiaacMateriaRoute
+  '/dashboard/aeromexico': typeof DashboardAeromexicoRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
   '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
@@ -949,6 +956,7 @@ export interface FileRoutesByTo {
   '/blog/$slug': typeof BlogSlugRoute
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac/$materia': typeof CiaacMateriaRoute
+  '/dashboard/aeromexico': typeof DashboardAeromexicoRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
   '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
@@ -1076,6 +1084,7 @@ export interface FileRoutesById {
   '/blog_/$slug': typeof BlogSlugRoute
   '/checkout/return': typeof CheckoutReturnRoute
   '/ciaac_/$materia': typeof CiaacMateriaRoute
+  '/dashboard/aeromexico': typeof DashboardAeromexicoRoute
   '/dashboard/analisis': typeof DashboardAnalisisRoute
   '/dashboard/aon': typeof DashboardAonRoute
   '/dashboard/banco': typeof DashboardBancoRoute
@@ -1205,6 +1214,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/checkout/return'
     | '/ciaac/$materia'
+    | '/dashboard/aeromexico'
     | '/dashboard/analisis'
     | '/dashboard/aon'
     | '/dashboard/banco'
@@ -1323,6 +1333,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/checkout/return'
     | '/ciaac/$materia'
+    | '/dashboard/aeromexico'
     | '/dashboard/analisis'
     | '/dashboard/aon'
     | '/dashboard/banco'
@@ -1449,6 +1460,7 @@ export interface FileRouteTypes {
     | '/blog_/$slug'
     | '/checkout/return'
     | '/ciaac_/$materia'
+    | '/dashboard/aeromexico'
     | '/dashboard/analisis'
     | '/dashboard/aon'
     | '/dashboard/banco'
@@ -1953,6 +1965,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/aeromexico': {
+      id: '/dashboard/aeromexico'
+      path: '/aeromexico'
+      fullPath: '/dashboard/aeromexico'
+      preLoaderRoute: typeof DashboardAeromexicoRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/analisis': {
@@ -2658,6 +2677,7 @@ const DashboardRutasRouteWithChildren = DashboardRutasRoute._addFileChildren(
 )
 
 interface DashboardRouteChildren {
+  DashboardAeromexicoRoute: typeof DashboardAeromexicoRoute
   DashboardAnalisisRoute: typeof DashboardAnalisisRoute
   DashboardAonRoute: typeof DashboardAonRoute
   DashboardBancoRoute: typeof DashboardBancoRoute
@@ -2683,6 +2703,7 @@ interface DashboardRouteChildren {
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardAeromexicoRoute: DashboardAeromexicoRoute,
   DashboardAnalisisRoute: DashboardAnalisisRoute,
   DashboardAonRoute: DashboardAonRoute,
   DashboardBancoRoute: DashboardBancoRoute,

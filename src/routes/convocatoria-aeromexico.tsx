@@ -326,6 +326,9 @@ function Hero() {
               <Btn kind="primary" size="lg" icon="arrow" href={BUY_HREF}>
                 {COPY.cta}
               </Btn>
+              <Btn kind="light" size="lg" iconLeft="target" href="/dashboard/aeromexico">
+                Ver guías Aeroméxico
+              </Btn>
               <Btn kind="light" size="lg" iconLeft="book" href="#temario">
                 Ver el temario E190 de noviembre
               </Btn>

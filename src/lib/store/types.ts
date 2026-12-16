@@ -103,6 +103,10 @@ export interface BankQuestion {
   fuente?: string;
   /** Capítulo del temario de la convocatoria (catálogo en `linea-aerea-meta.ts`). */
   capitulo?: number;
+  /** Tema de la edición Enero 2027 (se conserva del banco canónico). */
+  tema?: string;
+  /** Evidencia de Enero 2027: se renderiza solo tras responder. */
+  eneroEvidence?: { manual: string; pdfPage: number; excerpt?: string; figures: string[] };
   /** Título del capítulo, para mostrarlo en la UI. */
   capituloTitulo?: string;
   /** Sección del capítulo, con el nombre que le da el temario (`linea-aerea-temario.ts`). */
