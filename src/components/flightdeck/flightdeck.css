@@ -2837,12 +2837,16 @@ html[data-motion="reduced"] .fd-shell *::after {
 .fd-question-session .fp-question-finish { border:1px solid #c7a052!important; border-radius:5px!important; background:#c7a052!important; color:#081a35!important; }
 .fd-question-session .fp-question-progress { display:flex; align-items:center; gap:14px; height:50px; padding:0 48px!important; background:#02070f99!important; border-color:#ffffff0e!important; }
 .fd-question-session .fp-question-progress > div:first-child { display:contents!important; }
-.fd-question-session .fp-progress-title { flex:none; font:9px "JetBrains Mono",monospace; letter-spacing:.2em; color:#c7a052; white-space:nowrap; }
-.fd-question-session .fp-progress-segments { display:grid; grid-template-columns:repeat(var(--question-count,20),minmax(5px,1fr)); gap:4px; flex:1; min-width:80px; }
-.fd-question-session .fp-progress-segments button { height:5px; min-width:0; padding:0; border:0; border-radius:4px; background:#ffffff24; }
-.fd-question-session .fp-progress-segments button.is-current { background:#c7a052; animation:segnow 1.2s ease-in-out infinite; }
-.fd-question-session .fp-progress-segments button.is-correct { background:#7fd6a4; }
-.fd-question-session .fp-progress-segments button.is-wrong { background:#f0a08c; }
+.fd-question-session .fp-progress-title { flex:none; max-width:35%; overflow:hidden; text-overflow:ellipsis; font:9px "JetBrains Mono",monospace; letter-spacing:.2em; color:#c7a052; white-space:nowrap; }
+.fd-question-session .fp-progress-segments { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(20px,1fr); align-items:center;
+  gap:4px; flex:1; min-width:0; height:28px; overflow-x:auto; overflow-y:hidden;
+  overscroll-behavior-x:contain; scrollbar-width:none;
+}
+.fd-question-session .fp-progress-segments::-webkit-scrollbar { display:none; }
+.fd-question-session .fp-progress-segments button { height:25px; box-sizing:border-box; min-width:0; padding:0; border:solid transparent; border-width:10px 0; background-color:#ffffff24; background-clip:padding-box; }
+.fd-question-session .fp-progress-segments button.is-current { background-color:#c7a052; animation:segnow 1.2s ease-in-out infinite; }
+.fd-question-session .fp-progress-segments button.is-correct { background-color:#7fd6a4; }
+.fd-question-session .fp-progress-segments button.is-wrong { background-color:#f0a08c; }
 .fd-question-session .fp-progress-count { font:700 11px "JetBrains Mono",monospace; white-space:nowrap; }
 .fd-question-session .fp-progress-chip { height:32px; display:inline-flex; align-items:center; padding:0 11px; border:1px solid #ffffff28; border-radius:4px; font:700 10px "JetBrains Mono",monospace; color:#d5deec; white-space:nowrap; }
 .fd-question-session .fp-progress-chip.is-combo { color:#e3c98a; border-color:#c7a05266; background:#c7a0520d; }
@@ -2941,7 +2945,7 @@ html[data-motion="reduced"] .fd-shell *::after {
   .fd-question-session { height:auto; min-height:100dvh; overflow:auto; }
   .fd-question-session .fp-question-topbar { height:64px!important; min-height:64px!important; padding:0 12px!important; }
   .fd-question-session .fp-question-progress { height:auto; min-height:52px; padding:8px 12px!important; gap:8px; flex-wrap:wrap; }
-  .fd-question-session .fp-progress-title { width:calc(100% - 90px); overflow:hidden; text-overflow:ellipsis; }.fd-question-session .fp-progress-segments { order:5; width:100%; flex-basis:100%; }.fd-question-session .fp-progress-chip { display:none; }
+  .fd-question-session .fp-progress-title { max-width:none; width:calc(100% - 100px); overflow:hidden; text-overflow:ellipsis; }.fd-question-session .fp-progress-segments { order:5; width:100%; flex-basis:100%; }.fd-question-session .fp-progress-chip { display:none; }
   .fd-question-session .fp-quiz-area { padding:14px 14px 72px!important; overflow:visible!important; }
   .fd-question-session .fp-quiz-primary { display:flex; flex-direction:column; gap:14px; }
   .fd-question-session .fp-question-rail { width:100%; display:grid; grid-template-columns:repeat(3,1fr); order:2; }.fd-question-session .fp-question-figure { grid-column:1/-1; min-height:190px; }.fd-question-session .fp-question-rail > button { display:flex; justify-content:center; padding:8px; }.fd-question-session .fp-question-rail > button span { display:none; }
