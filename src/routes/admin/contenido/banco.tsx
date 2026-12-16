@@ -2,6 +2,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/fp-icon";
+import { Enero2027Import } from "@/components/admin/Enero2027Import";
+import { E190_ENERO_2027, E190_ENERO_2027_TITULO } from "@/lib/store/aeromexico-meta";
 import { AdminShell, Flash, useFlash } from "@/components/admin/AdminShell";
 import {
   Button,
@@ -63,6 +65,7 @@ import {
 /** Nombre legible del manual ("ATP", "Jeppesen", "Handbook"...). */
 function fuenteLabel(code?: string): string {
   if (!code) return "";
+  if (code === E190_ENERO_2027) return E190_ENERO_2027_TITULO;
   if (code === "LAOF") return "Guía oficial Línea Aérea";
   return LINEA_AEREA_QUIZZES.find((q) => q.code === code)?.titulo ?? code;
 }
@@ -705,6 +708,7 @@ function AdminBancoPage() {
       />
 
       <div className="adm-stack">
+        <Enero2027Import />
         {/* Resultado de importación */}
         {importResult && (
           <Notice
