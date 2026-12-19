@@ -33,3 +33,12 @@ export function b737Illustration(fuente?: string, detail?: B737Evidence) {
     ? B737_EXAMPLE_PATH
     : undefined;
 }
+
+/** Route progress remains distinct even if data predates an attempt title. */
+export function isB737Attempt(attempt: {
+  titulo?: string;
+  answers?: readonly { fuente?: string }[];
+}) {
+  return attempt.titulo === B737_TITLE ||
+    (!!attempt.answers?.length && attempt.answers.every((answer) => answer.fuente === B737_DIC_2026));
+}

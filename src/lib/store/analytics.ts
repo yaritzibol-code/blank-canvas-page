@@ -5,6 +5,7 @@
  */
 import { isExpiredTrial } from "@/lib/access";
 import { MATERIAS_DEF } from "./materias";
+import { B737_TITLE, isB737Attempt } from "./b737-meta";
 import { LINEA_AEREA_OFICIAL, LINEA_AEREA_QUIZZES } from "./linea-aerea-meta";
 import { SUBJECT_TEMAS } from "@/modules/data/registry";
 import {
@@ -71,7 +72,7 @@ export function materiaPerformance(userId: string, period: Period = "todo"): Mat
     acc[slug].t += t;
   };
   getQuizAttempts(userId)
-    .filter((a) => inPeriod(a.date, since))
+    .filter((a) => inPeriod(a.date, since) && !isB737Attempt(a))
     .forEach((a) => Object.entries(a.porMateria).forEach(([m, v]) => add(m, v.correct, v.total)));
   getSimAttempts(userId)
     .filter((a) => inPeriod(a.date, since))
@@ -103,6 +104,7 @@ const LA_TITULOS = new Map<string, { name: string; icon: string }>([
     (q) => [q.titulo, { name: q.titulo, icon: q.icon }] as [string, { name: string; icon: string }],
   ),
   [LINEA_AEREA_OFICIAL.titulo, { name: "Guía oficial Embraer 190", icon: "target" }],
+  [B737_TITLE, { name: B737_TITLE, icon: "target" }],
 ]);
 
 
@@ -128,9 +130,10 @@ export function progresoPorRuta(
   };
 
   attempts.forEach((a) => {
-    if (a.titulo && LA_TITULOS.has(a.titulo)) {
-      const prev = laAcc.get(a.titulo) ?? { c: 0, t: 0 };
-      laAcc.set(a.titulo, { c: prev.c + a.correct, t: prev.t + a.total });
+    const titulo = isB737Attempt(a) ? B737_TITLE : a.titulo;
+    if (titulo && LA_TITULOS.has(titulo)) {
+      const prev = laAcc.get(titulo) ?? { c: 0, t: 0 };
+      laAcc.set(titulo, { c: prev.c + a.correct, t: prev.t + a.total });
       return;
     }
     Object.entries(a.porMateria).forEach(([m, v]) => addCiaac(m, v.correct, v.total));
