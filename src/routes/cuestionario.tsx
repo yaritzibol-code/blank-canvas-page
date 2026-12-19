@@ -1,4 +1,4 @@
-import { B737_DIC_2026, B737_EXAMPLE_PATH, B737_TITLE, b737Available } from "@/lib/store/b737-meta";
+import { B737_DIC_2026, B737_TITLE, b737Available, b737Illustration } from "@/lib/store/b737-meta";
 import { useBankCounts } from "@/hooks/use-bank-counts";
 import { QuestionFrame } from "@/components/flightdeck/QuestionFrame";
 import { QuizResults, type MateriaResult } from "@/components/flightdeck/QuizResults";
@@ -1501,14 +1501,15 @@ function CuestionarioPage() {
               />
             </div>
 
+            {b737Illustration(currentQ.fuente, currentQ.b737Evidence) && (
+              <figure className="fp-question-featured-figure">
+                <img src={b737Illustration(currentQ.fuente, currentQ.b737Evidence)}
+                  alt="Señal ilustrativa de pista" className="max-h-64 max-w-full" />
+                <figcaption>Ilustración de práctica, no figura original de ASPA.</figcaption>
+              </figure>
+            )}
             {!!currentQ.imagenes?.length && (
               <figure className="fp-question-featured-figure">
-                {currentQ.fuente === B737_DIC_2026 &&
-                  currentQ.b737Evidence?.assetsBeforeAnswer?.includes("assets/b737-027-ejemplo.svg") && (
-                  <figure><img src={B737_EXAMPLE_PATH} alt="Señal ilustrativa de pista" className="max-h-64 max-w-full" />
-                    <figcaption>Ilustración de práctica, no figura original de ASPA.</figcaption>
-                  </figure>
-                )}
                 <QuestionImages files={currentQ.imagenes} fuente={currentQ.fuente} fallbackSrc={knowledgeQuestionImage} />
                 <figcaption>FIGURA 1 · MATERIAL DE ESTUDIO</figcaption>
               </figure>
@@ -1662,6 +1663,9 @@ function CuestionarioPage() {
                 )}
                 {currentQ.fuente === B737_DIC_2026 && currentQ.b737Evidence?.evidence && (
                   <div className="mt-3 text-sm">
+                    <p className="font-semibold">
+                      {currentQ.b737Evidence.evidence.authority} · {currentQ.b737Evidence.evidence.locator}
+                    </p>
                     <p>{currentQ.b737Evidence.evidence.excerpt}</p>
                     {/^(https:\/\/)/i.test(currentQ.b737Evidence.evidence.url) && (
                       <a className="underline" href={currentQ.b737Evidence.evidence.url}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { B737_DIC_2026, b737Available, b737ScopeMatches } from "../src/lib/store/b737-meta.ts";
+import { B737_DIC_2026, b737Available, b737ScopeMatches, b737Illustration, B737_EXAMPLE_PATH } from "../src/lib/store/b737-meta.ts";
 
 test("only the full published B737 cohort enables entry; E190 cannot count", () => {
   const other = { fuente: "FP_E190_2027", total: 460 };
@@ -25,5 +25,17 @@ test("warm-cache B737 does not enter legacy or simulator pools and resume is sou
   assert.match(quiz, /getPublishedQuestions\(undefined, search.fuente\)/);
   assert.match(quiz, /search.fuente !== B737_DIC_2026 \|\| q.fuente === B737_DIC_2026/);
   assert.match(quiz, /options: q.options.map/);
-  assert.match(quiz, /assetsBeforeAnswer\?\.includes\("assets\/b737-027-ejemplo.svg"\)/);
+});
+
+test("B737 figure renders before answering even without legacy images", () => {
+  const evidence = {
+    evidence: { authority: "FAA", locator: "Illustration", url: "https://www.faa.gov/" },
+    assetsBeforeAnswer: ["assets/b737-027-ejemplo.svg"], assetsAfterAnswer: [],
+  };
+  assert.equal(b737Illustration(B737_DIC_2026, evidence), B737_EXAMPLE_PATH);
+  assert.equal(b737Illustration("LAOF", evidence), undefined);
+  assert.equal(b737Illustration(B737_DIC_2026, {...evidence, assetsBeforeAnswer: [], assetsAfterAnswer: evidence.assetsBeforeAnswer}), undefined);
+  const quiz = readFileSync(new URL("../src/routes/cuestionario.tsx", import.meta.url), "utf8");
+  assert.match(quiz, /\{b737Illustration\(currentQ.fuente, currentQ.b737Evidence\) && \(\s*<figure[^>]*>[\s\S]*?<\/figure>\s*\)\}\s*\{!!currentQ.imagenes/);
+  assert.match(quiz, /function B737Gate\(\)[\s\S]*?if \(!b737Available\(counts\)\)[\s\S]*?return <CuestionarioPage/);
 });
