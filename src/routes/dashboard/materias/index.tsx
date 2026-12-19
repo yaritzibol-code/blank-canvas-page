@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
+import { b737ScopeMatches } from "@/lib/store/b737-meta";
 import { SUBJECT_TEMAS } from "@/modules/data/registry";
 import {
   MATERIAS_DEF,
@@ -64,7 +65,9 @@ function MateriasIndex() {
   const user = useSessionUser();
   const counts = useBankCounts();
   const porMateria = new Map<string, number>();
-  counts.forEach((c) => porMateria.set(c.materia, (porMateria.get(c.materia) ?? 0) + Number(c.total)));
+  counts.filter((c) => b737ScopeMatches(c.fuente)).forEach((c) => {
+    porMateria.set(c.materia, (porMateria.get(c.materia) ?? 0) + Number(c.total));
+  });
 
 
   const subjects = useStore<Subject[]>(() => {
