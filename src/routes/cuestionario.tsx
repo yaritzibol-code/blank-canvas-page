@@ -1,3 +1,5 @@
+import { B737_DIC_2026, B737_TITLE, b737Available, b737Illustration } from "@/lib/store/b737-meta";
+import { useBankCounts } from "@/hooks/use-bank-counts";
 import { QuestionFrame } from "@/components/flightdeck/QuestionFrame";
 import { QuizResults, type MateriaResult } from "@/components/flightdeck/QuizResults";
 import { QuizReview } from "@/components/flightdeck/QuizReview";
@@ -52,7 +54,7 @@ import {
 } from "@/lib/store/linea-aerea-meta";
 
 export const Route = createFileRoute("/cuestionario")({
-  component: () => <QuestionFrame><CuestionarioPage/></QuestionFrame>,
+  component: QuizEntry,
   validateSearch: (
     search: Record<string, unknown>,
   ): { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico" } => {
@@ -100,6 +102,7 @@ interface Question {
   /** Manual de origen: define el bucket de figuras (ATP / Jeppesen). */
   fuente?: string;
   eneroEvidence?: BankQuestion["eneroEvidence"];
+  b737Evidence?: BankQuestion["b737Evidence"];
   capitulo?: number;
   capituloTitulo?: string;
   seccion?: string;
@@ -212,6 +215,7 @@ function toLocalQ(q: BankQuestion): Question {
     imagenes: q.imagenes,
     fuente: q.fuente,
     eneroEvidence: q.eneroEvidence,
+    b737Evidence: q.b737Evidence,
     capitulo: q.capitulo,
     capituloTitulo: q.capituloTitulo,
     seccion: q.seccion,
@@ -266,6 +270,25 @@ function ProgressStrip({ current, label, children }: {
   }, [current]);
 
   return <span ref={ref} className="fp-progress-segments" role="group" aria-label={label}>{children}</span>;
+}
+
+function QuizEntry() {
+  const search = Route.useSearch();
+  const isB737 = search.fuente === B737_DIC_2026;
+  const { ready } = useRequireAuth();
+  return <QuestionFrame>{isB737 ? (ready ? <B737Gate /> : null) : <CuestionarioPage />}</QuestionFrame>;
+}
+
+function B737Gate() {
+  const counts = useBankCounts();
+  if (!b737Available(counts)) {
+    return <div role="status" className="mx-auto max-w-xl p-6">
+      <h1>{B737_TITLE}</h1>
+      <p>La práctica aún no está disponible.</p>
+      <Link to="/dashboard/linea-aerea">Volver a Línea aérea</Link>
+    </div>;
+  }
+  return <CuestionarioPage />;
 }
 
 function CuestionarioPage() {
@@ -359,7 +382,7 @@ function CuestionarioPage() {
     ? "/dashboard/aeromexico"
     : search.banco === "la" || search.fuente ? "/dashboard/linea-aerea" : "/dashboard/banco";
   /** Nombre para el historial cuando la sesión es de Línea Aérea. */
-  const quizTitulo = search.fuente === E190_ENERO_2027
+  const quizTitulo = search.fuente === B737_DIC_2026 ? B737_TITLE : search.fuente === E190_ENERO_2027
     ? E190_ENERO_2027_TITULO
     : search.fuente
     ? LINEA_AEREA_QUIZZES.find((q) => q.code === search.fuente)?.titulo
@@ -475,7 +498,7 @@ function CuestionarioPage() {
       const codes = splitCodes(search.fuentes);
       const allowed = new Set(laPoolFuentes(search.fuente, search.modo, codes));
       fullPool = basicaPool(
-        getPublishedQuestions().filter((q) => !!q.fuente && allowed.has(q.fuente)),
+        getPublishedQuestions(undefined, search.fuente).filter((q) => !!q.fuente && allowed.has(q.fuente)),
         basicaPoolGroup,
       );
     } else if (search.fuente) {
@@ -486,7 +509,7 @@ function CuestionarioPage() {
         : [];
       const parts = search.parts ? search.parts.split("|").filter(Boolean) : [];
       // `sinHeli` (casilla del selector ATP): fuera los reactivos de helicóptero.
-      const all = getPublishedQuestions().filter(
+      const all = getPublishedQuestions(undefined, search.fuente).filter(
         (q) =>
           q.fuente === search.fuente &&
           (parts.length > 0
@@ -535,7 +558,9 @@ function CuestionarioPage() {
     if (snap && snap.qIds.length > 0) {
       await ensureQuestionsByIds(snap.qIds);
       if (!alive) return;
-      const byId = new Map(getPublishedQuestions().map((q) => [q.id, q]));
+      const byId = new Map(getPublishedQuestions(undefined, search.fuente)
+        .filter((q) => search.fuente !== B737_DIC_2026 || q.fuente === B737_DIC_2026)
+        .map((q) => [q.id, q]));
       const restored = snap.qIds.map((id) => byId.get(id)).filter((q): q is BankQuestion => !!q);
       if (restored.length === snap.qIds.length) {
         setPool(fullPool);
@@ -1476,6 +1501,13 @@ function CuestionarioPage() {
               />
             </div>
 
+            {b737Illustration(currentQ.fuente, currentQ.b737Evidence) && (
+              <figure className="fp-question-featured-figure">
+                <img src={b737Illustration(currentQ.fuente, currentQ.b737Evidence)}
+                  alt="Señal ilustrativa de pista" className="max-h-64 max-w-full" />
+                <figcaption>Ilustración de práctica, no figura original de ASPA.</figcaption>
+              </figure>
+            )}
             {!!currentQ.imagenes?.length && (
               <figure className="fp-question-featured-figure">
                 <QuestionImages files={currentQ.imagenes} fuente={currentQ.fuente} fallbackSrc={knowledgeQuestionImage} />
@@ -1628,6 +1660,20 @@ function CuestionarioPage() {
                 >
                   <Icon n="book" size={13} /> {currentQ.feedback.cite}
                 </span>
+                )}
+                {currentQ.fuente === B737_DIC_2026 && currentQ.b737Evidence?.evidence && (
+                  <div className="mt-3 text-sm">
+                    <p className="font-semibold">
+                      {currentQ.b737Evidence.evidence.authority} · {currentQ.b737Evidence.evidence.locator}
+                    </p>
+                    <p>{currentQ.b737Evidence.evidence.excerpt}</p>
+                    {/^(https:\/\/)/i.test(currentQ.b737Evidence.evidence.url) && (
+                      <a className="underline" href={currentQ.b737Evidence.evidence.url}
+                        target="_blank" rel="noopener noreferrer">
+                        Consultar referencia primaria ↗
+                      </a>
+                    )}
+                  </div>
                 )}
                 {currentQ.fuente === E190_ENERO_2027 && currentQ.eneroEvidence && (
                   <E190Feedback evidence={currentQ.eneroEvidence} />
