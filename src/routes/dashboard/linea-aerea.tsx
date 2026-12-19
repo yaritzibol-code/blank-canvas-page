@@ -1,3 +1,4 @@
+import { b737Available, B737_DIC_2026, B737_TITLE, B737_TOTAL } from "@/lib/store/b737-meta";
 /**
  * Módulo "Línea Aérea": tablero de estudio para la convocatoria de Primer
  * Oficial (Embraer 190 — Aeroméxico Connect / ASPA de México).
@@ -963,6 +964,7 @@ const CHAPTER_BANKS: Record<string, { chapters: AtpChapter[]; total: number }> =
 );
 
 function QuizCards() {
+  const navigate = useNavigate();
   const [selectedSource, setSelectedSource] = useState("ATP");
   const covers: Record<string, string> = {
     ATP: "fuente-ATP.webp",
@@ -1048,6 +1050,24 @@ function QuizCards() {
           ]}
           onStart={() => setPicker("OFICIAL")}
           ctaLabel="Elegir preguntas →"
+        />
+
+        <QuizCard
+          dark
+          cover="/flightdeck/foto-piloto-cabina.webp"
+          badge="Práctica independiente"
+          icon="target"
+          titulo={B737_TITLE}
+          descripcion="Prepárate para el temario del B737 NG/MAX. No es una clave oficial de ASPA."
+          features={[
+            `${B737_TOTAL} reactivos revisados con explicaciones y referencias`,
+            "El avance se guarda aparte de las demás guías",
+          ]}
+          onStart={() => {
+            if (b737Available(counts)) void navigate({ to: "/cuestionario", search: { fuente: B737_DIC_2026, qty: 50 } });
+          }}
+          disabled={!b737Available(counts)}
+          ctaLabel={b737Available(counts) ? "Practicar Boeing 737 →" : "Práctica aún no disponible"}
         />
 
         {/* Un cuestionario por manual del curso */}

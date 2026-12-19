@@ -1,3 +1,4 @@
+import type { B737Evidence } from "./b737-meta";
 /** Modelos canónicos de FlightPath (PRD v1.0). */
 
 export type PlanTier = "basica" | "paga";
@@ -106,6 +107,7 @@ export interface BankQuestion {
   /** Tema de la edición Enero 2027 (se conserva del banco canónico). */
   tema?: string;
   /** Evidencia de Enero 2027: se renderiza solo tras responder. */
+  b737Evidence?: B737Evidence;
   eneroEvidence?: { manual: string; pdfPage: number; excerpt?: string; figures: string[] };
   /** Título del capítulo, para mostrarlo en la UI. */
   capituloTitulo?: string;

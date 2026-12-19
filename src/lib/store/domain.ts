@@ -1,3 +1,4 @@
+import { b737ScopeMatches } from "./b737-meta";
 /**
  * Operaciones de dominio: progreso, intentos, bitácora, recordatorios,
  * reportes, banco de preguntas, contenido y configuración interna.
@@ -94,9 +95,9 @@ export function getQuestions(): BankQuestion[] {
   return read<BankQuestion[]>("questions", []);
 }
 
-export function getPublishedQuestions(materia?: string): BankQuestion[] {
+export function getPublishedQuestions(materia?: string, dedicatedSource?: string): BankQuestion[] {
   return getQuestions().filter(
-    (q) => q.status === "publicada" && (!materia || q.materia === materia),
+    (q) => q.status === "publicada" && b737ScopeMatches(q.fuente, dedicatedSource) && (!materia || q.materia === materia),
   );
 }
 
