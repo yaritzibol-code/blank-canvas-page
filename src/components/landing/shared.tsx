@@ -568,12 +568,52 @@ export function PlaneField({ count = 20, color = "26,35,64" }: { count?: number;
    ═══════════════════════════════════════════════════════════════════ */
 
 const NAV_LINKS = [
-  { label: "Home", href: "/" },
-  { label: "CIAAC", href: "/ciaac" },
-  // La convocatoria E190 vive dentro de la ruta de línea aérea.
-  { label: "Línea Aérea", href: "/convocatoria-aeromexico" },
   { label: "Precios", href: "/precios" },
   { label: "Blog", href: "/blog" },
+];
+
+/**
+ * Menú público: todas las páginas fuera de la app quedan a un clic desde
+ * cualquier otra. Si agregas una ruta pública, agrégala aquí (y al sitemap).
+ */
+const NAV_GROUPS: { label: string; items: { t: string; d?: string; href: string }[] }[] = [
+  {
+    label: "Exámenes",
+    items: [
+      { t: "Examen CIAAC", d: "Piloto Aviador Comercial", href: "/ciaac" },
+      { t: "Convocatoria Boeing 737", d: "Examen teórico de ASPA", href: "/convocatoria-boeing-737" },
+      { t: "Convocatoria Embraer 190 2027", d: "Temario y banco de práctica", href: "/convocatoria-embraer-190-2027" },
+      { t: "Prueba AON para pilotos", d: "Simulador en español", href: "/prueba-aon-pilotos" },
+      { t: "Examen RTARI", d: "Entrevista en inglés", href: "/examen-rtari" },
+      { t: "Examen COMPASS", d: "Aptitudes de piloto", href: "/examen-compass" },
+      { t: "Convocatoria Aeroméxico", d: "El proceso completo", href: "/convocatoria-aeromexico" },
+      { t: "Temario de línea aérea", d: "Una guía por fuente", href: "/linea-aerea" },
+    ],
+  },
+  {
+    label: "Plataforma",
+    items: [
+      { t: "Módulo CIAAC", d: "Así se ve por dentro", href: "/modulos/ciaac" },
+      { t: "Módulo de línea aérea", d: "Bancos de convocatoria", href: "/modulos/linea-aerea" },
+      { t: "Entrevista RTARI por voz", d: "Sinodal con IA", href: "/modulos/rtari" },
+      { t: "Entrenador de aptitudes", d: "Ejercicios tipo COMPASS", href: "/modulos/compass" },
+      { t: "Biblioteca y análisis", d: "Manuales y tu avance", href: "/modulos/biblioteca" },
+      { t: "Simulador CIAAC", d: "310 preguntas, 5 horas", href: "/simulador-ciaac" },
+      { t: "Banco de preguntas CIAAC", d: "2,800+ con explicación", href: "/banco-de-preguntas-ciaac" },
+    ],
+  },
+  {
+    label: "Recursos",
+    items: [
+      { t: "Centro de respuestas", d: "Las dudas más buscadas", href: "/respuestas" },
+      { t: "Calculadora de estudio", d: "Tu plan de horas por materia", href: "/calculadora-ciaac" },
+      { t: "Convocatoria CIAAC 2026", d: "Fechas y cómo prepararte", href: "/convocatoria-ciaac-2026" },
+      { t: "¿Cómo elegir plataforma para el CIAAC?", href: "/mejor-plataforma-ciaac" },
+      { t: "¿Y para la convocatoria de Aeroméxico?", href: "/mejor-plataforma-convocatoria-aeromexico" },
+      { t: "Preguntas frecuentes", href: "/faq" },
+      { t: "Sobre FlightPath", href: "/sobre-flightpath" },
+    ],
+  },
 ];
 
 /** Secciones de la home: en móvil el menú también sirve para saltar a ellas. */
@@ -617,7 +657,27 @@ export function Nav() {
       <div className="mx-auto max-w-[1248px] px-5 sm:px-6 h-[72px] lg:h-[84px] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="min-w-0 flex items-center gap-6 lg:gap-8">
           <Logo light />
-          <nav className="hidden lg:flex items-center gap-8 text-[14px] font-medium text-ink/65">
+          <nav aria-label="Principal" className="hidden lg:flex items-center gap-7 text-[14px] font-medium text-ink/65">
+            {NAV_GROUPS.map((g) => (
+              <div key={g.label} className="relative group">
+                <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1.5 h-11 hover:text-ink transition-colors">
+                  {g.label}
+                  <span aria-hidden="true" className="text-[10px] opacity-60">▾</span>
+                </button>
+                <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full pt-2 z-50">
+                  <ul className="w-[320px] m-0 p-2 list-none rounded-2xl border border-ink/10 bg-white shadow-card">
+                    {g.items.map((it) => (
+                      <li key={it.href}>
+                        <a href={it.href} className="block rounded-xl px-3.5 py-2.5 hover:bg-ink/5 transition-colors">
+                          <span className="block text-[14px] font-semibold text-ink">{it.t}</span>
+                          {it.d ? <span className="block text-[12.5px] font-normal text-ink/55">{it.d}</span> : null}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ))}
             {NAV_LINKS.map((x) => (
               <a key={x.label} href={x.href} className="hover:text-ink transition-colors">
                 {x.label}
@@ -695,8 +755,28 @@ export function Nav() {
               </button>
             </div>
             <nav className="mx-auto max-w-[1240px] px-4 sm:px-6 py-4 flex flex-col">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-ink/40 mb-1">
-                Páginas
+              {NAV_GROUPS.map((g, gi) => (
+                <div key={g.label} className="flex flex-col">
+                  <p className={`text-[11px] font-bold uppercase tracking-wider text-ink/40 mb-1 ${gi ? "mt-5" : ""}`}>
+                    {g.label}
+                  </p>
+                  {g.items.map((it) => (
+                    <a
+                      key={it.href}
+                      href={it.href}
+                      onClick={() => setOpen(false)}
+                      className="min-h-[48px] py-3 flex items-center justify-between text-[15px] font-semibold text-ink/85 border-b border-ink/5"
+                    >
+                      {it.t}
+                      <span aria-hidden="true" className="text-ink/30">
+                        ›
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              ))}
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink/40 mt-5 mb-1">
+                Más
               </p>
               {NAV_LINKS.map((x) => (
                 <a
@@ -786,7 +866,7 @@ export function Footer() {
                 { t: "Funciones", href: "/#funciones" },
                 { t: "Simulador", href: "/#simulador" },
                 { t: "Tutor IA", href: "/#yaris" },
-                { t: "Precios", href: "/#precios" },
+                { t: "Precios", href: "/precios" },
               ],
             },
             {
@@ -806,6 +886,9 @@ export function Footer() {
                 { t: "Examen RTARI — entrevista en inglés", href: "/examen-rtari" },
                 { t: "Examen COMPASS — aptitudes de piloto", href: "/examen-compass" },
                 { t: "¿Cómo elegir plataforma?", href: "/mejor-plataforma-ciaac" },
+                { t: "Simulador CIAAC", href: "/simulador-ciaac" },
+                { t: "Banco de preguntas CIAAC", href: "/banco-de-preguntas-ciaac" },
+                { t: "Módulos de la plataforma", href: "/modulos/ciaac" },
                 { t: "AFAC (sitio oficial)", href: "https://www.gob.mx/afac", ext: true },
               ],
             },

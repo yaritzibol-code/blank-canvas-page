@@ -845,7 +845,7 @@ export function ReferenceHome({
                     <span className="rd-60">{"Análisis por materia"}</span>
                     <span className="rd-60">{"Pathy y Yaris"}</span>
                   </div>
-                  <a className="card-link rd-61" href="/dashboard/biblioteca">
+                  <a className="card-link rd-61" href="/modulos/biblioteca">
                     {"Más información "}
                     <svg
                       className="more-arrow rd-25"
@@ -1558,6 +1558,18 @@ export function ReferenceHome({
                   </a>
                   <a className="footlink" href="/convocatoria-aeromexico">
                     {"Convocatoria Aeroméxico · Embraer 190"}
+                  </a>
+                  <a className="footlink" href="/convocatoria-boeing-737">
+                    {"Convocatoria Boeing 737 · examen teórico"}
+                  </a>
+                  <a className="footlink" href="/convocatoria-embraer-190-2027">
+                    {"Convocatoria Embraer 190 2027 · temario"}
+                  </a>
+                  <a className="footlink" href="/prueba-aon-pilotos">
+                    {"Prueba AON para pilotos · simulador"}
+                  </a>
+                  <a className="footlink" href="/precios">
+                    {"Precios"}
                   </a>
                   <a className="footlink" href="/faq">
                     {"Preguntas frecuentes"}
