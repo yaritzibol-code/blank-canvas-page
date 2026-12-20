@@ -16,7 +16,9 @@ import { Route as BlogRouteImport } from './routes/blog'
 import { Route as CalculadoraCiaacRouteImport } from './routes/calculadora-ciaac'
 import { Route as CiaacRouteImport } from './routes/ciaac'
 import { Route as ConvocatoriaAeromexicoRouteImport } from './routes/convocatoria-aeromexico'
+import { Route as ConvocatoriaBoeing737RouteImport } from './routes/convocatoria-boeing-737'
 import { Route as ConvocatoriaCiaac2026RouteImport } from './routes/convocatoria-ciaac-2026'
+import { Route as ConvocatoriaEmbraer1902027RouteImport } from './routes/convocatoria-embraer-190-2027'
 import { Route as CuestionarioRouteImport } from './routes/cuestionario'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ExamenCompassRouteImport } from './routes/examen-compass'
@@ -30,6 +32,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MejorPlataformaCiaacRouteImport } from './routes/mejor-plataforma-ciaac'
 import { Route as MejorPlataformaConvocatoriaAeromexicoRouteImport } from './routes/mejor-plataforma-convocatoria-aeromexico'
 import { Route as PreciosRouteImport } from './routes/precios'
+import { Route as PruebaAonPilotosRouteImport } from './routes/prueba-aon-pilotos'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RespuestasRouteImport } from './routes/respuestas'
@@ -171,11 +174,22 @@ const ConvocatoriaAeromexicoRoute = ConvocatoriaAeromexicoRouteImport.update({
   path: '/convocatoria-aeromexico',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConvocatoriaBoeing737Route = ConvocatoriaBoeing737RouteImport.update({
+  id: '/convocatoria-boeing-737',
+  path: '/convocatoria-boeing-737',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConvocatoriaCiaac2026Route = ConvocatoriaCiaac2026RouteImport.update({
   id: '/convocatoria-ciaac-2026',
   path: '/convocatoria-ciaac-2026',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConvocatoriaEmbraer1902027Route =
+  ConvocatoriaEmbraer1902027RouteImport.update({
+    id: '/convocatoria-embraer-190-2027',
+    path: '/convocatoria-embraer-190-2027',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CuestionarioRoute = CuestionarioRouteImport.update({
   id: '/cuestionario',
   path: '/cuestionario',
@@ -240,6 +254,11 @@ const MejorPlataformaConvocatoriaAeromexicoRoute =
 const PreciosRoute = PreciosRouteImport.update({
   id: '/precios',
   path: '/precios',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PruebaAonPilotosRoute = PruebaAonPilotosRouteImport.update({
+  id: '/prueba-aon-pilotos',
+  path: '/prueba-aon-pilotos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -792,7 +811,9 @@ export interface FileRoutesByFullPath {
   '/calculadora-ciaac': typeof CalculadoraCiaacRoute
   '/ciaac': typeof CiaacRoute
   '/convocatoria-aeromexico': typeof ConvocatoriaAeromexicoRoute
+  '/convocatoria-boeing-737': typeof ConvocatoriaBoeing737Route
   '/convocatoria-ciaac-2026': typeof ConvocatoriaCiaac2026Route
+  '/convocatoria-embraer-190-2027': typeof ConvocatoriaEmbraer1902027Route
   '/cuestionario': typeof CuestionarioRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/examen-compass': typeof ExamenCompassRoute
@@ -806,6 +827,7 @@ export interface FileRoutesByFullPath {
   '/mejor-plataforma-ciaac': typeof MejorPlataformaCiaacRoute
   '/mejor-plataforma-convocatoria-aeromexico': typeof MejorPlataformaConvocatoriaAeromexicoRoute
   '/precios': typeof PreciosRoute
+  '/prueba-aon-pilotos': typeof PruebaAonPilotosRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/respuestas': typeof RespuestasRoute
@@ -919,7 +941,9 @@ export interface FileRoutesByTo {
   '/calculadora-ciaac': typeof CalculadoraCiaacRoute
   '/ciaac': typeof CiaacRoute
   '/convocatoria-aeromexico': typeof ConvocatoriaAeromexicoRoute
+  '/convocatoria-boeing-737': typeof ConvocatoriaBoeing737Route
   '/convocatoria-ciaac-2026': typeof ConvocatoriaCiaac2026Route
+  '/convocatoria-embraer-190-2027': typeof ConvocatoriaEmbraer1902027Route
   '/cuestionario': typeof CuestionarioRoute
   '/examen-compass': typeof ExamenCompassRoute
   '/examen-rtari': typeof ExamenRtariRoute
@@ -932,6 +956,7 @@ export interface FileRoutesByTo {
   '/mejor-plataforma-ciaac': typeof MejorPlataformaCiaacRoute
   '/mejor-plataforma-convocatoria-aeromexico': typeof MejorPlataformaConvocatoriaAeromexicoRoute
   '/precios': typeof PreciosRoute
+  '/prueba-aon-pilotos': typeof PruebaAonPilotosRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/respuestas': typeof RespuestasRoute
@@ -1039,7 +1064,9 @@ export interface FileRoutesById {
   '/calculadora-ciaac': typeof CalculadoraCiaacRoute
   '/ciaac': typeof CiaacRoute
   '/convocatoria-aeromexico': typeof ConvocatoriaAeromexicoRoute
+  '/convocatoria-boeing-737': typeof ConvocatoriaBoeing737Route
   '/convocatoria-ciaac-2026': typeof ConvocatoriaCiaac2026Route
+  '/convocatoria-embraer-190-2027': typeof ConvocatoriaEmbraer1902027Route
   '/cuestionario': typeof CuestionarioRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/examen-compass': typeof ExamenCompassRoute
@@ -1053,6 +1080,7 @@ export interface FileRoutesById {
   '/mejor-plataforma-ciaac': typeof MejorPlataformaCiaacRoute
   '/mejor-plataforma-convocatoria-aeromexico': typeof MejorPlataformaConvocatoriaAeromexicoRoute
   '/precios': typeof PreciosRoute
+  '/prueba-aon-pilotos': typeof PruebaAonPilotosRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/respuestas': typeof RespuestasRoute
@@ -1169,7 +1197,9 @@ export interface FileRouteTypes {
     | '/calculadora-ciaac'
     | '/ciaac'
     | '/convocatoria-aeromexico'
+    | '/convocatoria-boeing-737'
     | '/convocatoria-ciaac-2026'
+    | '/convocatoria-embraer-190-2027'
     | '/cuestionario'
     | '/dashboard'
     | '/examen-compass'
@@ -1183,6 +1213,7 @@ export interface FileRouteTypes {
     | '/mejor-plataforma-ciaac'
     | '/mejor-plataforma-convocatoria-aeromexico'
     | '/precios'
+    | '/prueba-aon-pilotos'
     | '/register'
     | '/reset-password'
     | '/respuestas'
@@ -1296,7 +1327,9 @@ export interface FileRouteTypes {
     | '/calculadora-ciaac'
     | '/ciaac'
     | '/convocatoria-aeromexico'
+    | '/convocatoria-boeing-737'
     | '/convocatoria-ciaac-2026'
+    | '/convocatoria-embraer-190-2027'
     | '/cuestionario'
     | '/examen-compass'
     | '/examen-rtari'
@@ -1309,6 +1342,7 @@ export interface FileRouteTypes {
     | '/mejor-plataforma-ciaac'
     | '/mejor-plataforma-convocatoria-aeromexico'
     | '/precios'
+    | '/prueba-aon-pilotos'
     | '/register'
     | '/reset-password'
     | '/respuestas'
@@ -1415,7 +1449,9 @@ export interface FileRouteTypes {
     | '/calculadora-ciaac'
     | '/ciaac'
     | '/convocatoria-aeromexico'
+    | '/convocatoria-boeing-737'
     | '/convocatoria-ciaac-2026'
+    | '/convocatoria-embraer-190-2027'
     | '/cuestionario'
     | '/dashboard'
     | '/examen-compass'
@@ -1429,6 +1465,7 @@ export interface FileRouteTypes {
     | '/mejor-plataforma-ciaac'
     | '/mejor-plataforma-convocatoria-aeromexico'
     | '/precios'
+    | '/prueba-aon-pilotos'
     | '/register'
     | '/reset-password'
     | '/respuestas'
@@ -1544,7 +1581,9 @@ export interface RootRouteChildren {
   CalculadoraCiaacRoute: typeof CalculadoraCiaacRoute
   CiaacRoute: typeof CiaacRoute
   ConvocatoriaAeromexicoRoute: typeof ConvocatoriaAeromexicoRoute
+  ConvocatoriaBoeing737Route: typeof ConvocatoriaBoeing737Route
   ConvocatoriaCiaac2026Route: typeof ConvocatoriaCiaac2026Route
+  ConvocatoriaEmbraer1902027Route: typeof ConvocatoriaEmbraer1902027Route
   CuestionarioRoute: typeof CuestionarioRoute
   DashboardRoute: typeof DashboardRouteWithChildren
   ExamenCompassRoute: typeof ExamenCompassRoute
@@ -1558,6 +1597,7 @@ export interface RootRouteChildren {
   MejorPlataformaCiaacRoute: typeof MejorPlataformaCiaacRoute
   MejorPlataformaConvocatoriaAeromexicoRoute: typeof MejorPlataformaConvocatoriaAeromexicoRoute
   PreciosRoute: typeof PreciosRoute
+  PruebaAonPilotosRoute: typeof PruebaAonPilotosRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RespuestasRoute: typeof RespuestasRoute
@@ -1638,11 +1678,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConvocatoriaAeromexicoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/convocatoria-boeing-737': {
+      id: '/convocatoria-boeing-737'
+      path: '/convocatoria-boeing-737'
+      fullPath: '/convocatoria-boeing-737'
+      preLoaderRoute: typeof ConvocatoriaBoeing737RouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/convocatoria-ciaac-2026': {
       id: '/convocatoria-ciaac-2026'
       path: '/convocatoria-ciaac-2026'
       fullPath: '/convocatoria-ciaac-2026'
       preLoaderRoute: typeof ConvocatoriaCiaac2026RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/convocatoria-embraer-190-2027': {
+      id: '/convocatoria-embraer-190-2027'
+      path: '/convocatoria-embraer-190-2027'
+      fullPath: '/convocatoria-embraer-190-2027'
+      preLoaderRoute: typeof ConvocatoriaEmbraer1902027RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cuestionario': {
@@ -1734,6 +1788,13 @@ declare module '@tanstack/react-router' {
       path: '/precios'
       fullPath: '/precios'
       preLoaderRoute: typeof PreciosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/prueba-aon-pilotos': {
+      id: '/prueba-aon-pilotos'
+      path: '/prueba-aon-pilotos'
+      fullPath: '/prueba-aon-pilotos'
+      preLoaderRoute: typeof PruebaAonPilotosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -2740,7 +2801,9 @@ const rootRouteChildren: RootRouteChildren = {
   CalculadoraCiaacRoute: CalculadoraCiaacRoute,
   CiaacRoute: CiaacRoute,
   ConvocatoriaAeromexicoRoute: ConvocatoriaAeromexicoRoute,
+  ConvocatoriaBoeing737Route: ConvocatoriaBoeing737Route,
   ConvocatoriaCiaac2026Route: ConvocatoriaCiaac2026Route,
+  ConvocatoriaEmbraer1902027Route: ConvocatoriaEmbraer1902027Route,
   CuestionarioRoute: CuestionarioRoute,
   DashboardRoute: DashboardRouteWithChildren,
   ExamenCompassRoute: ExamenCompassRoute,
@@ -2755,6 +2818,7 @@ const rootRouteChildren: RootRouteChildren = {
   MejorPlataformaConvocatoriaAeromexicoRoute:
     MejorPlataformaConvocatoriaAeromexicoRoute,
   PreciosRoute: PreciosRoute,
+  PruebaAonPilotosRoute: PruebaAonPilotosRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RespuestasRoute: RespuestasRoute,

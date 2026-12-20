@@ -12,6 +12,7 @@ const BASE_URL = "https://flightpath.mx";
 const V1 = "2026-08-06"; // primera ola SEO
 const V2 = "2026-08-09"; // ola AEO/GEO: verticales nuevas + formato snippet
 const V3 = "2026-08-13"; // home + landings de módulo con detalle, pasos y cifras
+const V4 = "2026-12-20"; // landings de convocatoria 737, E190 2027 y prueba AON
 
 interface SitemapEntry {
   path: string;
@@ -29,6 +30,9 @@ export const Route = createFileRoute("/sitemap.xml")({
           { path: "/", changefreq: "weekly", priority: "1.0", lastmod: V3 },
           { path: "/ciaac", changefreq: "weekly", priority: "0.9", lastmod: V2 },
           { path: "/convocatoria-aeromexico", changefreq: "weekly", priority: "0.9", lastmod: V2 },
+          { path: "/convocatoria-boeing-737", changefreq: "weekly", priority: "0.9", lastmod: V4 },
+          { path: "/convocatoria-embraer-190-2027", changefreq: "weekly", priority: "0.9", lastmod: V4 },
+          { path: "/prueba-aon-pilotos", changefreq: "monthly", priority: "0.9", lastmod: V4 },
           { path: "/precios", changefreq: "monthly", priority: "0.8", lastmod: V2 },
           { path: "/calculadora-ciaac", changefreq: "monthly", priority: "0.8", lastmod: V2 },
           { path: "/linea-aerea", changefreq: "weekly", priority: "0.8", lastmod: V2 },

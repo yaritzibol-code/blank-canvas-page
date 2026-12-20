@@ -886,7 +886,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       {
         h2: "¿Se puede 'estudiar' para AON?",
         parrafos: [
-          "Directamente, no: no hay banco de respuestas. Indirectamente, sí — práctica cronometrada regular (que entrena velocidad y tolerancia al reloj), buen descanso y llegar sin la presión del teórico encima.",
+          "No hay banco de respuestas que memorizar, pero el formato sí se practica: FlightPath tiene un simulador de la prueba AON en español con 10 ejercicios que buscan reproducir su formato (cálculo, orientación, multitarea, memoria y razonamiento), sin garantía de exactitud completa porque AON no publica sus reactivos. A eso se suma buen descanso y llegar sin la presión del teórico encima.",
           "Por eso el orden de preparación importa: dominar el temario teórico con anticipación te deja llegar a AON descansado y con el proceso mental ya acostumbrado a evaluaciones con cronómetro.",
         ],
       },
@@ -907,8 +907,8 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       "que-es-la-convocatoria-aspa-aeromexico",
     ],
     paginas: [
+      { label: "Simulador de la prueba AON en español", href: "/prueba-aon-pilotos" },
       { label: "El proceso completo de la convocatoria", href: "/convocatoria-aeromexico" },
-      { label: "Simulacros cronometrados en FlightPath", href: "/simulador-ciaac" },
     ],
     categoria: "Convocatoria de línea aérea",
   },
@@ -924,7 +924,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       {
         h2: "Las tres palancas que sí controlas",
         parrafos: [
-          "Familiaridad con el reloj: semanas de práctica cronometrada — la que sea: simulacros teóricos, ejercicios de cálculo mental, apps de memoria — bajan el costo cognitivo de trabajar contra tiempo.",
+          "Familiaridad con el formato y el reloj: semanas de práctica cronometrada bajan el costo cognitivo de trabajar contra tiempo. Lo más directo es un simulador del formato (FlightPath tiene uno en español con 10 ejercicios que buscan reproducir la prueba AON); también ayudan los simulacros teóricos y el cálculo mental.",
           "Inglés activo: lee y escucha material técnico aeronáutico a diario las semanas previas. Y energía: la batería castiga el cansancio más que la falta de talento; el descanso es parte del entrenamiento.",
         ],
       },
@@ -939,7 +939,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
     faqs: [
       {
         q: "¿Existen simuladores oficiales de AON?",
-        a: "AON es una evaluación propietaria y no publica sus reactivos. Desconfía de quien venda 'las preguntas de AON'; lo entrenable es el tipo de habilidad y el formato cronometrado.",
+        a: "Oficiales, no: AON es una evaluación propietaria y no publica sus reactivos, así que desconfía de quien venda 'las preguntas de AON'. Lo entrenable es el tipo de tarea y el formato cronometrado; para eso FlightPath ofrece un simulador en español con 10 ejercicios que buscan reproducir el formato de la prueba, sin garantía de exactitud completa.",
       },
       {
         q: "¿Cuánto tiempo antes debo empezar a entrenar?",
@@ -952,8 +952,8 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       "que-es-el-examen-teorico-de-aeromexico",
     ],
     paginas: [
+      { label: "Practica los 10 ejercicios tipo AON", href: "/prueba-aon-pilotos" },
       { label: "La convocatoria y sus 4 evaluaciones", href: "/convocatoria-aeromexico" },
-      { label: "Practica con reloj en FlightPath", href: "/simulador-ciaac" },
     ],
     categoria: "Convocatoria de línea aérea",
   },
