@@ -73,7 +73,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Qué es la evaluación AON Aviation Suite y cómo se prepara?",
-    a: "AON Aviation Suite es la batería psicométrica y de aptitudes que aplica Aeroméxico Connect: atención dividida, memoria de trabajo, razonamiento y una prueba de inglés. Se prepara con práctica cronometrada y descanso: en FlightPath entrenas la parte teórica y el manejo del tiempo con simulacros con reloj.",
+    a: "AON Aviation Suite es la batería psicométrica y de aptitudes que aplica Aeroméxico Connect: atención dividida, memoria de trabajo, razonamiento y una prueba de inglés. Se prepara practicando el formato y llegando descansado: FlightPath tiene un simulador de la prueba AON en español con 10 ejercicios que buscan reproducir su formato (sin garantía de exactitud completa, porque AON no publica sus reactivos), además de simulacros con reloj para el teórico.",
   },
   {
     q: "¿Cuántas preguntas de práctica hay para el examen teórico de Primer Oficial Embraer 190?",

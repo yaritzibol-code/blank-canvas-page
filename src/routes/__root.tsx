@@ -177,8 +177,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "@graph": [
             {
               "@type": "Organization",
+              "@id": "https://flightpath.mx/#organization",
               name: "FlightPath",
               url: "https://flightpath.mx",
+              sameAs: ["https://www.instagram.com/flightpath.mx/"],
               logo: `https://flightpath.mx${flightpathLogo.url}`,
               email: "contacto@flightpath.mx",
               // Descripción canónica de la entidad — misma en /sobre-flightpath y llms.txt.
@@ -190,6 +192,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
                 "Examen CIAAC",
                 "Piloto Aviador Comercial (México)",
                 "Convocatorias de línea aérea",
+                "Convocatoria ASPA Primer Oficial Boeing 737",
+                "Convocatoria ASPA Primer Oficial Embraer 190",
+                "Prueba AON (Aviation Suite) para pilotos",
                 "Preparación de exámenes teóricos aeronáuticos",
               ],
             },

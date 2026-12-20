@@ -48,7 +48,7 @@ const CSS = `
 .lp-c1{animation:lpDrift 22s ease-in-out infinite}.lp-c2{animation:lpDriftRev 26s ease-in-out infinite}.lp-c3{animation:lpDrift 30s ease-in-out infinite reverse}
 .lp-track{animation:lpMarquee 48s linear infinite}
 .lp-grid{background-image:linear-gradient(to right,rgba(22,61,112,.05) 1px,transparent 1px),linear-gradient(to bottom,rgba(22,61,112,.05) 1px,transparent 1px);background-size:70px 70px}
-details.lp-q>summary{list-style:none;cursor:pointer}details.lp-q>summary::-webkit-details-marker{display:none}details.lp-q[open] .lp-plus{transform:rotate(45deg)}
+details.lp-q>summary{list-style:none;cursor:pointer}details.lp-q>summary::-webkit-details-marker{display:none}details.lp-q[open] .lp-plus{transform:rotate(45deg)}details.lp-q a{color:#7A5C1E;font-weight:600}
 @media (prefers-reduced-motion: reduce){.lp-c1,.lp-c2,.lp-c3,.lp-track{animation:none}}
 `;
 
@@ -179,14 +179,16 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             <a href="/" style={{ color: "#AEBBD1" }}>Inicio</a> <span aria-hidden="true">›</span> <span style={{ color: "#FFFFFF" }}>{sd.crumb}</span>
           </nav>
           <div style={{ textAlign: "center", padding: "46px 0 0", display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 2, color: GOLD, display: "flex", alignItems: "center", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
-              <span style={{ width: 36, height: 1, background: GOLD }} />
-              {c.qualifier}
-              <span style={{ width: 36, height: 1, background: GOLD }} />
-            </div>
-            <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: "clamp(46px, 7vw, 86px)", lineHeight: 0.98, letterSpacing: -0.8, margin: "24px 0 0", maxWidth: 980 }}>
-              {c.h1a}
-              <span style={{ display: "block", color: GOLD, fontStyle: "italic" }}>{c.h1b}</span>
+            <h1 style={{ margin: 0, maxWidth: 980, fontWeight: 400 }}>
+              <span style={{ fontFamily: MONO, fontSize: 12, fontWeight: 500, letterSpacing: 2, color: GOLD, display: "flex", alignItems: "center", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+                <span style={{ width: 36, height: 1, background: GOLD }} />
+                {c.qualifier}
+                <span style={{ width: 36, height: 1, background: GOLD }} />
+              </span>
+              <span style={{ display: "block", fontFamily: SERIF, fontSize: "clamp(46px, 7vw, 86px)", lineHeight: 0.98, letterSpacing: -0.8, margin: "24px 0 0" }}>
+                {c.h1a}
+                <span style={{ display: "block", color: GOLD, fontStyle: "italic" }}>{c.h1b}</span>
+              </span>
             </h1>
             <Html as="p" html={c.subHtml} style={{ fontSize: "clamp(17px, 1.6vw, 20px)", lineHeight: 1.6, color: "#C9D3E3", margin: "26px 0 0", maxWidth: 760 }} />
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14, marginTop: 34 }}>
@@ -222,13 +224,18 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
         <div style={{ ...WRAP, display: "flex", flexWrap: "wrap", gap: 44, alignItems: "flex-start" }}>
           <div style={{ flex: "1 1 420px", minWidth: 0 }}>
             <Eyebrow>RESPUESTA RÁPIDA</Eyebrow>
-            <p style={{ fontSize: 21, lineHeight: 1.6, margin: "18px 0 0", fontWeight: 500 }}>{sd.quick}</p>
+            <h2 style={{ fontSize: 26, lineHeight: 1.25, letterSpacing: -0.2, margin: "16px 0 0" }}>{sd.quick_q}</h2>
+            <p style={{ fontSize: 19, lineHeight: 1.65, margin: "14px 0 0", fontWeight: 500 }}>{sd.quick}</p>
+            <p style={{ fontSize: 14, color: MUTED, margin: "14px 0 0" }}>
+              Fuente principal:{" "}
+              <a href={sd.sources[0][1]} rel="noopener" style={{ color: GOLDTXT }}>{sd.sources[0][0]}</a>
+            </p>
             <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1, color: MUTED, marginTop: 18 }}>
               ACTUALIZADO · <time dateTime={sd.updated}>{sd.updated_txt.toUpperCase()}</time>
             </div>
           </div>
           <div style={{ flex: "1 1 520px", minWidth: 0, background: GRAY, borderRadius: 22, padding: "26px 28px" }}>
-            <h2 style={{ fontSize: 20, margin: "0 0 12px" }}>Datos clave</h2>
+            <h2 style={{ fontSize: 20, margin: "0 0 12px" }}>Datos clave: {sd.crumb}</h2>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <tbody>
                 {sd.facts.map(([k, v]) => (
@@ -340,7 +347,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
         <Clouds />
         <div style={{ position: "relative", ...WRAP, display: "flex", flexWrap: "wrap", gap: 40, alignItems: "center" }}>
           <div style={{ flex: "0 1 360px", minWidth: 0, display: "flex", justifyContent: "center" }}>
-            <img src={WINGS} alt="Alas doradas de FlightPath" loading="lazy" style={{ width: "100%", maxWidth: 340, height: "auto", borderRadius: 20, boxShadow: "0 30px 60px -30px rgba(8,26,53,0.6)" }} />
+            <img src={WINGS} alt="Alas doradas de FlightPath" loading="lazy" width={520} height={326} style={{ width: "100%", maxWidth: 340, height: "auto", borderRadius: 20, boxShadow: "0 30px 60px -30px rgba(8,26,53,0.6)" }} />
           </div>
           <div style={{ flex: "1 1 480px", minWidth: 0 }}>
             <Eyebrow>CERO RIESGO PARA EMPEZAR</Eyebrow>
@@ -392,6 +399,9 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             <Eyebrow dark>QUIÉN ESTÁ DETRÁS</Eyebrow>
             <h2 style={H2}>Hecha en México por pilotos, para pilotos.</h2>
             <p style={{ fontSize: 17.5, lineHeight: 1.7, color: "#C9D3E3", margin: "20px 0 0", maxWidth: 640 }}>{c.trust}</p>
+            <p style={{ margin: "16px 0 0" }}>
+              <a href="/sobre-flightpath" style={{ color: GOLD, fontWeight: 600 }}>Conoce quién está detrás de FlightPath</a>
+            </p>
           </div>
           <div style={{ flex: "1 1 320px", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
             {c.trustFacts.map(([num, l]) => (
@@ -445,7 +455,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
       <section style={{ padding: "110px 24px", background: "#FFFFFF" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <Eyebrow>PREGUNTAS FRECUENTES</Eyebrow>
-          <h2 style={H2}>Las {c.faq.reduce((s, [, qs]) => s + qs.length, 0)} dudas que nos hacen antes de entrar.</h2>
+          <h2 style={H2}>{sd.faq_h2}</h2>
           {c.faq.map(([group, qs]) => (
             <div key={group}>
               <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1.6, color: MUTED, margin: "48px 0 6px" }}>{group.toUpperCase()}</div>
@@ -480,6 +490,22 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
               ))}
             </ul>
           </div>
+        </div>
+      </section>
+
+      {/* ENLACES INTERNOS */}
+      <section style={{ padding: "90px 24px", background: GRAY }}>
+        <div style={WRAP}>
+          <Eyebrow>SIGUE LEYENDO</Eyebrow>
+          <h2 style={H2}>Guías relacionadas de FlightPath.</h2>
+          <ul style={{ listStyle: "none", padding: 0, margin: "36px 0 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+            {sd.related.map(([t, href, d]) => (
+              <li key={href} style={{ background: "#FFFFFF", border: "1px solid #E6E9EF", borderRadius: 16, padding: "20px 22px" }}>
+                <a href={href} style={{ color: NAVY, fontWeight: 700, fontSize: 17, textDecoration: "none" }}>{t}</a>
+                <p style={{ margin: "6px 0 0", color: MUTED, fontSize: 14.5, lineHeight: 1.55 }}>{d}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -626,7 +652,7 @@ function Extra({ c }: { c: LpContent }) {
           {x.items.map(([img, name, skill]) => (
             <li key={name} style={{ background: NAVY, color: "#FFFFFF", borderRadius: 18, overflow: "hidden", border: "1px solid rgba(255,255,255,0.08)" }}>
               {img ? (
-                <img src={img} alt={`Ilustración del ejercicio ${name}`} loading="lazy" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }} />
+                <img src={img} alt={`Ejercicio ${name} del simulador AON de FlightPath`} loading="lazy" width={1280} height={714} style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }} />
               ) : (
                 <div aria-hidden="true" style={{ width: "100%", aspectRatio: "16 / 9", background: `radial-gradient(circle at 50% 40%, #163D70, ${NAVY})` }} />
               )}
