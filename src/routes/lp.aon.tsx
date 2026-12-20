@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ConvocatoriaAdLanding } from "@/components/convocatoria-lp/ConvocatoriaAdLanding";
-import type { Precios } from "@/components/convocatoria-lp/ConvocatoriaLanding";
+import { ConvocatoriaLanding, type Precios } from "@/components/convocatoria-lp/ConvocatoriaLanding";
 import type { AdContent } from "@/lib/seo/convocatorias-ads";
+import type { LpContent } from "@/lib/seo/convocatorias-lp";
 
 /**
  * /lp/aon — landing corta para anuncios (Meta Ads). No se indexa: el canonical
@@ -12,15 +12,15 @@ const BASE = "https://flightpath.mx";
 
 export const Route = createFileRoute("/lp/aon")({
   loader: async () => {
-    const [{ AD_AON, AD_RISK }, { LP_PRECIOS }] = await Promise.all([
+    const [{ AD_AON }, { LP_AON, LP_PRECIOS }] = await Promise.all([
       import("@/lib/seo/convocatorias-ads"),
       import("@/lib/seo/convocatorias-lp"),
     ]);
-    return { c: AD_AON, risk: AD_RISK, precios: LP_PRECIOS };
+    return { ad: AD_AON, c: LP_AON, precios: LP_PRECIOS };
   },
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: "FlightPath" }] };
-    const { c } = loaderData;
+    const { ad: c } = loaderData;
     const image = `${BASE}/og/${c.canonical}.jpg`;
     return {
       meta: [
@@ -41,6 +41,6 @@ export const Route = createFileRoute("/lp/aon")({
 });
 
 function AonAdPage() {
-  const { c, risk, precios } = Route.useLoaderData() as { c: AdContent; risk: string[]; precios: Precios };
-  return <ConvocatoriaAdLanding c={c} precios={precios} risk={risk} />;
+  const { ad, c, precios } = Route.useLoaderData() as { ad: AdContent; c: LpContent; precios: Precios };
+  return <ConvocatoriaLanding c={c} precios={precios} ad={ad} />;
 }

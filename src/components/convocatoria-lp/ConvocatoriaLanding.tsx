@@ -2,6 +2,7 @@ import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { PlaneField } from "@/components/shared/PlaneField";
 import { Footer } from "@/components/landing/shared";
+import type { AdContent, AdDemo as AdDemoData } from "@/lib/seo/convocatorias-ads";
 import type { LpContent } from "@/lib/seo/convocatorias-lp";
 
 export type Precios = { MENSUAL: string; ANUAL: string; INSCRIPCION: string; INSCRIPCION_LISTA: string };
@@ -144,7 +145,15 @@ export function HeroGlobe() {
   );
 }
 
-export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Precios }) {
+export function ConvocatoriaLanding({ c, precios, ad }: { c: LpContent; precios: Precios; ad?: AdContent }) {
+  // Modo anuncios (`ad`): mismo esqueleto, otro titular, sin bloques de SEO ni
+  // enlaces de salida, botón al final de cada sección y botón fijo en móvil.
+  const h = ad ?? c;
+  const sectionCta = ad ? (
+    <div style={{ position: "relative", textAlign: "center", marginTop: 48 }}>
+      <Cta href={c.ctaHref}>{c.cta}</Cta>
+    </div>
+  ) : null;
   const sd = c.seo;
   let n = 0;
   const marquee = c.marquee.map((t) => (
@@ -154,8 +163,8 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
     </span>
   ));
   return (
-    <div style={{ fontFamily: "Manrope, system-ui, sans-serif", color: NAVY, background: "#FFFFFF", overflow: "hidden" }}>
-      <style>{CSS}</style>
+    <div className={ad ? "lpa-root" : undefined} style={{ fontFamily: "Manrope, system-ui, sans-serif", color: NAVY, background: "#FFFFFF", overflow: "hidden" }}>
+      <style>{CSS + (ad ? AD_CSS : "")}</style>
       <div style={{ background: NAVY, borderBottom: "1px solid rgba(255,255,255,0.08)", color: "#AEBBD1", fontSize: 12.5, textAlign: "center", padding: "9px 20px" }}>
         Práctica independiente · No afiliada a {c.disclaimShort}
       </div>
@@ -165,7 +174,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
         <PlaneField count={22} color="255,255,255" />
         <div style={{ position: "relative", ...WRAP, padding: "0 24px" }}>
           <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 0", gap: 16, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-            <a href="/" style={{ display: "flex", alignItems: "center", gap: 10, color: "#FFFFFF", textDecoration: "none" }}>
+            <a href={ad ? undefined : "/"} style={{ display: "flex", alignItems: "center", gap: 10, color: "#FFFFFF", textDecoration: "none" }}>
               <img src={LOGO} alt="Logo de FlightPath" width={34} height={34} style={{ borderRadius: 8 }} />
               <span style={{ fontSize: 20, fontWeight: 700 }}>
                 Flight<span style={{ color: GOLD }}>Path</span>
@@ -175,29 +184,43 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
               {c.navCta} <Arrow />
             </a>
           </header>
+          {!ad && (
           <nav aria-label="Ruta de navegación" style={{ paddingTop: 18, fontSize: 13, color: "#AEBBD1" }}>
             <a href="/" style={{ color: "#AEBBD1" }}>Inicio</a> <span aria-hidden="true">›</span> <span style={{ color: "#FFFFFF" }}>{sd.crumb}</span>
           </nav>
+          )}
           <div style={{ textAlign: "center", padding: "46px 0 0", display: "flex", flexDirection: "column", alignItems: "center" }}>
             <h1 style={{ margin: 0, maxWidth: 980, fontWeight: 400 }}>
               <span style={{ fontFamily: MONO, fontSize: 12, fontWeight: 500, letterSpacing: 2, color: GOLD, display: "flex", alignItems: "center", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
                 <span style={{ width: 36, height: 1, background: GOLD }} />
-                {c.qualifier}
+                {h.qualifier}
                 <span style={{ width: 36, height: 1, background: GOLD }} />
               </span>
               <span style={{ display: "block", fontFamily: SERIF, fontSize: "clamp(46px, 7vw, 86px)", lineHeight: 0.98, letterSpacing: -0.8, margin: "24px 0 0" }}>
-                {c.h1a}
-                <span style={{ display: "block", color: GOLD, fontStyle: "italic" }}>{c.h1b}</span>
+                {h.h1a}
+                <span style={{ display: "block", color: GOLD, fontStyle: "italic" }}>{h.h1b}</span>
               </span>
             </h1>
-            <Html as="p" html={c.subHtml} style={{ fontSize: "clamp(17px, 1.6vw, 20px)", lineHeight: 1.6, color: "#C9D3E3", margin: "26px 0 0", maxWidth: 760 }} />
+            <Html as="p" html={h.subHtml} style={{ fontSize: "clamp(17px, 1.6vw, 20px)", lineHeight: 1.6, color: "#C9D3E3", margin: "26px 0 0", maxWidth: 760 }} />
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14, marginTop: 34 }}>
               <Cta href={c.ctaHref}>{c.cta}</Cta>
+              {!ad && (
               <a className="lp-ghost" href="#incluye" style={{ color: "#FFFFFF", fontWeight: 600, fontSize: 16, textDecoration: "none", border: "1px solid rgba(255,255,255,0.3)", borderRadius: 12, padding: "17px 24px", minHeight: 44, boxSizing: "border-box", display: "inline-flex", alignItems: "center" }}>
                 Ver qué incluye
               </a>
+              )}
             </div>
             <div style={{ fontSize: 13.5, color: "#AEBBD1", marginTop: 16 }}>{c.micro}</div>
+            {ad && (
+              <ul style={{ listStyle: "none", padding: 0, margin: "26px 0 0", display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "10px 26px", fontSize: 15, color: "#E6ECF5" }}>
+                {ad.bullets.map((b) => (
+                  <li key={b} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <Check color={GOLD} />
+                    {b}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
         <div style={{ position: "relative", height: 520, marginTop: 12 }}>
@@ -220,6 +243,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
       </div>
 
       {/* RESPUESTA RÁPIDA + DATOS CLAVE (AEO/GEO) */}
+      {!ad && (
       <section style={{ padding: "80px 24px 90px" }}>
         <div style={{ ...WRAP, display: "flex", flexWrap: "wrap", gap: 44, alignItems: "flex-start" }}>
           <div style={{ flex: "1 1 420px", minWidth: 0 }}>
@@ -249,6 +273,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
           </div>
         </div>
       </section>
+      )}
 
       {/* PROBLEMA */}
       <section style={{ position: "relative", background: `linear-gradient(180deg, ${GRAY} 0%, #f8f7f3 55%, #fcfbf8 100%)`, padding: "110px 24px", overflow: "hidden" }}>
@@ -269,9 +294,11 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             </div>
           </div>
         </div>
+        {sectionCta}
       </section>
 
-      <Extra c={c} />
+      <Extra c={c} cta={sectionCta} />
+      {ad?.demo ? <AdDemo d={ad.demo} c={c} /> : null}
 
       {/* RESULTADO */}
       <section style={{ position: "relative", background: NAVY, color: "#FFFFFF", padding: "110px 24px", overflow: "hidden" }}>
@@ -290,6 +317,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             ))}
           </div>
         </div>
+        {sectionCta}
       </section>
 
       {/* MÉTODO */}
@@ -311,6 +339,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             })}
           </ol>
         </div>
+        {sectionCta}
       </section>
 
       {/* FASES */}
@@ -337,6 +366,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
           </div>
           <p style={{ fontSize: 15, color: MUTED, margin: "20px 0 0" }}>{c.phasesNote}</p>
         </div>
+        {sectionCta}
       </section>
 
       {/* STACK + PRECIO */}
@@ -362,6 +392,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             </div>
           </div>
         </div>
+        {sectionCta}
       </section>
 
       {/* PARA TI */}
@@ -388,6 +419,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             </div>
           </div>
         </div>
+        {sectionCta}
       </section>
 
       {/* QUIÉN ESTÁ DETRÁS */}
@@ -399,9 +431,11 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             <Eyebrow dark>QUIÉN ESTÁ DETRÁS</Eyebrow>
             <h2 style={H2}>Hecha en México por pilotos, para pilotos.</h2>
             <p style={{ fontSize: 17.5, lineHeight: 1.7, color: "#C9D3E3", margin: "20px 0 0", maxWidth: 640 }}>{c.trust}</p>
+            {!ad && (
             <p style={{ margin: "16px 0 0" }}>
               <a href="/sobre-flightpath" style={{ color: GOLD, fontWeight: 600 }}>Conoce quién está detrás de FlightPath</a>
             </p>
+            )}
           </div>
           <div style={{ flex: "1 1 320px", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
             {c.trustFacts.map(([num, l]) => (
@@ -412,6 +446,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
             ))}
           </div>
         </div>
+        {sectionCta}
       </section>
 
       {/* COMPARATIVA (GEO) */}
@@ -449,14 +484,15 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
           </div>
           <p style={{ fontSize: 15, color: MUTED, margin: "18px 0 0", lineHeight: 1.6 }}>{sd.compare.note}</p>
         </div>
+        {sectionCta}
       </section>
 
       {/* FAQ */}
       <section style={{ padding: "110px 24px", background: "#FFFFFF" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
-          <Eyebrow>PREGUNTAS FRECUENTES</Eyebrow>
-          <h2 style={H2}>{sd.faq_h2}</h2>
-          {c.faq.map(([group, qs]) => (
+          <Eyebrow>{ad ? "ANTES DE ENTRAR" : "PREGUNTAS FRECUENTES"}</Eyebrow>
+          <h2 style={H2}>{ad ? "Lo que todos preguntan antes de entrar." : sd.faq_h2}</h2>
+          {(ad ? ad.faq : c.faq).map(([group, qs]) => (
             <div key={group}>
               <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1.6, color: MUTED, margin: "48px 0 6px" }}>{group.toUpperCase()}</div>
               <div style={{ borderTop: "1px solid #E6E9EF" }}>
@@ -472,12 +508,18 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
                         </span>
                       </summary>
                       <Html as="div" html={a} style={{ padding: "0 44px 22px 42px", color: "#23395E", fontSize: 16, lineHeight: 1.7 }} />
+                      {ad && (
+                        <p style={{ margin: "-10px 0 22px 42px" }}>
+                          <a href={c.ctaHref} style={{ color: GOLDTXT, fontWeight: 700 }}>{c.cta} →</a>
+                        </p>
+                      )}
                     </details>
                   );
                 })}
               </div>
             </div>
           ))}
+          {!ad && (
           <div style={{ marginTop: 48, background: GRAY, borderRadius: 18, padding: "22px 26px" }}>
             <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1.4, color: MUTED }}>
               FUENTES · ACTUALIZADO EL <time dateTime={sd.updated}>{sd.updated_txt.toUpperCase()}</time>
@@ -490,10 +532,13 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
               ))}
             </ul>
           </div>
+          )}
         </div>
+        {sectionCta}
       </section>
 
       {/* ENLACES INTERNOS */}
+      {!ad && (
       <section style={{ padding: "90px 24px", background: GRAY }}>
         <div style={WRAP}>
           <Eyebrow>SIGUE LEYENDO</Eyebrow>
@@ -508,6 +553,7 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
           </ul>
         </div>
       </section>
+      )}
 
       {/* DOS CAMINOS */}
       <section style={{ position: "relative", background: `radial-gradient(120% 90% at 50% 100%, #0F2A52 0%, ${NAVY} 60%)`, color: "#FFFFFF", padding: "110px 24px 90px", overflow: "hidden" }}>
@@ -517,21 +563,26 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18, marginTop: 44, textAlign: "left" }}>
             <div style={{ border: "1px solid rgba(255,255,255,0.14)", borderRadius: 20, padding: 28, background: "rgba(255,255,255,0.03)" }}>
               <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1.4, color: "#AEBBD1" }}>CAMINO 1</div>
-              <p style={{ fontSize: 19, lineHeight: 1.55, margin: "12px 0 0", color: "#C9D3E3" }}>{c.path1}</p>
+              <p style={{ fontSize: 19, lineHeight: 1.55, margin: "12px 0 0", color: "#C9D3E3" }}>{h.path1}</p>
             </div>
             <div style={{ border: `1px solid ${GOLD}`, borderRadius: 20, padding: 28, background: "rgba(199,160,82,0.08)" }}>
               <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 1.4, color: GOLD }}>CAMINO 2</div>
-              <p style={{ fontSize: 19, lineHeight: 1.55, margin: "12px 0 0" }}>{c.path2}</p>
+              <p style={{ fontSize: 19, lineHeight: 1.55, margin: "12px 0 0" }}>{h.path2}</p>
             </div>
           </div>
           <div style={{ marginTop: 40 }}>
             <Cta href={c.ctaHref}>{c.cta}</Cta>
           </div>
           <div style={{ fontSize: 13.5, color: "#AEBBD1", marginTop: 14 }}>{c.micro}</div>
-          <p style={{ fontSize: 12.5, color: "#AEBBD1", lineHeight: 1.65, margin: "56px auto 0", textAlign: "left", maxWidth: 900 }}>{c.legal}</p>
+          <p style={{ fontSize: 12.5, color: "#AEBBD1", lineHeight: 1.65, margin: "56px auto 0", textAlign: "left", maxWidth: 900 }}>{c.legal}{ad ? <> <a href="/legal" style={{ color: "#C9D3E3" }}>Términos y privacidad</a>.</> : null}</p>
         </div>
       </section>
-      <Footer />
+      {!ad && <Footer />}
+      {ad && (
+        <div className="lpa-bar">
+          <Cta href={c.ctaHref} big={false}>{c.cta}</Cta>
+        </div>
+      )}
     </div>
   );
 }
@@ -586,7 +637,7 @@ export function PriceSection({
   );
 }
 
-function Extra({ c }: { c: LpContent }) {
+function Extra({ c, cta }: { c: LpContent; cta?: ReactNode }) {
   const x = c.extra;
   if (x.kind === "timeline")
     return (
@@ -604,6 +655,7 @@ function Extra({ c }: { c: LpContent }) {
           </ol>
           <p style={{ fontSize: 15, color: MUTED, margin: "18px 0 0", maxWidth: 760, lineHeight: 1.6 }}>{x.note}</p>
         </div>
+      {cta}
       </section>
     );
   if (x.kind === "temario") {
@@ -645,6 +697,7 @@ function Extra({ c }: { c: LpContent }) {
             </div>
           </div>
         </div>
+      {cta}
       </section>
     );
   }
@@ -669,6 +722,51 @@ function Extra({ c }: { c: LpContent }) {
             </li>
           ))}
         </ul>
+      </div>
+      {cta}
+    </section>
+  );
+}
+
+const AD_CSS = `
+.lpa-bar{display:none}
+@media (max-width: 720px){
+  .lpa-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(8,26,53,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.12)}
+  .lpa-bar a{flex:1}
+  .lpa-root{padding-bottom:76px}
+}
+`;
+
+/** Muestra del producto: una pregunta ilustrativa con su explicación. */
+function AdDemo({ d, c }: { d: AdDemoData; c: LpContent }) {
+  return (
+    <section style={{ padding: "100px 24px", background: GRAY }}>
+      <div style={{ ...WRAP, display: "flex", flexWrap: "wrap", gap: 48, alignItems: "center" }}>
+        <div style={{ flex: "1 1 380px", minWidth: 0 }}>
+          <Eyebrow>EL PRODUCTO</Eyebrow>
+          <h2 style={H2}>{d.h2}</h2>
+          <p style={{ fontSize: 18, lineHeight: 1.6, color: MUTED, margin: "18px 0 0" }}>Contestas, ves por qué y sabes qué repasar. Sin armar cuestionarios.</p>
+          <div style={{ marginTop: 28 }}>
+            <Cta href={c.ctaHref}>{c.cta}</Cta>
+          </div>
+        </div>
+        <div style={{ flex: "1 1 480px", minWidth: 0, background: "#FFFFFF", borderRadius: 22, padding: 26, boxShadow: "0 30px 60px -40px rgba(8,26,53,0.5)" }}>
+          <div style={{ fontFamily: MONO, fontSize: 11.5, letterSpacing: 1.4, color: GOLDTXT }}>{d.tag}</div>
+          <p style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.4, margin: "12px 0 16px" }}>{d.q}</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {d.opts.map((o, i) => (
+              <div key={o} style={{ display: "flex", gap: 12, alignItems: "flex-start", border: `1px solid ${i === 0 ? "#1F7A4D" : "#E6E9EF"}`, background: i === 0 ? "#F1F8F4" : "#FFFFFF", borderRadius: 12, padding: "13px 14px", fontSize: 15.5, lineHeight: 1.45 }}>
+                <span style={{ fontFamily: MONO, fontSize: 12, color: MUTED, paddingTop: 2 }}>{"ABC"[i]}</span>
+                <span style={{ flex: 1 }}>{o}</span>
+                {i === 0 ? <Check /> : null}
+              </div>
+            ))}
+          </div>
+          <div style={{ background: GRAY, borderRadius: 12, padding: "14px 16px", marginTop: 14, fontSize: 14.5, lineHeight: 1.55, color: "#23395E" }}>
+            <strong style={{ color: NAVY }}>Por qué:</strong> {d.why}
+            <div style={{ fontFamily: MONO, fontSize: 11.5, color: MUTED, marginTop: 8 }}>{d.ref}</div>
+          </div>
+        </div>
       </div>
     </section>
   );
