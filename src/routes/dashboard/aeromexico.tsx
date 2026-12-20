@@ -9,10 +9,18 @@ import {
   E190_ENERO_2027_TOTAL,
 } from "@/lib/store/aeromexico-meta";
 import { QuizCard, quizCardsCss } from "./linea-aerea";
+import { b737Available, B737_DIC_2026, B737_TITLE, B737_TOTAL } from "@/lib/store/b737-meta";
 
 export const Route = createFileRoute("/dashboard/aeromexico")({
   component: AeromexicoPage,
-  head: () => ({ meta: [{ title: "Aeroméxico · Guías E190 | FlightPath" }] }),
+  head: () => ({ meta: [
+    { title: "Aeroméxico · Guías E190 y Boeing 737 | FlightPath" },
+    { name: "description", content: "Práctica independiente de E190 Enero 2027, Noviembre 2026 y Boeing 737 NG/MAX Diciembre 2026." },
+    { property: "og:title", content: "Aeroméxico · Guías E190 y Boeing 737 | FlightPath" },
+    { property: "og:description", content: "Elige tu guía y practica con explicaciones y referencias, con avance separado por edición." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 function AeromexicoPage() {
@@ -39,7 +47,7 @@ function AeromexicoPage() {
         style={{ background: "linear-gradient(145deg, #081A35, #2a2a4e)" }}
       >
         <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#c7a052]/20 px-3 py-1.5 text-xs font-bold tracking-wide text-[#e4c585]">
-          <Icon n="plane" size={15} /> EMBRAER 190 · PRIMER OFICIAL
+          <Icon n="plane" size={15} /> E190 / BOEING 737 · PRÁCTICA INDEPENDIENTE
         </p>
         <h1 className="font-display text-4xl sm:text-5xl">Aeroméxico</h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
@@ -92,6 +100,28 @@ function AeromexicoPage() {
           to="/cuestionario"
           search={{ banco: "la", modo: "oficial", origen: "aeromexico" }}
           ctaLabel="Practicar Noviembre 2026 →"
+        />
+        <QuizCard
+          dark
+          cover="/flightdeck/foto-piloto-cabina.webp"
+          badge="Práctica independiente"
+          icon="target"
+          titulo={B737_TITLE}
+          descripcion="Prepárate para el temario del B737 NG/MAX. No es una clave oficial de ASPA."
+          features={[
+            `${B737_TOTAL} reactivos revisados con explicaciones y referencias`,
+            "El avance se guarda aparte de las demás guías",
+          ]}
+          onStart={() => {
+            if (b737Available(counts)) {
+              void navigate({
+                to: "/cuestionario",
+                search: { fuente: B737_DIC_2026, origen: "aeromexico", qty: 50 },
+              });
+            }
+          }}
+          disabled={!b737Available(counts)}
+          ctaLabel={b737Available(counts) ? "Practicar Boeing 737 →" : "Práctica aún no disponible"}
         />
       </section>
       <p className="mt-5 text-sm leading-relaxed" style={{ color: "var(--fd-muted, #4A5872)" }}>
