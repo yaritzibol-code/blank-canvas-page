@@ -1,3 +1,5 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
+import flightpathShare from "@/assets/flightpath-share-logo.png.asset.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -136,13 +138,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Banco CIAAC de 2,800+ preguntas con explicación, simulador de 310, inglés RTARI por voz, aptitudes tipo COMPASS y manuales.",
       },
       // Imagen OG propia (Pathy + CIAAC), generada en public/og-image.png — 1200×630.
-      { property: "og:image", content: "https://flightpath.mx/og-image.png" },
+      { property: "og:image", content: `https://flightpath.mx${flightpathShare.url}` },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { property: "og:image:alt", content: "FlightPath — Prepárate para el CIAAC" },
-      { name: "twitter:image", content: "https://flightpath.mx/og-image.png" },
+      { name: "twitter:image", content: `https://flightpath.mx${flightpathShare.url}` },
     ],
     links: [
+      { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
       { rel: "stylesheet", href: appCss },
       // Fuentes self-hosteadas (src/fonts.css + public/fonts): sin CSS externo
       // de Google Fonts en el camino crítico. DM Sans se eliminó: no se usaba.
@@ -175,7 +179,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
               "@type": "Organization",
               name: "FlightPath",
               url: "https://flightpath.mx",
-              logo: "https://flightpath.mx/img/flightpath-logo.png",
+              logo: `https://flightpath.mx${flightpathLogo.url}`,
               email: "contacto@flightpath.mx",
               // Descripción canónica de la entidad — misma en /sobre-flightpath y llms.txt.
               description:

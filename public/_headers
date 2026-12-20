@@ -12,7 +12,7 @@
 /og-image.png
   Cache-Control: public, max-age=86400
 
-/favicon.ico
+/favicon.png
   Cache-Control: public, max-age=604800
 
 # Evidencia visual de los learning paths (cartas y páginas del manual).

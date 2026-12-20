@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 /**
  * Shell 1:1 de la ruta de aprendizaje (paquete FlightPath737MAXLearningPath):
  * sidebar ink de 248 px con los 21 módulos, herramientas (Evaluación /
@@ -183,7 +184,7 @@ export function CourseShell({
         className="flex items-center gap-2.5 border-b border-white/10 px-5 py-4 hover:opacity-85 transition-opacity"
       >
         <img
-          src="/img/flightpath-logo.png"
+          src={flightpathLogo.url}
           alt=""
           width={30}
           height={30}
@@ -296,7 +297,7 @@ export function CourseShell({
           aria-label="Ir al tablero de la ruta"
         >
           <img
-            src="/img/flightpath-logo.png"
+            src={flightpathLogo.url}
             alt=""
             width={26}
             height={26}

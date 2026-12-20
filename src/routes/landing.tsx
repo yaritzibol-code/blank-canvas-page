@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 /**
  * Landing de conversión para tráfico pagado (Meta Ads y similares).
  *
@@ -406,7 +407,7 @@ function LandingPage() {
       <header className={`lp-header${scrolled ? " is-scrolled" : ""}`}>
         <div className="lp-header-in">
           <span className="lp-brand">
-            <img src="/redesign/3585687c1b6a244a.png" alt="" width={32} height={32} />
+            <img src={flightpathLogo.url} alt="Logo de FlightPath" width={32} height={32} />
             <span>
               Flight<b>Path</b>
             </span>
@@ -446,7 +447,7 @@ function LandingPage() {
         <div className="lp-wrap">
           <div className="lp-footer-row">
             <span className="lp-brand">
-              <img src="/redesign/3585687c1b6a244a.png" alt="" width={32} height={32} />
+              <img src={flightpathLogo.url} alt="Logo de FlightPath" width={32} height={32} />
               <span>
                 Flight<b>Path</b>
               </span>

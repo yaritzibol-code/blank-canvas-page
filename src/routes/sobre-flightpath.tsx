@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { MATERIAS_DEF, SIM_TOTAL_QS } from "@/lib/store/materias";
@@ -129,7 +130,7 @@ export const Route = createFileRoute("/sobre-flightpath")({
                 "@type": "Organization",
                 name: "FlightPath",
                 url: "https://flightpath.mx",
-                logo: "https://flightpath.mx/img/flightpath-logo.png",
+                logo: `https://flightpath.mx${flightpathLogo.url}`,
                 description: DESCRIPCION_CANONICA,
                 foundingDate: "2026",
                 foundingLocation: { "@type": "Place", name: "Ciudad de México, México" },

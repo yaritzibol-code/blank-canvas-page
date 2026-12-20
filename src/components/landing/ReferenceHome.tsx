@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Nav } from "./shared";
 import { mountReferenceMotion } from "./reference-motion";
@@ -1513,9 +1514,11 @@ export function ReferenceHome({
                 <div className="rd-162">
                   <img
                     className="rd-163"
+                    width={32}
+                    height={32}
                     loading="lazy"
                     decoding="async"
-                    src="/redesign/3585687c1b6a244a.png"
+                    src={flightpathLogo.url}
                     alt="Logo de FlightPath"
                   />
                   <span className="rd-164">{"FlightPath"}</span>

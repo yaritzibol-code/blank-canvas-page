@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 /**
  * Sistema de diseño de las páginas públicas (Nav, Footer, primitivas).
  *
@@ -289,32 +290,10 @@ export function CountUp({ value, className = "" }: { value: string; className?: 
   );
 }
 
-export function FMark({ size = 30, light = false }: { size?: number; light?: boolean }) {
+export function FMark({ size = 30 }: { size?: number; light?: boolean }) {
   return (
-    <span
-      className="inline-flex items-center justify-center rounded-xl shrink-0"
-      style={{ width: size, height: size, background: light ? "rgba(255,255,255,0.1)" : "#163D70" }}
-    >
-      <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} aria-hidden="true">
-        <path
-          d="M7 21V5h10"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path d="M7 12.5h7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-        <path
-          d="M15.5 4.5l3.5 1-1 3.5"
-          fill="none"
-          stroke="#C7A052"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </span>
+    <img src={flightpathLogo.url} alt="" width={size} height={size}
+      className="inline-block rounded-xl shrink-0 object-contain" />
   );
 }
 
@@ -326,12 +305,13 @@ export function Logo({ light = false, size = 30 }: { light?: boolean; size?: num
       className="flex items-center gap-2.5 transition-opacity hover:opacity-80"
     >
       <img
-        src="/img/flightpath-logo.png"
+        src={flightpathLogo.url}
         alt="Logo de FlightPath"
         width={size}
         height={size}
         style={{ width: size, height: size }}
-        className="rounded-[8px] object-cover shrink-0"
+        fetchPriority="high"
+        className="rounded-[8px] object-contain shrink-0"
       />
       <span
         className={`font-display text-[17px] sm:text-[19px] tracking-tight ${light ? "text-white" : "text-ink"}`}

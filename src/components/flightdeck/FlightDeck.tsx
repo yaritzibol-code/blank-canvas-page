@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -154,7 +155,7 @@ export function FlightDeck({
         {hub ? (
           <>
             <Link to="/dashboard" className="fd-brand" aria-label="FlightPath, Director">
-              <img src={ASSETS + "logo-flightpath.png"} alt="FlightPath" />
+              <img src={flightpathLogo.url} alt="FlightPath" />
             </Link>
             <nav className="fd-hub-nav" aria-label="Principal">
               <Link to="/dashboard" aria-current="page">

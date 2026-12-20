@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import {
   createContext,
   useContext,
@@ -178,24 +179,11 @@ export function LearningPathExperience({
   return (
     <StageContext.Provider value={setView}>
       <div className={`lp-study${appearance === "conceptual" ? " lp-study--conceptual" : ""}`}>
-        <svg
-          className="lp-study-svg-filter"
-          aria-hidden="true"
-          focusable="false"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <filter id="flightpath-learning-logo-dark" colorInterpolationFilters="sRGB">
-            <feColorMatrix
-              type="matrix"
-              values="-.33 0 0 0 .98 -.535 0 0 0 .94 -.844 0 0 0 .9 0 0 0 1 0"
-            />
-          </filter>
-        </svg>
         <header className="lp-study-header">
           <div className="lp-study-topline">
             <span className="lp-study-brand">
               {showBrandArtwork ? (
-                <img src="/lp/visual/flightpath-logo.png" alt="FlightPath" />
+                <><img src={flightpathLogo.url} alt="FlightPath" width={44} height={44} /><span className="lp-study-brand-name">FlightPath</span></>
               ) : (
                 <CiaacOfficialLogo width={135} />
               )}

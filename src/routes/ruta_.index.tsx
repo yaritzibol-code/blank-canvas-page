@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 /**
  * Hub de Learning Paths — /ruta
  *
@@ -49,7 +50,7 @@ function RutaHubPage() {
             aria-label="Volver al dashboard"
           >
             <img
-              src="/img/flightpath-logo.png"
+              src={flightpathLogo.url}
               alt=""
               width={28}
               height={28}

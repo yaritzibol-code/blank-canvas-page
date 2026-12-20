@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { useState, useEffect, useRef, useId } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
@@ -100,7 +101,7 @@ function Icon({
 function PlaneMark({ size = 38 }: { size?: number }) {
   return (
     <img
-      src="/img/flightpath-logo.png"
+      src={flightpathLogo.url}
       alt="Logo de FlightPath"
       width={size}
       height={size}

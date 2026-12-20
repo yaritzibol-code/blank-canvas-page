@@ -108,7 +108,7 @@
 .lp-study-header { position: relative; top: auto; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: 'top top' 'context context' 'progress progress'; background: transparent; border: 0; backdrop-filter: none; }
 .lp-study-topline { min-height: 78px; padding: 0 clamp(20px,3vw,56px); gap: 18px; background: rgba(2,13,26,.71); border-bottom: 1px solid rgba(226,231,232,.19); backdrop-filter: blur(18px); }
 .lp-study-brand { width: 215px; height: 70px; display: flex; align-items: center; flex: none; overflow: visible; }
-.lp-study-brand img { display: block; width: 215px; height: 70px; object-fit: cover; object-position: center 51%; filter: url(#flightpath-learning-logo-dark); }
+.lp-study-brand img { display: block; width: 215px; height: 70px; object-fit: contain; }
 .lp-study-back { margin-left: auto; }
 .lp-study-actions { display: flex; align-items: center; width: auto; padding: 0; gap: 9px; }
 .lp-study :is(.lp-study-back,.lp-study-actions button,.lp-study-progress-summary button) { color: var(--lp-cream); background: transparent; border: 1px solid transparent; border-radius: 8px; font: 600 12px var(--lp-sans); padding: 10px 14px; }
@@ -317,3 +317,8 @@
   .lp-study .lp-study-actions button { font-size: 10px; }
   .lp-study-content { padding-inline: 11px; }
 }
+
+/* Keep the approved square FlightPath mark intact at every course breakpoint. */
+.lp-study .lp-study-brand { gap: 10px; }
+.lp-study .lp-study-brand img { width: 44px; height: 44px; flex: none; border-radius: 10px; }
+.lp-study-brand-name { font-family: var(--lp-sans); font-size: 19px; font-weight: 700; color: var(--lp-cream); }

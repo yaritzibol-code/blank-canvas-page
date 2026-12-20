@@ -1,3 +1,4 @@
+import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 /**
  * Marco del Panel Admin, en tres piezas:
  * - `AdminFrame` (layout `src/routes/admin/route.tsx`): sidebar por módulos
@@ -193,7 +194,7 @@ export function AdminFrame({ children }: { children?: ReactNode }) {
         aria-modal={navOpen ? true : undefined}
       >
         <div className="adm-brand">
-          <img src="/img/flightpath-logo.png" alt="" width={32} height={32} />
+          <img src={flightpathLogo.url} alt="" width={32} height={32} />
           <span className="adm-brand-name">
             Flight<em>Path</em>
           </span>
