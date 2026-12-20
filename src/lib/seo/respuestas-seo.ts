@@ -907,8 +907,8 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       "que-es-la-convocatoria-aspa-aeromexico",
     ],
     paginas: [
+      { label: "Simulador de la prueba AON en español", href: "/prueba-aon-pilotos" },
       { label: "El proceso completo de la convocatoria", href: "/convocatoria-aeromexico" },
-      { label: "Simulacros cronometrados en FlightPath", href: "/simulador-ciaac" },
     ],
     categoria: "Convocatoria de línea aérea",
   },
@@ -952,8 +952,8 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       "que-es-el-examen-teorico-de-aeromexico",
     ],
     paginas: [
+      { label: "Practica los 10 ejercicios tipo AON", href: "/prueba-aon-pilotos" },
       { label: "La convocatoria y sus 4 evaluaciones", href: "/convocatoria-aeromexico" },
-      { label: "Practica con reloj en FlightPath", href: "/simulador-ciaac" },
     ],
     categoria: "Convocatoria de línea aérea",
   },

@@ -291,6 +291,14 @@ function EstadoConvocatoria() {
           <a className="font-semibold text-ink underline" href={ASPA_CONVOCATORIAS_URL}>
             convocatorias vigentes en ASPA
           </a>
+          . Si vas por ese proceso, aquí está{" "}
+          <a className="font-semibold text-ink underline" href="/convocatoria-boeing-737">
+            cómo prepararte para la convocatoria Boeing 737
+          </a>
+          ; y para el próximo Embraer, el{" "}
+          <a className="font-semibold text-ink underline" href="/convocatoria-embraer-190-2027">
+            temario y banco de la convocatoria E190 2027
+          </a>
           . FlightPath es práctica independiente.
         </div>
       </div>
