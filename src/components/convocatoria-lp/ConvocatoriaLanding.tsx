@@ -1,7 +1,7 @@
 import flightpathLogo from "@/assets/flightpath-logo-gold.jpeg.asset.json";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { PlaneField } from "@/components/shared/PlaneField";
-import { Footer } from "@/components/landing/shared";
+import { Footer, Nav } from "@/components/landing/shared";
 import type { AdContent, AdDemo as AdDemoData } from "@/lib/seo/convocatorias-ads";
 import type { LpContent } from "@/lib/seo/convocatorias-lp";
 
@@ -165,6 +165,7 @@ export function ConvocatoriaLanding({ c, precios, ad }: { c: LpContent; precios:
   return (
     <div className={ad ? "lpa-root" : undefined} style={{ fontFamily: "Manrope, system-ui, sans-serif", color: NAVY, background: "#FFFFFF", overflow: "hidden" }}>
       <style>{CSS + (ad ? AD_CSS : "")}</style>
+      {!ad && <Nav />}
       <div style={{ background: NAVY, borderBottom: "1px solid rgba(255,255,255,0.08)", color: "#AEBBD1", fontSize: 12.5, textAlign: "center", padding: "9px 20px" }}>
         Práctica independiente · No afiliada a {c.disclaimShort}
       </div>
@@ -173,6 +174,7 @@ export function ConvocatoriaLanding({ c, precios, ad }: { c: LpContent; precios:
       <section style={{ position: "relative", background: `radial-gradient(120% 80% at 50% 0%, #0F2A52 0%, ${NAVY} 62%)`, color: "#FFFFFF", isolation: "isolate" }}>
         <PlaneField count={22} color="255,255,255" />
         <div style={{ position: "relative", ...WRAP, padding: "0 24px" }}>
+          {ad && (
           <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 0", gap: 16, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
             <a href={ad ? undefined : "/"} style={{ display: "flex", alignItems: "center", gap: 10, color: "#FFFFFF", textDecoration: "none" }}>
               <img src={LOGO} alt="Logo de FlightPath" width={34} height={34} style={{ borderRadius: 8 }} />
@@ -184,6 +186,7 @@ export function ConvocatoriaLanding({ c, precios, ad }: { c: LpContent; precios:
               {c.navCta} <Arrow />
             </a>
           </header>
+          )}
           {!ad && (
           <nav aria-label="Ruta de navegación" style={{ paddingTop: 18, fontSize: 13, color: "#AEBBD1" }}>
             <a href="/" style={{ color: "#AEBBD1" }}>Inicio</a> <span aria-hidden="true">›</span> <span style={{ color: "#FFFFFF" }}>{sd.crumb}</span>

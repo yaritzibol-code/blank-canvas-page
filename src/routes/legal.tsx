@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BackLink } from "@/components/shared/BackLink";
+import { Footer } from "@/components/landing/shared";
 import { TERMS_VERSION } from "@/lib/terms-version";
 
 export const Route = createFileRoute("/legal")({
@@ -331,6 +332,7 @@ function LegalPage() {
           escríbenos a {CONTACT} o desde Configuración → Soporte y ayuda.
         </p>
       </main>
+      <Footer />
     </div>
   );
 }

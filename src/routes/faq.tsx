@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BackLink } from "@/components/shared/BackLink";
+import { Footer } from "@/components/landing/shared";
 import { PRO_MONTHLY_FALLBACK, PRO_SETUP_FALLBACK, formatProTotal } from "@/lib/pricing";
 
 export const Route = createFileRoute("/faq")({
@@ -211,6 +212,7 @@ function FaqPage() {
           </Link>
         </div>
       </main>
+      <Footer />
     </div>
   );
 }
