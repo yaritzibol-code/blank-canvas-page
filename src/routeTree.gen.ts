@@ -87,6 +87,9 @@ import { Route as DashboardRecordatoriosRouteImport } from './routes/dashboard/r
 import { Route as DashboardRtariRouteImport } from './routes/dashboard/rtari'
 import { Route as DashboardRutasRouteImport } from './routes/dashboard/rutas'
 import { Route as LineaAereaFuenteRouteImport } from './routes/linea-aerea_.$fuente'
+import { Route as LpAonRouteImport } from './routes/lp.aon'
+import { Route as LpBoeing737RouteImport } from './routes/lp.boeing-737'
+import { Route as LpEmbraer190RouteImport } from './routes/lp.embraer-190'
 import { Route as ModulosSlugRouteImport } from './routes/modulos_.$slug'
 import { Route as RespuestasSlugRouteImport } from './routes/respuestas_.$slug'
 import { Route as RutaIndexRouteImport } from './routes/ruta_.index'
@@ -532,6 +535,21 @@ const LineaAereaFuenteRoute = LineaAereaFuenteRouteImport.update({
   path: '/linea-aerea/$fuente',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LpAonRoute = LpAonRouteImport.update({
+  id: '/lp/aon',
+  path: '/lp/aon',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LpBoeing737Route = LpBoeing737RouteImport.update({
+  id: '/lp/boeing-737',
+  path: '/lp/boeing-737',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LpEmbraer190Route = LpEmbraer190RouteImport.update({
+  id: '/lp/embraer-190',
+  path: '/lp/embraer-190',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ModulosSlugRoute = ModulosSlugRouteImport.update({
   id: '/modulos_/$slug',
   path: '/modulos/$slug',
@@ -880,6 +898,9 @@ export interface FileRoutesByFullPath {
   '/dashboard/rtari': typeof DashboardRtariRoute
   '/dashboard/rutas': typeof DashboardRutasRouteWithChildren
   '/linea-aerea/$fuente': typeof LineaAereaFuenteRoute
+  '/lp/aon': typeof LpAonRoute
+  '/lp/boeing-737': typeof LpBoeing737Route
+  '/lp/embraer-190': typeof LpEmbraer190Route
   '/modulos/$slug': typeof ModulosSlugRoute
   '/respuestas/$slug': typeof RespuestasSlugRoute
   '/ruta/$curso': typeof RutaCursoRoute
@@ -1001,6 +1022,9 @@ export interface FileRoutesByTo {
   '/dashboard/recordatorios': typeof DashboardRecordatoriosRoute
   '/dashboard/rtari': typeof DashboardRtariRoute
   '/linea-aerea/$fuente': typeof LineaAereaFuenteRoute
+  '/lp/aon': typeof LpAonRoute
+  '/lp/boeing-737': typeof LpBoeing737Route
+  '/lp/embraer-190': typeof LpEmbraer190Route
   '/modulos/$slug': typeof ModulosSlugRoute
   '/respuestas/$slug': typeof RespuestasSlugRoute
   '/ruta/$curso': typeof RutaCursoRoute
@@ -1133,6 +1157,9 @@ export interface FileRoutesById {
   '/dashboard/rtari': typeof DashboardRtariRoute
   '/dashboard/rutas': typeof DashboardRutasRouteWithChildren
   '/linea-aerea_/$fuente': typeof LineaAereaFuenteRoute
+  '/lp/aon': typeof LpAonRoute
+  '/lp/boeing-737': typeof LpBoeing737Route
+  '/lp/embraer-190': typeof LpEmbraer190Route
   '/modulos_/$slug': typeof ModulosSlugRoute
   '/respuestas_/$slug': typeof RespuestasSlugRoute
   '/ruta_/$curso': typeof RutaCursoRoute
@@ -1266,6 +1293,9 @@ export interface FileRouteTypes {
     | '/dashboard/rtari'
     | '/dashboard/rutas'
     | '/linea-aerea/$fuente'
+    | '/lp/aon'
+    | '/lp/boeing-737'
+    | '/lp/embraer-190'
     | '/modulos/$slug'
     | '/respuestas/$slug'
     | '/ruta/$curso'
@@ -1387,6 +1417,9 @@ export interface FileRouteTypes {
     | '/dashboard/recordatorios'
     | '/dashboard/rtari'
     | '/linea-aerea/$fuente'
+    | '/lp/aon'
+    | '/lp/boeing-737'
+    | '/lp/embraer-190'
     | '/modulos/$slug'
     | '/respuestas/$slug'
     | '/ruta/$curso'
@@ -1518,6 +1551,9 @@ export interface FileRouteTypes {
     | '/dashboard/rtari'
     | '/dashboard/rutas'
     | '/linea-aerea_/$fuente'
+    | '/lp/aon'
+    | '/lp/boeing-737'
+    | '/lp/embraer-190'
     | '/modulos_/$slug'
     | '/respuestas_/$slug'
     | '/ruta_/$curso'
@@ -1610,6 +1646,9 @@ export interface RootRouteChildren {
   CheckoutReturnRoute: typeof CheckoutReturnRoute
   CiaacMateriaRoute: typeof CiaacMateriaRoute
   LineaAereaFuenteRoute: typeof LineaAereaFuenteRoute
+  LpAonRoute: typeof LpAonRoute
+  LpBoeing737Route: typeof LpBoeing737Route
+  LpEmbraer190Route: typeof LpEmbraer190Route
   ModulosSlugRoute: typeof ModulosSlugRoute
   RespuestasSlugRoute: typeof RespuestasSlugRoute
   RutaCursoRoute: typeof RutaCursoRoute
@@ -2173,6 +2212,27 @@ declare module '@tanstack/react-router' {
       path: '/linea-aerea/$fuente'
       fullPath: '/linea-aerea/$fuente'
       preLoaderRoute: typeof LineaAereaFuenteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lp/aon': {
+      id: '/lp/aon'
+      path: '/lp/aon'
+      fullPath: '/lp/aon'
+      preLoaderRoute: typeof LpAonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lp/boeing-737': {
+      id: '/lp/boeing-737'
+      path: '/lp/boeing-737'
+      fullPath: '/lp/boeing-737'
+      preLoaderRoute: typeof LpBoeing737RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lp/embraer-190': {
+      id: '/lp/embraer-190'
+      path: '/lp/embraer-190'
+      fullPath: '/lp/embraer-190'
+      preLoaderRoute: typeof LpEmbraer190RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/modulos_/$slug': {
@@ -2831,6 +2891,9 @@ const rootRouteChildren: RootRouteChildren = {
   CheckoutReturnRoute: CheckoutReturnRoute,
   CiaacMateriaRoute: CiaacMateriaRoute,
   LineaAereaFuenteRoute: LineaAereaFuenteRoute,
+  LpAonRoute: LpAonRoute,
+  LpBoeing737Route: LpBoeing737Route,
+  LpEmbraer190Route: LpEmbraer190Route,
   ModulosSlugRoute: ModulosSlugRoute,
   RespuestasSlugRoute: RespuestasSlugRoute,
   RutaCursoRoute: RutaCursoRoute,

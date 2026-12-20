@@ -4,7 +4,7 @@ import { PlaneField } from "@/components/shared/PlaneField";
 import { Footer } from "@/components/landing/shared";
 import type { LpContent } from "@/lib/seo/convocatorias-lp";
 
-type Precios = { MENSUAL: string; ANUAL: string; INSCRIPCION: string; INSCRIPCION_LISTA: string };
+export type Precios = { MENSUAL: string; ANUAL: string; INSCRIPCION: string; INSCRIPCION_LISTA: string };
 
 /**
  * Landing de conversión + AEO/GEO para Meta Ads y búsqueda orgánica:
@@ -17,15 +17,15 @@ type Precios = { MENSUAL: string; ANUAL: string; INSCRIPCION: string; INSCRIPCIO
  * → dos caminos. Todo el texto existe en el HTML del SSR (SEO.md, regla 4).
  */
 
-const NAVY = "#081A35";
-const GOLD = "#C7A052";
-const GOLDTXT = "#7A5C1E";
-const GRAY = "#F5F5F7";
-const MUTED = "#4B5B75";
-const SERIF = "'Instrument Serif', serif";
-const MONO = "'JetBrains Mono', monospace";
-const WRAP: CSSProperties = { maxWidth: 1180, margin: "0 auto" };
-const H2: CSSProperties = {
+export const NAVY = "#081A35";
+export const GOLD = "#C7A052";
+export const GOLDTXT = "#7A5C1E";
+export const GRAY = "#F5F5F7";
+export const MUTED = "#4B5B75";
+export const SERIF = "'Instrument Serif', serif";
+export const MONO = "'JetBrains Mono', monospace";
+export const WRAP: CSSProperties = { maxWidth: 1180, margin: "0 auto" };
+export const H2: CSSProperties = {
   fontFamily: SERIF,
   fontWeight: 400,
   fontSize: "clamp(36px, 4.6vw, 56px)",
@@ -33,13 +33,13 @@ const H2: CSSProperties = {
   letterSpacing: -0.3,
   margin: "14px 0 0",
 };
-const LOGO = flightpathLogo.url;
+export const LOGO = flightpathLogo.url;
 const WINGS = "/aon/wings-gold.webp";
 const CLOUDS = "/redesign/e262e5c0cc1ebd63.jpg";
 const TEX_DAY = "/flightdeck/tierra-dia-2048.webp";
 const TEX_NIGHT = "/flightdeck/tierra-noche-2048.webp";
 
-const CSS = `
+export const CSS = `
 .lp-cta:hover{background:#D4B06A !important}.lp-ghost:hover{background:rgba(255,255,255,.08) !important}
 @keyframes lpDrift{0%,100%{transform:translateX(0)}50%{transform:translateX(46px)}}
 @keyframes lpDriftRev{0%,100%{transform:translateX(0)}50%{transform:translateX(-38px)}}
@@ -52,14 +52,14 @@ details.lp-q>summary{list-style:none;cursor:pointer}details.lp-q>summary::-webki
 @media (prefers-reduced-motion: reduce){.lp-c1,.lp-c2,.lp-c3,.lp-track{animation:none}}
 `;
 
-function Arrow() {
+export function Arrow() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
   );
 }
-function Check({ color = "#1F7A4D" }: { color?: string }) {
+export function Check({ color = "#1F7A4D" }: { color?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "0 0 auto", marginTop: 3 }}>
       <path d="M5 12l5 5 9-11" />
@@ -73,7 +73,7 @@ function Cross() {
     </svg>
   );
 }
-function Eyebrow({ children, dark = false, center = false }: { children: ReactNode; dark?: boolean; center?: boolean }) {
+export function Eyebrow({ children, dark = false, center = false }: { children: ReactNode; dark?: boolean; center?: boolean }) {
   const c = dark ? GOLD : GOLDTXT;
   return (
     <div style={{ fontFamily: MONO, fontSize: 12.5, letterSpacing: 1.6, color: c, display: "flex", alignItems: "center", gap: 12, justifyContent: center ? "center" : undefined }}>
@@ -82,7 +82,7 @@ function Eyebrow({ children, dark = false, center = false }: { children: ReactNo
     </div>
   );
 }
-function Cta({ href, children, big = true }: { href: string; children: ReactNode; big?: boolean }) {
+export function Cta({ href, children, big = true }: { href: string; children: ReactNode; big?: boolean }) {
   return (
     <a
       className="lp-cta"
@@ -108,7 +108,7 @@ function Cta({ href, children, big = true }: { href: string; children: ReactNode
     </a>
   );
 }
-function Clouds() {
+export function Clouds() {
   return (
     <>
       <div className="lp-cloud lp-c1" style={{ width: 420, height: 150, top: 40, left: -80, opacity: 0.9 }} />
@@ -117,11 +117,11 @@ function Clouds() {
     </>
   );
 }
-const Html = ({ html, as: Tag = "span", style }: { html: string; as?: "span" | "p" | "div"; style?: CSSProperties }) => (
+export const Html = ({ html, as: Tag = "span", style }: { html: string; as?: "span" | "p" | "div"; style?: CSSProperties }) => (
   <Tag style={style} dangerouslySetInnerHTML={{ __html: html }} />
 );
 
-function HeroGlobe() {
+export function HeroGlobe() {
   const gl = useRef<HTMLCanvasElement>(null);
   const fx = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -536,7 +536,13 @@ export function ConvocatoriaLanding({ c, precios }: { c: LpContent; precios: Pre
   );
 }
 
-function PriceSection({ c, precios }: { c: LpContent; precios: Precios }) {
+export function PriceSection({
+  c,
+  precios,
+}: {
+  c: Pick<LpContent, "stackH2" | "stack" | "ctaHref" | "cta">;
+  precios: Precios;
+}) {
   // Precios desde las constantes de lib/pricing (vía el módulo de contenido).
   const { MENSUAL: mensual, ANUAL: anual, INSCRIPCION: inscripcion } = precios;
   return (
