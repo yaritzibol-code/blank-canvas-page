@@ -1,3 +1,8 @@
+import { E190_ENERO_2027 } from "@/lib/store/aeromexico-meta";
+import { B737_DIC_2026 } from "@/lib/store/b737-meta";
+import { LA_OFICIAL_FUENTE, LINEA_AEREA_QUIZZES } from "@/lib/store/linea-aerea-meta";
+import { MATERIAS_DEF } from "@/lib/store/materias";
+
 export type MpTierId = "hierro" | "bronce" | "plata" | "oro" | "diamante" | "rubi";
 
 export interface MpTierDef {
@@ -103,11 +108,35 @@ export type MpKind = "quiz" | "score";
 export type MpBank = "ciaac" | "linea" | "ingles";
 export type MpSize = "30" | "100" | "full";
 
+export interface MpTopic {
+  id: string;
+  label: string;
+}
+
+export const MP_TOPICS: Record<MpBank, MpTopic[]> = {
+  ciaac: MATERIAS_DEF.map((m) => ({ id: m.slug, label: m.name })),
+  linea: [
+    { id: E190_ENERO_2027, label: "Embraer 190 · Enero 2027" },
+    { id: LA_OFICIAL_FUENTE, label: "Embraer 190 · Noviembre 2026" },
+    { id: B737_DIC_2026, label: "Boeing 737 · Diciembre 2026" },
+    ...LINEA_AEREA_QUIZZES.map((q) => ({ id: q.code, label: q.titulo })),
+  ],
+  ingles: [
+    { id: "completion", label: "Sentence Completion" },
+    { id: "definitions", label: "Definitions" },
+    { id: "grouping", label: "Word Grouping" },
+    { id: "spelling", label: "Spelling" },
+  ],
+};
+
+export const MP_PLACEMENT = 5;
+
 export interface MpQueueDef {
   key: string;
   kind: MpKind;
   bank?: MpBank;
   size?: MpSize;
+  topic?: string;
   total: number;
   title: string;
   detail: string;
@@ -127,9 +156,11 @@ export const MP_SIZES: { id: MpSize; label: string; detail: string }[] = [
 
 export const MP_AON_QUEUE = "aon";
 
-export function quizQueueKey(bank: MpBank, size: MpSize): string {
-  return `quiz:${bank}:${size}`;
+export function quizQueueKey(bank: MpBank, size: MpSize, topic?: string | null): string {
+  return topic && size !== "full" ? `quiz:${bank}:${size}:${topic}` : `quiz:${bank}:${size}`;
 }
+
+export const MP_QUEUE_RE = /^(aon|quiz:(ciaac|linea|ingles):(30|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
 
 export function rankedQueue(key: string): boolean {
   return !key.endsWith(":full");
@@ -145,10 +176,12 @@ export function queueDef(key: string): MpQueueDef | null {
       detail: "Ejercicio al azar · mejor puntuación gana",
     };
   }
-  const m = /^quiz:(ciaac|linea|ingles):(30|100|full)$/.exec(key);
+  const m = /^quiz:(ciaac|linea|ingles):(30|100|full)(?::([A-Za-z0-9_-]{2,32}))?$/.exec(key);
   if (!m) return null;
   const bank = MP_BANKS.find((b) => b.id === m[1])!;
   const size = m[2] as MpSize;
+  const topic = m[3] ? MP_TOPICS[bank.id].find((t) => t.id === m[3]) : undefined;
+  if (m[3] && (!topic || size === "full")) return null;
   if (size === "full" && bank.full <= 0) return null;
   const total = size === "full" ? bank.full : Number(size);
   return {
@@ -156,8 +189,9 @@ export function queueDef(key: string): MpQueueDef | null {
     kind: "quiz",
     bank: bank.id,
     size,
+    topic: topic?.id,
     total,
-    title: bank.label,
+    title: topic ? `${bank.label} · ${topic.label}` : bank.label,
     detail: `${total} preguntas`,
   };
 }
@@ -388,6 +422,7 @@ export interface MpIdentity {
   anonimo: boolean;
   avatarUrl: string | null;
   rp: number;
+  placed: boolean;
 }
 
 export interface MpQuestion {
@@ -400,6 +435,7 @@ export interface MpAonConfig {
   level: number;
   seed: number;
   capSec: number;
+  estSec?: number;
 }
 
 export interface MpMatchInfo {
@@ -442,6 +478,7 @@ export interface MpScoreView {
   done: boolean;
   score: number | null;
   sec: number | null;
+  progress: number;
 }
 
 export interface MpEvent {
@@ -470,6 +507,7 @@ export interface MpResult {
   rpAfter: number;
   dRr: number;
   bonus: number;
+  placement: { played: number; total: number } | null;
 }
 
 export interface MpSync {
@@ -521,6 +559,7 @@ export interface MpHome {
   history: MpHistoryRow[];
   season: MpSeason;
   daily: { available: boolean; bonus: number; days: number; resetAt: number };
+  placement: { played: number; total: number };
   last: { label: string; rp: number } | null;
 }
 

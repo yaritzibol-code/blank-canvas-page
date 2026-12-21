@@ -9,7 +9,7 @@ import {
   type MpResultSide,
 } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
-import { MpAvatar, PlayerName, Sparks, clockText, play, useCountUp } from "./pieces";
+import { MpAvatar, PlayerName, Sparks, Unranked, clockText, play, useCountUp } from "./pieces";
 
 const TITLE = { win: "Victoria", loss: "Derrota", draw: "Empate" } as const;
 
@@ -92,8 +92,9 @@ export function MpResult({
   const before = rankFromRp(result.rpBefore);
   const after = rankFromRp(result.rpAfter);
   const [settled, setSettled] = useState(false);
-  const shown = settled ? after : before;
-  const moved = before.label !== after.label;
+  const assigned = result.placement !== null && result.placement.played >= result.placement.total;
+  const shown = settled || assigned ? after : before;
+  const moved = assigned || before.label !== after.label;
   const promoted = result.rpAfter > result.rpBefore && moved;
   const delta = useCountUp(settled ? result.dRr : 0, 900);
 
@@ -173,7 +174,28 @@ export function MpResult({
         )}
       </div>
 
-      {result.ranked ? (
+      {result.ranked && result.placement && result.placement.played < result.placement.total ? (
+        <div className="mp-placement">
+          <span className="mp-placement-mark">
+            <Unranked size={84} />
+          </span>
+          <div>
+            <p className="mp-eyebrow">PARTIDAS DE POSICIONAMIENTO</p>
+            <h3>
+              {result.placement.played} de {result.placement.total}
+            </h3>
+            <ol aria-hidden="true">
+              {Array.from({ length: result.placement.total }, (_, i) => (
+                <li key={i} className={i < result.placement!.played ? "is-on" : ""} />
+              ))}
+            </ol>
+            <small>
+              Tu rango se asigna al terminar las {result.placement.total}. Cuenta tu precisión, no
+              solo si ganas.
+            </small>
+          </div>
+        </div>
+      ) : result.ranked ? (
         <div
           className={
             "mp-rr" + (settled && moved ? (promoted ? " is-promoted" : " is-demoted") : "")
@@ -186,11 +208,13 @@ export function MpResult({
           </span>
           <div className="mp-rr-body">
             <p className="mp-eyebrow">
-              {settled && moved
-                ? promoted
-                  ? "ASCENSO DE RANGO"
-                  : "DESCENSO DE RANGO"
-                : "TU RANGO"}
+              {assigned
+                ? "RANGO ASIGNADO"
+                : settled && moved
+                  ? promoted
+                    ? "ASCENSO DE RANGO"
+                    : "DESCENSO DE RANGO"
+                  : "TU RANGO"}
             </p>
             <h3>
               {shown.label}
@@ -210,7 +234,7 @@ export function MpResult({
               {shown.top ? " RR" : " / 100 RR"}
             </small>
           </div>
-          <strong className={"mp-rr-delta" + (result.dRr < 0 ? " is-down" : "")}>
+          <strong className={"mp-rr-delta" + (result.dRr < 0 ? " is-down" : "")} hidden={assigned}>
             {delta > 0 ? "+" : ""}
             {delta}
             <small>RR</small>

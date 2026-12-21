@@ -6,6 +6,7 @@ import {
 } from "@/lib/fp/community-display";
 import { diaMx } from "@/lib/fp/shared";
 import { MATERIAS_DEF } from "@/lib/store/materias";
+import { B737_DIC_2026 } from "@/lib/store/b737-meta";
 import { LA_FUENTES } from "@/lib/store/linea-aerea-meta";
 import { AON_EXERCISES } from "@/modules/aon/config";
 import { ENGLISH_EXERCISE_MAP } from "@/modules/english/config";
@@ -18,6 +19,7 @@ import {
   botAdvance,
   botPace,
   botReplan,
+  botSprint,
   botProfile,
   botScorePlan,
   newBotBrain,
@@ -37,7 +39,14 @@ import {
   spend,
   type DuelPlayer,
 } from "./duel";
-import { applyResult } from "./rating";
+import {
+  applyResult,
+  placementMmr,
+  placementRp,
+  skillFromQuiz,
+  skillFromScore,
+  type PlacementGame,
+} from "./rating";
 import {
   MP_ABANDON_MS,
   MP_BASICA_DUELS_PER_DAY,
@@ -62,6 +71,7 @@ import {
   type MpResultSide,
   type MpScoreView,
   type MpSync,
+  MP_PLACEMENT,
   dailyBonus,
   dayBefore,
   nextDays,
@@ -118,6 +128,7 @@ interface Ident {
   callsign: string;
   anonimo: boolean;
   avatar: string | null;
+  placed?: boolean;
 }
 
 interface ScoreState {
@@ -156,6 +167,7 @@ interface StoredSide extends MpResultSide {
   rpAfter: number;
   dRr: number;
   bonus?: number;
+  placement?: number;
 }
 interface StoredResult {
   winner: 0 | 1 | 2;
@@ -266,12 +278,13 @@ async function signAvatars(paths: (string | null)[]): Promise<Map<string, string
   return out;
 }
 
-function toIdent(i: IdentidadComunidad, mmr: number, rp: number): Ident {
+function toIdent(i: IdentidadComunidad, mmr: number, rp: number, placed = true): Ident {
   const anonimo = i.privacidad !== "nombre";
   const callsign = i.callsign ?? i.folio;
   return {
     mmr,
     rp,
+    placed,
     display: anonimo ? callsign : i.nombre || callsign,
     callsign,
     anonimo,
@@ -286,6 +299,7 @@ function publicIdent(i: Ident, fotos: Map<string, string>): MpIdentity {
     anonimo: i.anonimo,
     avatarUrl: !i.anonimo && i.avatar ? (fotos.get(i.avatar) ?? null) : null,
     rp: i.rp,
+    placed: i.placed !== false,
   };
 }
 
@@ -344,6 +358,42 @@ async function ratingOf(userId: string): Promise<RatingRow> {
   };
 }
 
+interface RankedGame extends PlacementGame {
+  id: string;
+}
+
+async function rankedGames(userId: string): Promise<RankedGame[]> {
+  const res = await db
+    .from("mp_players")
+    .select("match_id,slot,mp_matches!inner(id,queue,kind,ranked,status,result)")
+    .eq("user_id", userId)
+    .eq("mp_matches.status", "finished")
+    .eq("mp_matches.ranked", true)
+    .neq("mp_matches.queue", "quiz:ciaac:full")
+    .neq("mp_matches.queue", "quiz:linea:full")
+    .order("created_at", { ascending: false })
+    .limit(MP_PLACEMENT + 1);
+  const out: RankedGame[] = [];
+  for (const r of (res.data ?? []) as Row[]) {
+    const m = r["mp_matches"] as unknown as MatchRow;
+    const slot = Number(r["slot"]) as Slot;
+    const side = m.result?.sides[String(slot) as "1" | "2"];
+    if (!m.result || !side) continue;
+    out.push({
+      id: m.id,
+      skill: m.kind === "quiz" ? skillFromQuiz(side.ok, side.bad) : skillFromScore(side.score ?? 0),
+      outcome: m.result.winner === 0 ? 0.5 : m.result.winner === slot ? 1 : 0,
+      quit: m.result.reason !== "score" && m.result.reason !== "time" && m.result.winner !== slot,
+    });
+  }
+  return out;
+}
+
+async function placedGames(userId: string, rating: RatingRow): Promise<number> {
+  if (rating.peak_rp > 0 || rating.rp > 0) return MP_PLACEMENT;
+  return Math.min(MP_PLACEMENT, (await rankedGames(userId)).length);
+}
+
 async function duelsToday(userId: string): Promise<number> {
   const day = diaMx(new Date());
   const since = new Date(`${day}T00:00:00-06:00`).toISOString();
@@ -367,11 +417,13 @@ function englishQuiz(
   total: number,
   tier: number,
   seed: number,
+  topic?: string,
 ): { questions: MpQuestion[]; keys: number[] } {
   const rng = seeded(seed);
   const center = LEVEL_BY_TIER[Math.min(tier, LEVEL_BY_TIER.length - 1)]!;
   const pool: { q: MpQuestion; key: number; dist: number }[] = [];
   for (const [id, bank] of ENGLISH_BANKS) {
+    if (topic && id !== topic) continue;
     const instruction = ENGLISH_EXERCISE_MAP[id].instruction;
     for (const item of bank) {
       const head = item.prompt ?? instruction;
@@ -390,16 +442,38 @@ function englishQuiz(
 async function bankQuiz(def: MpQueueDef): Promise<{ questions: MpQuestion[]; keys: number[] }> {
   const full = def.size === "full";
   const dist =
-    def.bank === "ciaac" && full
-      ? Object.fromEntries(MATERIAS_DEF.map((m) => [m.slug, m.simTotal]))
-      : null;
+    def.bank === "ciaac" && def.topic
+      ? { [def.topic]: def.total }
+      : def.bank === "ciaac" && full
+        ? Object.fromEntries(MATERIAS_DEF.map((m) => [m.slug, m.simTotal]))
+        : null;
+  const figures = def.bank === "linea" && def.topic === B737_DIC_2026;
   const res = await db.rpc("mp_pick_questions", {
     p_bank: def.bank,
-    p_limit: def.total,
-    p_fuentes: def.bank === "linea" ? [...LA_FUENTES] : null,
+    p_limit: def.total + (figures ? 6 : 0),
+    p_fuentes: def.bank === "linea" ? (def.topic ? [def.topic] : [...LA_FUENTES]) : null,
     p_dist: dist,
   });
-  const rows = (ok(res, "No se pudo preparar el cuestionario") ?? []) as Row[];
+  let rows = (ok(res, "No se pudo preparar el cuestionario") ?? []) as Row[];
+  if (figures && rows.length) {
+    const full = await db
+      .from("content")
+      .select("id,data")
+      .in(
+        "id",
+        rows.map((r) => String(r["id"])),
+      );
+    const blocked = new Set(
+      ((full.data ?? []) as Row[])
+        .filter((r) => {
+          const ev = (r["data"] as { b737Evidence?: { assetsBeforeAnswer?: unknown } } | null)
+            ?.b737Evidence;
+          return Array.isArray(ev?.assetsBeforeAnswer) && ev.assetsBeforeAnswer.length > 0;
+        })
+        .map((r) => String(r["id"])),
+    );
+    rows = rows.filter((r) => !blocked.has(String(r["id"]))).slice(0, def.total);
+  }
   const questions: MpQuestion[] = [];
   const keys: number[] = [];
   for (const r of rows) {
@@ -432,10 +506,12 @@ async function buildContent(def: MpQueueDef, rp: number, seed: number): Promise<
       level: LEVEL_BY_TIER[Math.min(tier, LEVEL_BY_TIER.length - 1)]!,
       seed: seed >>> 0,
       capSec,
+      estSec,
     };
     return { config: { aon }, questions: [], keys: [], capMs: capSec * 1000, estSec };
   }
-  const quiz = def.bank === "ingles" ? englishQuiz(def.total, tier, seed) : await bankQuiz(def);
+  const quiz =
+    def.bank === "ingles" ? englishQuiz(def.total, tier, seed, def.topic) : await bankQuiz(def);
   if (quiz.questions.length < Math.min(10, def.total))
     fail("No hay preguntas suficientes para este duelo");
   const total = quiz.questions.length;
@@ -480,20 +556,24 @@ async function openRanked(
   const s1 = freshState(def.kind, start);
   const s2 = freshState(def.kind, start);
   let content: Content;
+  const minePlaced = (await placedGames(userId, mine)) >= MP_PLACEMENT;
   if (oppId) {
     const [theirs, ids] = await Promise.all([ratingOf(oppId), identitiesOf([userId, oppId])]);
-    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp);
-    i2 = toIdent(ids.get(oppId)!, theirs.mmr, theirs.rp);
+    const theirsPlaced = (await placedGames(oppId, theirs)) >= MP_PLACEMENT;
+    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp, minePlaced);
+    i2 = toIdent(ids.get(oppId)!, theirs.mmr, theirs.rp, theirsPlaced);
     content = await buildContent(def, Math.round((mine.rp + theirs.rp) / 2), seed);
   } else {
     const [ids, profile] = await Promise.all([
       identitiesOf([userId]),
       freeCallsign(seed, mine.mmr, mine.rp),
     ]);
-    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp);
+    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp, minePlaced);
+    const rivalPlaced = minePlaced || seeded(seed ^ 0x51ed270b)() < 0.35;
     i2 = {
       mmr: profile.mmr,
-      rp: profile.rp,
+      rp: rivalPlaced ? Math.max(profile.rp, minePlaced ? 0 : placementRp(profile.mmr)) : 0,
+      placed: rivalPlaced,
       display: profile.callsign,
       callsign: profile.callsign,
       anonimo: true,
@@ -538,7 +618,7 @@ export async function queueTick(userId: string, key: string, paid: boolean): Pro
     p_user: userId,
     p_queue: def.key,
     p_mmr: rating.mmr,
-    p_bot_ms: 4000 + Math.floor(Math.random() * 116000),
+    p_bot_ms: Math.floor(Math.random() * 10000),
   });
   const r = ok(res, "No se pudo buscar rival") as {
     state: "matched" | "pair" | "wait";
@@ -575,7 +655,12 @@ export async function createLobby(
   const def = queueDef(key) ?? fail("Modo no disponible");
   if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) return { locked: true };
   const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
-  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  const ident = toIdent(
+    ids.get(userId)!,
+    rating.mmr,
+    rating.rp,
+    (await placedGames(userId, rating)) >= MP_PLACEMENT,
+  );
   for (let attempt = 0; attempt < 5; attempt++) {
     const bytes = crypto.getRandomValues(new Uint8Array(6));
     const code = [...bytes].map((b) => CODE_ABC[b % CODE_ABC.length]).join("");
@@ -624,7 +709,12 @@ export async function joinLobby(
   if (!hostRow) fail("La sala ya no está disponible");
   if (hostRow.user_id === userId) fail("Esa es tu propia sala: comparte el código con tu rival.");
   const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
-  const i2 = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  const i2 = toIdent(
+    ids.get(userId)!,
+    rating.mmr,
+    rating.rp,
+    (await placedGames(userId, rating)) >= MP_PLACEMENT,
+  );
   const start = Date.now() + MP_PRESTART_MS;
   const content = await buildContent(def, Math.round((rating.rp + hostRow.ident.rp) / 2), rnd32());
   const res = await db.rpc("mp_join_lobby", {
@@ -707,14 +797,17 @@ function resultFor(m: MatchRow, slot: Slot): MpResult | null {
     rpAfter: mine.rpAfter,
     dRr: mine.dRr,
     bonus: mine.bonus ?? 0,
+    placement: mine.placement ? { played: mine.placement, total: MP_PLACEMENT } : null,
   };
 }
 
-function scoreView(s: ScoreState, reveal: boolean): MpScoreView {
+function scoreView(s: ScoreState, reveal: boolean, progress = 0): MpScoreView {
+  const done = s.done !== null || s.quit;
   return {
-    done: s.done !== null || s.quit,
+    done,
     score: reveal ? s.score : null,
     sec: reveal ? s.sec : null,
+    progress: done ? 1 : Math.max(0, Math.min(0.97, progress)),
   };
 }
 
@@ -804,20 +897,44 @@ async function finalize(
     const other = players[key === "1" ? "2" : "1"];
     const slot = Number(key) as Slot;
     const outcome = winner === 0 ? 0.5 : winner === slot ? 1 : 0;
-    const change = ctx.m.ranked
+    const side = sideOf(ctx.m.kind, states[key]);
+    let change = ctx.m.ranked
       ? applyResult({ mmr: p.ident.mmr, rp: p.ident.rp }, other.ident.mmr, outcome, margin)
       : { mmr: p.ident.mmr, rp: p.ident.rp, dMmr: 0, dRr: 0 };
+    let placement = 0;
+    if (ctx.m.ranked && p.user_id && p.ident.placed !== true) {
+      const prior = (await rankedGames(p.user_id)).filter((g) => g.id !== ctx.m.id);
+      if (prior.length < MP_PLACEMENT) {
+        placement = prior.length + 1;
+        const quit = states[key].quit === true;
+        const games: PlacementGame[] = [
+          ...prior.slice(0, MP_PLACEMENT - 1),
+          {
+            skill:
+              ctx.m.kind === "quiz"
+                ? skillFromQuiz(side.ok, side.bad)
+                : skillFromScore(side.score ?? 0),
+            outcome,
+            quit,
+          },
+        ];
+        const mmr = placementMmr(games);
+        const rp = placement >= MP_PLACEMENT ? placementRp(mmr) : p.ident.rp;
+        change = { mmr, rp, dMmr: mmr - p.ident.mmr, dRr: rp - p.ident.rp };
+      }
+    }
     const d = p.user_id ? daily.get(p.user_id) : undefined;
     const bonus =
-      ctx.m.ranked && p.user_id && outcome === 1 && d?.bonus !== day
+      ctx.m.ranked && p.user_id && outcome === 1 && d?.bonus !== day && placement === 0
         ? dailyBonus(nextDays(d?.last ?? null, d?.days ?? 0, day))
         : 0;
     sides[key] = {
-      ...sideOf(ctx.m.kind, states[key]),
+      ...side,
       rpBefore: p.ident.rp,
       rpAfter: change.rp + bonus,
       dRr: change.dRr + bonus,
       bonus,
+      placement: placement || undefined,
     };
     if (ctx.m.ranked && p.user_id) {
       ratings.push({
@@ -929,8 +1046,9 @@ async function stepQuiz(
     }
   }
   if (theirs.done !== null && !theirs.quit) rush(me, now);
-  if (botOpp && me.done !== null && !me.quit && rush(them, now)) {
-    botReplan(them, opp.brain as BotBrain, false);
+  if (botOpp && me.done !== null && !me.quit) {
+    rush(them, now);
+    botSprint(them, opp.brain as BotBrain, now, total);
   }
   me.seen = now;
 
@@ -983,7 +1101,7 @@ async function stepScore(ctx: Loaded, action: MpAction, now: number): Promise<Mp
   const before = JSON.stringify({ ...me, seen: 0 });
   const prevSeen = me.seen;
 
-  if (action.t === "score" && me.done === null && !me.quit && now >= startsAt + 8000) {
+  if (action.t === "score" && me.done === null && !me.quit && now >= startsAt + 4000) {
     me.done = now;
     me.score = Math.max(0, Math.min(100, Math.round(action.score)));
     me.sec = Math.max(0, Math.min(7200, Math.round(action.sec)));
@@ -993,8 +1111,20 @@ async function stepScore(ctx: Loaded, action: MpAction, now: number): Promise<Mp
 
   let botDirty = false;
   let abandoned = false;
+  let planDirty = false;
+  const est = Math.max(30, Number(ctx.m.config.aon?.estSec ?? 150)) * 1000;
+  let theirProgress = (now - startsAt) / est;
   if (botOpp) {
     const plan = opp.brain as BotScorePlan;
+    if (them.done === null && me.done !== null && !me.quit) {
+      const cap = me.done + 5000 + (Math.abs(plan.score * 7919 + plan.sec * 104729) % 20000);
+      if (plan.finishAt > cap) {
+        plan.finishAt = cap;
+        plan.sec = Math.max(20, Math.round((cap - startsAt) / 1000) - 6);
+        planDirty = true;
+      }
+    }
+    theirProgress = (now - startsAt) / Math.max(1000, plan.finishAt - startsAt);
     if (them.done === null && plan.finishAt <= now) {
       them.done = plan.finishAt;
       them.score = plan.score;
@@ -1027,7 +1157,7 @@ async function stepScore(ctx: Loaded, action: MpAction, now: number): Promise<Mp
   if (JSON.stringify({ ...me, seen: 0 }) !== before || now - prevSeen > 8000) {
     if (!(await saveState(ctx.me, me))) return null;
   }
-  if (botDirty) await saveState(opp, them);
+  if (botDirty || planDirty) await saveState(opp, them, opp.brain);
 
   const meOver = me.done !== null || me.quit;
   const themOver = them.done !== null || them.quit;
@@ -1065,8 +1195,8 @@ async function stepScore(ctx: Loaded, action: MpAction, now: number): Promise<Mp
     joined: true,
     duel: null,
     score: {
-      me: scoreView(me, true),
-      opp: scoreView(them, reveal),
+      me: scoreView(me, true, (now - startsAt) / est),
+      opp: scoreView(them, reveal, theirProgress),
       deadline,
     },
     events: [],
@@ -1158,6 +1288,7 @@ async function ladder(): Promise<Ranked[]> {
       .select("user_id,rp,mmr,games,wins,streak")
       .eq("season", seasonOf(today()).id)
       .gt("games", 0)
+      .gt("peak_rp", 0)
       .order("rp", { ascending: false })
       .order("mmr", { ascending: false })
       .order("updated_at", { ascending: true })
@@ -1275,6 +1406,38 @@ async function historyOf(userId: string): Promise<MpHistoryRow[]> {
   return out;
 }
 
+export async function abandon(userId: string): Promise<{ ok: boolean }> {
+  const res = await db
+    .from("mp_players")
+    .select("match_id,mp_matches!inner(status)")
+    .eq("user_id", userId)
+    .in("mp_matches.status", ["active", "lobby"])
+    .order("created_at", { ascending: false })
+    .limit(5);
+  for (const row of (res.data ?? []) as Row[]) {
+    const id = String(row["match_id"]);
+    const status = String((row["mp_matches"] as Row)["status"]);
+    let done = false;
+    if (status === "active") {
+      try {
+        const s = await runMatch(userId, id, { t: "forfeit" });
+        done = ("sync" in s ? s.sync.status : s.status) !== "active";
+      } catch {
+        done = false;
+      }
+    }
+    if (!done) {
+      await db
+        .from("mp_matches")
+        .update({ status: "cancelled", finished_at: new Date().toISOString() })
+        .eq("id", id)
+        .in("status", ["active", "lobby"]);
+    }
+  }
+  await db.from("mp_queue").delete().eq("user_id", userId);
+  return { ok: true };
+}
+
 export async function home(userId: string, paid: boolean): Promise<MpHome> {
   let active = await activeMatchOf(userId);
   if (active) {
@@ -1302,7 +1465,8 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
   const day = today();
   const alive = rating.last_day === day || rating.last_day === dayBefore(day);
   const lastRow = ((past.data ?? []) as Row[])[0];
-  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  const placedN = await placedGames(userId, rating);
+  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp, placedN >= MP_PLACEMENT);
   const fotos = await signAvatars([ident.avatar]);
   const idx = rows.findIndex((r) => r.user_id === userId);
   return {
@@ -1328,6 +1492,7 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
       days: alive ? rating.day_streak : 0,
       resetAt: Date.parse(`${day}T00:00:00-06:00`) + 86400000,
     },
+    placement: { played: placedN, total: MP_PLACEMENT },
     last: lastRow
       ? { label: seasonLabel(String(lastRow["season"])), rp: Number(lastRow["peak_rp"] ?? 0) }
       : null,

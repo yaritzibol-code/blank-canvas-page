@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { queueDef, rankFromRp, type MpIdentity, type MpMatchInfo } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
-import { MpAvatar, PlayerName, Sparks, play, useTicker } from "./pieces";
+import { MpAvatar, PlayerName, Sparks, Unranked, play, useTicker } from "./pieces";
 
 function Fighter({ who, side }: { who: MpIdentity; side: "me" | "opp" }) {
   const rank = rankFromRp(who.rp);
@@ -16,15 +16,25 @@ function Fighter({ who, side }: { who: MpIdentity; side: "me" | "opp" }) {
       <h2>
         <PlayerName who={who} />
       </h2>
-      <div className="mp-vs-rank" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
-        <RankEmblem rank={rank} size={74} />
-        <span>
-          <strong>{rank.label}</strong>
-          <small>
-            <b>{rank.rr}</b> RR
-          </small>
-        </span>
-      </div>
+      {who.placed ? (
+        <div className="mp-vs-rank" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
+          <RankEmblem rank={rank} size={74} />
+          <span>
+            <strong>{rank.label}</strong>
+            <small>
+              <b>{rank.rr}</b> RR
+            </small>
+          </span>
+        </div>
+      ) : (
+        <div className="mp-vs-rank is-unranked">
+          <Unranked size={64} />
+          <span>
+            <strong>Sin rango</strong>
+            <small>En posicionamiento</small>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -220,6 +220,78 @@ const esbuild = process.env.FP_TEST_ESBUILD
     assert.equal(late.lim, 5000);
     assert.equal(m.duelView(late, T0 + 6100).rush, true);
   }
+  {
+    const t = m.queueDef("quiz:ciaac:30:meteorologia");
+    assert.equal(t.topic, "meteorologia");
+    assert.equal(t.title, "CIAAC · Meteorología");
+    assert.equal(t.total, 30);
+    assert.equal(m.queueDef("quiz:ciaac:full:meteorologia"), null);
+    assert.equal(m.queueDef("quiz:ciaac:30:inventada"), null);
+    assert.equal(m.queueDef("quiz:linea:100:LAOF").topic, "LAOF");
+    assert.equal(m.queueDef("quiz:ingles:30:spelling").title, "Inglés · Spelling");
+    assert.equal(m.quizQueueKey("ciaac", "30", "navegacion"), "quiz:ciaac:30:navegacion");
+    assert.equal(m.quizQueueKey("ciaac", "full", "navegacion"), "quiz:ciaac:full");
+    assert.equal(m.quizQueueKey("linea", "100", null), "quiz:linea:100");
+    assert.ok(m.MP_QUEUE_RE.test("quiz:linea:30:ANX10"));
+    assert.ok(!m.MP_QUEUE_RE.test("quiz:linea:30:a b"));
+    assert.equal(m.rankedQueue("quiz:ciaac:30:meteorologia"), true);
+    assert.equal(m.MP_TOPICS.ciaac.length, 12);
+    assert.equal(
+      m.queueDef("quiz:linea:30:FP_E190_2027").title,
+      "Línea Aérea · Embraer 190 · Enero 2027",
+    );
+    assert.equal(m.queueDef("quiz:linea:100:FP_B737_DIC_2026").topic, "FP_B737_DIC_2026");
+    assert.equal(m.MP_TOPICS.linea.length, 8);
+
+    assert.equal(m.skillFromQuiz(2, 1), 0);
+    assert.equal(m.skillFromQuiz(12, 18), 0);
+    const mid = m.skillFromQuiz(21, 9);
+    assert.ok(mid > 480 && mid < 600, `70% de aciertos ${mid}`);
+    const high = m.skillFromQuiz(27, 3);
+    assert.ok(high > 1300 && high <= 1500, `90% de aciertos ${high}`);
+    assert.ok(
+      m.skillFromScore(30) === 0 && m.skillFromScore(60) > 300 && m.skillFromScore(95) <= 1500,
+    );
+    const strong = m.placementMmr(
+      Array.from({ length: 5 }, () => ({ skill: high, outcome: 1, quit: false })),
+    );
+    const weak = m.placementMmr(
+      Array.from({ length: 5 }, () => ({ skill: 0, outcome: 0, quit: false })),
+    );
+    const quitter = m.placementMmr([
+      { skill: high, outcome: 1, quit: false },
+      { skill: high, outcome: 0, quit: true },
+    ]);
+    assert.equal(weak, 0);
+    assert.ok(strong > 1300 && strong <= 1500);
+    assert.ok(quitter < strong * 0.6);
+    assert.equal(m.placementRp(0), 25);
+    assert.equal(m.placementRp(1500), 1350);
+    assert.equal(m.rankFromRp(m.placementRp(mid + 60)).tier.label, "Bronce");
+    assert.equal(m.rankFromRp(m.placementRp(strong)).tier.label, "Diamante");
+
+    for (let seed = 1; seed <= 40; seed++) {
+      const total = seed % 2 ? 100 : 30;
+      const lag = m.newDuelPlayer(T0);
+      const br = m.newBotBrain(seed * 97, 300, lag);
+      const t1 = T0 + 60000;
+      m.botAdvance(lag, br, t1, total);
+      assert.equal(lag.done, null);
+      m.rush(lag, t1);
+      assert.equal(m.botSprint(lag, br, t1, total), true);
+      assert.equal(m.botSprint(lag, br, t1 + 500, total), false);
+      let t = t1;
+      while (lag.done === null && t < t1 + 60000) {
+        t += 1000;
+        m.botAdvance(lag, br, t, total);
+      }
+      assert.ok(
+        lag.done !== null && lag.done <= t1 + 30000,
+        `sprint ${seed}: ${(lag.done - t1) / 1000}s`,
+      );
+      assert.equal(lag.ok + lag.bad, total);
+    }
+  }
   assert.equal(m.rankedQueue("quiz:ciaac:100"), true);
   assert.equal(m.rankedQueue("quiz:ciaac:full"), false);
   assert.equal(m.rankedQueue("aon"), true);

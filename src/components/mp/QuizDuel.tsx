@@ -13,6 +13,7 @@ import {
   type MpSync,
 } from "@/lib/mp/shared";
 import { PowerOutgoing, PowerTakeover, usePowerFx } from "./PowerFx";
+import { QuizSpectate } from "./Spectate";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 
@@ -75,7 +76,7 @@ function Plate({
         <strong>
           <PlayerName who={who} />
         </strong>
-        <RankLine rp={who.rp} size={22} />
+        <RankLine rp={who.rp} size={22} placed={who.placed} />
       </span>
       <span className="mp-plate-score">
         <b key={duel.ok}>{duel.ok}</b>
@@ -130,7 +131,17 @@ function Plate({
   );
 }
 
-export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync; api: MatchApi }) {
+export function QuizDuel({
+  info,
+  sync,
+  api,
+  onQuit,
+}: {
+  info: MpMatchInfo;
+  sync: MpSync;
+  api: MatchApi;
+  onQuit: () => void;
+}) {
   const duel = sync.duel!;
   const me = duel.me;
   const opp = duel.opp;
@@ -150,7 +161,6 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
   } | null>(null);
   const [order, setOrder] = useState<number[]>([]);
   const [call, setCall] = useState<{ key: number; power: MpPowerId } | null>(null);
-  const [confirmQuit, setConfirmQuit] = useState(false);
   const holding = useRef(false);
   const latest = useRef(me);
   latest.current = me;
@@ -352,22 +362,10 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
             </span>
           )}
         </div>
-        {confirmQuit ? (
-          <div className="mp-duel-quit is-confirm">
-            <span>¿Rendirte? Cuenta como derrota.</span>
-            <button type="button" onClick={() => void api.forfeit()}>
-              Sí, rendirme
-            </button>
-            <button type="button" onClick={() => setConfirmQuit(false)}>
-              Seguir
-            </button>
-          </div>
-        ) : (
-          <button type="button" className="mp-duel-quit" onClick={() => setConfirmQuit(true)}>
-            <Flag size={14} weight="duotone" />
-            Rendirse
-          </button>
-        )}
+        <button type="button" className="mp-duel-quit" onClick={onQuit}>
+          <Flag size={14} weight="duotone" />
+          {me.done ? "Salir" : "Rendirse"}
+        </button>
       </header>
 
       <div className="mp-hud">
@@ -407,28 +405,7 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
       </div>
 
       {me.done ? (
-        <div className="mp-wait">
-          <i className="mp-wait-pulse" aria-hidden="true" />
-          <p className="mp-eyebrow">{me.ko ? "TE DERRIBARON" : "CUESTIONARIO ENTREGADO"}</p>
-          <h2>{me.ko ? `Te quedas con ${me.ok} correctas` : `${me.ok} de ${total} correctas`}</h2>
-          <p>
-            {me.ko ? (
-              <>
-                <PlayerName who={info.opp!} /> lleva {opp.ok}. Si no supera tu marca, el duelo es
-                tuyo.
-              </>
-            ) : (
-              <>
-                Esperando a que <PlayerName who={info.opp!} /> termine: va en la pregunta{" "}
-                {Math.min(opp.idx + 1, total)} con {opp.ok} correctas.
-              </>
-            )}{" "}
-            Sprint final: le quedan {MP_RUSH_MS / 1000} s por pregunta.
-          </p>
-          <span className="mp-wait-bar">
-            <i style={{ width: `${(Math.min(opp.idx, total) / total) * 100}%` }} />
-          </span>
-        </div>
+        <QuizSpectate me={me} opp={opp} who={info.opp!} total={total} />
       ) : (
         <div className="mp-board">
           <article

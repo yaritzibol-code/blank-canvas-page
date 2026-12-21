@@ -1,10 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { MpAnswerReply, MpHome, MpLeaderboard, MpMatchInfo, MpSync } from "./shared";
+import {
+  MP_QUEUE_RE,
+  queueDef,
+  type MpAnswerReply,
+  type MpHome,
+  type MpLeaderboard,
+  type MpMatchInfo,
+  type MpSync,
+} from "./shared";
 
 const id = z.string().uuid();
-const queue = z.string().regex(/^(aon|quiz:(ciaac|linea|ingles):(30|100|full))$/);
+const queue = z
+  .string()
+  .max(64)
+  .regex(MP_QUEUE_RE)
+  .refine((k) => queueDef(k) !== null);
 const power = z.enum([
   "niebla",
   "turbulencia",
@@ -158,6 +170,13 @@ export const mpForfeit = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<MpSync> => {
     const { runMatch } = await import("./mp.server");
     return (await runMatch(context.userId, data.matchId, { t: "forfeit" })) as MpSync;
+  });
+
+export const mpAbandon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { abandon } = await import("./mp.server");
+    return abandon(context.userId);
   });
 
 export const mpLeaderboard = createServerFn({ method: "GET" })
