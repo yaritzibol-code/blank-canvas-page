@@ -1,15 +1,20 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "@phosphor-icons/react";
 import { AON_EXERCISE_COMPONENTS, preloadAonExercise } from "@/components/aon/exercises";
 import { AonFxProvider } from "@/components/aon/fx";
 import { SANS } from "@/components/aon/kit";
 import "@/components/aon/aon.css";
-import { premiarSesionModulo } from "@/lib/fp/client";
-import { saveAonSession, useSessionUser } from "@/lib/store";
 import { AON_EXERCISE_MAP, aonRunShape } from "@/modules/aon/config";
 import { summarizeOutcome } from "@/modules/aon/report";
 import type { AonExerciseId, AonOutcome } from "@/modules/aon/types";
-import type { MpIdentity, MpMatchInfo, MpScoreView, MpSync } from "@/lib/mp/shared";
+import {
+  aonLegScore,
+  aonLegs,
+  type MpIdentity,
+  type MpMatchInfo,
+  type MpScoreView,
+  type MpSync,
+} from "@/lib/mp/shared";
 import { ScoreSpectate } from "./Spectate";
 import { MpAvatar, PlayerName, RankLine, clockText, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
@@ -39,6 +44,42 @@ function writePending(matchId: string, p: Pending | null): void {
   try {
     if (p) window.localStorage.setItem(pendingKey(matchId), JSON.stringify(p));
     else window.localStorage.removeItem(pendingKey(matchId));
+  } catch {
+    return;
+  }
+}
+
+interface LegResult {
+  score: number;
+  sec: number;
+}
+
+function legsKey(matchId: string): string {
+  return `fp.mp.aon.${matchId}`;
+}
+
+function readLegs(matchId: string): LegResult[] {
+  try {
+    const raw = window.localStorage.getItem(legsKey(matchId));
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(
+        (x): x is LegResult =>
+          !!x &&
+          typeof (x as LegResult).score === "number" &&
+          typeof (x as LegResult).sec === "number",
+      )
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+function writeLegs(matchId: string, list: LegResult[] | null): void {
+  try {
+    if (list) window.localStorage.setItem(legsKey(matchId), JSON.stringify(list));
+    else window.localStorage.removeItem(legsKey(matchId));
   } catch {
     return;
   }
@@ -74,14 +115,19 @@ export function AonDuel({
   api: MatchApi;
   onQuit: () => void;
 }) {
-  const user = useSessionUser();
   const cfg = info.aon!;
   const id = cfg.exercise as AonExerciseId;
   const def = AON_EXERCISE_MAP[id];
   const score = sync.score!;
   const [pending, setPending] = useState<Pending | null>(() => readPending(info.id));
   const [fails, setFails] = useState(0);
-  const finished = useRef(false);
+  const [done, setDone] = useState<LegResult[]>(() => readLegs(info.id));
+  const [gap, setGap] = useState(false);
+  const finished = useRef(-1);
+  const shape = useMemo(() => (def ? aonRunShape(def, "practice") : null), [def]);
+  const plan = useMemo(() => (shape ? aonLegs(shape.items, shape.sessionSec) : []), [shape]);
+  const leg = Math.min(done.length, Math.max(0, plan.length - 1));
+  const current = plan[leg];
   const send = useRef(api.score);
   send.current = api.score;
   useTicker(true, 500);
@@ -93,8 +139,28 @@ export function AonDuel({
   }, [id]);
 
   useEffect(() => {
-    if (acked) writePending(info.id, null);
+    if (!acked) return;
+    writePending(info.id, null);
+    writeLegs(info.id, null);
   }, [acked, info.id]);
+
+  const total = plan.length;
+  const playing = !acked && pending === null;
+  useEffect(() => {
+    if (!playing) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [playing]);
+
+  useEffect(() => {
+    if (!gap) return;
+    const t = window.setTimeout(() => setGap(false), 1300);
+    return () => window.clearTimeout(t);
+  }, [gap]);
 
   useEffect(() => {
     if (!pending || acked) return;
@@ -118,8 +184,8 @@ export function AonDuel({
 
   const finish = useCallback(
     (outcome: AonOutcome) => {
-      if (finished.current) return;
-      finished.current = true;
+      if (finished.current === leg || pending) return;
+      finished.current = leg;
       let value = 0;
       try {
         value = summarizeOutcome(outcome).score;
@@ -127,35 +193,55 @@ export function AonDuel({
         value = 0;
       }
       const sec = Number.isFinite(outcome.durationSec) ? Math.round(outcome.durationSec) : 0;
+      const list = [
+        ...done.slice(0, leg),
+        { score: Number.isFinite(value) ? value : 0, sec: Math.max(0, sec) },
+      ];
+      writeLegs(info.id, list);
+      setDone(list);
+      if (list.length < total) {
+        setGap(true);
+        return;
+      }
       const next: Pending = {
-        score: Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0,
-        sec: Math.max(0, Math.min(7200, sec)),
+        score: aonLegScore(
+          plan,
+          list.map((l) => l.score),
+        ),
+        sec: Math.max(
+          0,
+          Math.min(
+            7200,
+            list.reduce((a, l) => a + l.sec, 0),
+          ),
+        ),
       };
       writePending(info.id, next);
       setPending(next);
-      window.setTimeout(() => {
-        try {
-          if (user) {
-            saveAonSession({
-              userId: user.id,
-              exerciseId: id,
-              mode: "practice",
-              level: cfg.level,
-              seed: cfg.seed,
-              outcome,
-            });
-            premiarSesionModulo();
-          }
-        } catch {
-          return;
-        }
-      }, 0);
     },
-    [cfg.level, cfg.seed, id, info.id, user],
+    [done, info.id, leg, pending, plan, total],
   );
 
+  useEffect(() => {
+    if (pending || acked || total === 0 || done.length < total) return;
+    const next: Pending = {
+      score: aonLegScore(
+        plan,
+        done.map((l) => l.score),
+      ),
+      sec: Math.max(
+        0,
+        Math.min(
+          7200,
+          done.reduce((a, l) => a + l.sec, 0),
+        ),
+      ),
+    };
+    writePending(info.id, next);
+    setPending(next);
+  }, [pending, acked, total, done, plan, info.id]);
+
   const Exercise = def ? AON_EXERCISE_COMPONENTS[id] : null;
-  const shape = def ? aonRunShape(def, "practice") : null;
   const delivered = acked || pending !== null;
 
   return (
@@ -166,7 +252,9 @@ export function AonDuel({
           <span className="mp-tag">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
           <strong>{def?.name ?? "AON"}</strong>
           <small>
-            Nivel {cfg.level} · cierra en {clockText(left)}
+            Nivel {cfg.level}
+            {total > 1 && !delivered ? ` · tramo ${leg + 1} de ${total}` : ""} · cierra en{" "}
+            {clockText(left)}
           </small>
         </div>
         <Seat who={info.opp!} view={score.opp} side="opp" />
@@ -195,16 +283,29 @@ export function AonDuel({
         </>
       ) : (
         <div className="mp-aon-stage" style={{ fontFamily: SANS }}>
-          {Exercise && shape ? (
+          {gap ? (
+            <div className="mp-aon-leg" role="status">
+              <p className="mp-eyebrow">TRAMO GUARDADO</p>
+              <h2>
+                Tramo {leg + 1} de {total}
+              </h2>
+              <ol aria-hidden="true">
+                {plan.map((_, i) => (
+                  <li key={i} className={i < done.length ? "is-on" : ""} />
+                ))}
+              </ol>
+            </div>
+          ) : Exercise && shape && current ? (
             <Suspense fallback={<div className="mp-aon-loading">Preparando {def.name}…</div>}>
               <AonFxProvider mode="practice">
                 <Exercise
+                  key={leg}
                   mode="practice"
                   level={cfg.level}
-                  seed={cfg.seed}
+                  seed={(cfg.seed + leg * 9973) >>> 0}
                   examSec={shape.examSec}
-                  sessionSec={shape.sessionSec}
-                  items={shape.items}
+                  sessionSec={current.sessionSec}
+                  items={current.items}
                   onFinish={finish}
                   onQuit={onQuit}
                 />
@@ -221,6 +322,9 @@ export function AonDuel({
           <small>
             Mismo ejercicio y misma semilla para los dos. Gana la mejor puntuación; si empatan, el
             más rápido.
+            {total > 1
+              ? " Tu avance se guarda al cerrar cada tramo: si recargas, sigues desde el tramo en curso."
+              : ""}
           </small>
         </footer>
       )}

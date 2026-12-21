@@ -242,6 +242,38 @@ const esbuild = process.env.FP_TEST_ESBUILD
     );
     assert.equal(m.queueDef("quiz:linea:100:FP_B737_DIC_2026").topic, "FP_B737_DIC_2026");
     assert.equal(m.MP_TOPICS.linea.length, 8);
+    assert.deepEqual(
+      m.aonLegs(8, 0).map((l) => l.items),
+      [3, 3, 2],
+    );
+    assert.deepEqual(
+      m.aonLegs(20, 0).map((l) => l.items),
+      [7, 7, 6],
+    );
+    assert.deepEqual(
+      m.aonLegs(2, 0).map((l) => l.items),
+      [1, 1],
+    );
+    assert.deepEqual(
+      m.aonLegs(1, 0).map((l) => l.items),
+      [1],
+    );
+    assert.deepEqual(
+      m.aonLegs(0, 120).map((l) => l.sessionSec),
+      [40, 40, 40],
+    );
+    assert.deepEqual(
+      m.aonLegs(0, 75).map((l) => l.sessionSec),
+      [38, 38],
+    );
+    assert.deepEqual(
+      m.aonLegs(0, 30).map((l) => l.sessionSec),
+      [30],
+    );
+    assert.equal(m.aonLegScore(m.aonLegs(8, 0), [100, 50, 0]), 56);
+    assert.equal(m.aonLegScore(m.aonLegs(0, 120), [90, 60, 30]), 60);
+    assert.equal(m.aonLegScore(m.aonLegs(2, 0), [NaN, 80]), 80);
+    assert.equal(m.aonLegScore([], []), 0);
 
     assert.equal(m.skillFromQuiz(2, 1), 0);
     assert.equal(m.skillFromQuiz(12, 18), 0);
