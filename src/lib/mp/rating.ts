@@ -73,3 +73,38 @@ export function applyResult(
   const rp = guard(me.rp, Math.max(0, me.rp + dRr));
   return { mmr, rp, dMmr: mmr - me.mmr, dRr: rp - me.rp };
 }
+
+const SKILL_CAP = 1500;
+const PLACEMENT_CAP = 1350;
+const PLACEMENT_FLOOR = 25;
+
+export function skillFromQuiz(okCount: number, bad: number): number {
+  const answered = okCount + bad;
+  if (answered < 5) return 0;
+  const x = clamp((okCount / answered - 0.42) / 0.5, 0, 0.96);
+  return Math.min(SKILL_CAP, Math.round(-650 * Math.log(1 - x))) + 0;
+}
+
+export function skillFromScore(score: number): number {
+  const x = clamp((score - 36) / 52, 0, 0.96);
+  return Math.min(SKILL_CAP, Math.round(-750 * Math.log(1 - x))) + 0;
+}
+
+export interface PlacementGame {
+  skill: number;
+  outcome: 1 | 0 | 0.5;
+  quit: boolean;
+}
+
+export function placementMmr(games: readonly PlacementGame[]): number {
+  if (games.length === 0) return 0;
+  let sum = 0;
+  for (const g of games) {
+    sum += g.quit ? 0 : Math.max(0, g.skill + (g.outcome === 1 ? 60 : g.outcome === 0 ? -60 : 0));
+  }
+  return clamp(Math.round(sum / games.length), 0, SKILL_CAP);
+}
+
+export function placementRp(mmr: number): number {
+  return clamp(Math.round(mmr * 0.9), PLACEMENT_FLOOR, PLACEMENT_CAP);
+}

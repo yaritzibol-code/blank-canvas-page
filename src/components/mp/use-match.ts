@@ -9,8 +9,8 @@ export interface MatchApi {
   serverNow: () => number;
   answer: (idx: number, choice: number) => Promise<MpAnswerReply | null>;
   power: (id: MpPowerId) => Promise<void>;
-  score: (score: number, sec: number) => Promise<void>;
-  forfeit: () => Promise<void>;
+  score: (score: number, sec: number) => Promise<boolean>;
+  forfeit: () => Promise<boolean>;
 }
 
 export function useMatch(matchId: string): MatchApi {
@@ -109,25 +109,26 @@ export function useMatch(matchId: string): MatchApi {
 
   const score = useCallback(
     async (value: number, sec: number) => {
-      for (let attempt = 0; attempt < 4; attempt++) {
-        try {
-          apply(await enqueue(() => mpScore({ data: { matchId, score: value, sec } })));
-          return;
-        } catch {
-          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
-        }
+      try {
+        const s = await mpScore({ data: { matchId, score: value, sec } });
+        apply(s);
+        return s.status !== "active" || s.score?.me.done === true;
+      } catch {
+        return false;
       }
     },
-    [matchId, enqueue, apply],
+    [matchId, apply],
   );
 
   const forfeit = useCallback(async () => {
     try {
-      apply(await enqueue(() => mpForfeit({ data: { matchId } })));
+      const s = await mpForfeit({ data: { matchId } });
+      apply(s);
+      return s.status !== "active";
     } catch {
-      return;
+      return false;
     }
-  }, [matchId, enqueue, apply]);
+  }, [matchId, apply]);
 
   return { info, sync, error, serverNow, answer, power, score, forfeit };
 }

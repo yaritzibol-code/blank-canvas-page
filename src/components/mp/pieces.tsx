@@ -100,8 +100,33 @@ export function PlayerName({
   );
 }
 
-export function RankLine({ rp, size = 30 }: { rp: number; size?: number }) {
+export function Unranked({ size = 30 }: { size?: number }) {
+  return (
+    <span className="mp-unranked" style={{ width: size, height: size, fontSize: size * 0.5 }}>
+      ?
+    </span>
+  );
+}
+
+export function RankLine({
+  rp,
+  size = 30,
+  placed = true,
+}: {
+  rp: number;
+  size?: number;
+  placed?: boolean;
+}) {
   const rank = rankFromRp(rp);
+  if (!placed) {
+    return (
+      <span className="mp-rankline is-unranked">
+        <Unranked size={size} />
+        <strong>Sin rango</strong>
+        <small>Posicionamiento</small>
+      </span>
+    );
+  }
   return (
     <span className="mp-rankline" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
       <RankEmblem rank={rank} size={size} animated={false} />

@@ -8,6 +8,8 @@ export interface BotBrain {
   pace: number;
   base?: number;
   k?: number;
+  until?: number;
+  total?: number;
   next: number;
   fire: { id: MpPowerId; at: number }[];
 }
@@ -39,6 +41,11 @@ export function botSkill(mmr: number): { acc: number; pace: number } {
 }
 
 function think(bot: DuelPlayer, brain: BotBrain): number {
+  if (brain.until && brain.total) {
+    const left = Math.max(1, brain.total - bot.idx);
+    const per = Math.max(150, (brain.until - bot.qs) / left);
+    return Math.max(120, Math.min(bot.lim - 300, per * (0.75 + draw(brain) * 0.5)));
+  }
   if (bot.lim <= 6000) {
     if (draw(brain) < 0.22) return bot.lim + 1000;
     return 1900 + draw(brain) * (bot.lim - 2300);
@@ -85,9 +92,17 @@ export function botReplan(bot: DuelPlayer, brain: BotBrain, fresh: boolean): voi
   else brain.next = Math.min(brain.next, bot.qs + bot.lim - 500 - draw(brain) * 1500);
 }
 
+export function botSprint(bot: DuelPlayer, brain: BotBrain, now: number, total: number): boolean {
+  if (brain.until || bot.done !== null || bot.quit) return false;
+  brain.until = now + 7000 + draw(brain) * 15000;
+  brain.total = total;
+  brain.next = Math.min(brain.next, Math.max(now, bot.qs) + think(bot, brain));
+  return true;
+}
+
 export function botPace(brain: BotBrain, rival: DuelPlayer): void {
   const played = rival.ok + rival.bad;
-  if (played < 3) return;
+  if (played < 3 || brain.until) return;
   const base = brain.base ?? brain.pace;
   const target = (rival.ms / played) * (brain.k ?? 1.05);
   brain.pace = clamp((0.12 * base + 0.88 * target) / 1.1, 3600, 17000);

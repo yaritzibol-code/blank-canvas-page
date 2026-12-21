@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, X } from "@phosphor-icons/react";
 import { gameAudio } from "@/lib/game-audio";
-import { mpLeave, mpLobbyCancel, mpQueue } from "@/lib/mp/mp.functions";
-import { queueDef, rankFromRp, type MpIdentity } from "@/lib/mp/shared";
+import { mpAbandon, mpLeave, mpLobbyCancel, mpQueue } from "@/lib/mp/mp.functions";
+import { queueDef, rankFromRp, rankedQueue, type MpIdentity } from "@/lib/mp/shared";
 import { AonDuel } from "./AonDuel";
 import { MpResult } from "./MpResult";
 import { QuizDuel } from "./QuizDuel";
 import { RankEmblem } from "./RankEmblem";
 import { VsScreen } from "./VsScreen";
-import { MpAvatar, PlayerName, clockText, play, useTicker } from "./pieces";
+import { MpAvatar, PlayerName, RankLine, clockText, play, useTicker } from "./pieces";
 import { useMatch } from "./use-match";
 import "./mp.css";
 
@@ -42,6 +42,10 @@ export function Stage({ children, label }: { children: ReactNode; label: string 
   );
 }
 
+const CALL_A = ["Cirro", "Nimbo", "Estrato", "Ráfaga", "Cúmulo", "Alisio", "Céfiro", "Brisa"];
+const CALL_B = ["Halcón", "Cóndor", "Lince", "Vega", "Águila", "Albatros", "Gavilán", "Colibrí"];
+const STEPS = ["Tu nivel", "Rango ampliado", "Todas las frecuencias"];
+
 export function Matchmaking({
   queue,
   me,
@@ -57,7 +61,7 @@ export function Matchmaking({
 }) {
   const def = queueDef(queue);
   const started = useRef(Date.now());
-  const now = useTicker(true, 250);
+  const now = useTicker(true, 110);
   const elapsed = now - started.current;
   const matched = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +72,7 @@ export function Matchmaking({
     let alive = true;
     let timer = 0;
     let fails = 0;
-    gameAudio.music("practice");
+    gameAudio.music(null);
     const tick = async () => {
       if (!alive) return;
       try {
@@ -100,40 +104,86 @@ export function Matchmaking({
   }, [queue]);
 
   useEffect(() => {
-    const t = window.setInterval(() => play("radar_ping", 0.35), 2400);
-    return () => window.clearInterval(t);
+    let echo = 0;
+    const ping = () => {
+      play("radar_ping", 0.28);
+      echo = window.setTimeout(() => play("dot_light", 0.18, 1.4), 620);
+    };
+    ping();
+    const t = window.setInterval(ping, 2400);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(echo);
+    };
   }, []);
 
-  const phase =
-    elapsed < 20000
-      ? "Buscando un rival de tu nivel"
-      : elapsed < 60000
-        ? "Ampliando el rango de búsqueda"
-        : "Buscando en todas las frecuencias";
+  const step = elapsed < 20000 ? 0 : elapsed < 60000 ? 1 : 2;
+  useEffect(() => {
+    if (step > 0) play("squelch_on", 0.35);
+  }, [step]);
+
+  const phase = [
+    "Buscando un rival de tu nivel",
+    "Ampliando el rango de búsqueda",
+    "Buscando en todas las frecuencias",
+  ][step]!;
   const tip = TIPS[Math.floor(elapsed / 5000) % TIPS.length]!;
-  const rank = rankFromRp(me.rp);
+  const spin = Math.floor(now / 110);
+  const ghost = `${CALL_A[spin % CALL_A.length]} ${CALL_B[(spin * 3 + 1) % CALL_B.length]} #${String((spin * 7919) % 10000).padStart(4, "0")}`;
+  const ghostRank = rankFromRp((Math.floor(now / 420) % 6) * 300 + 120);
 
   return (
     <Stage label="Buscando rival">
       <section className="mp-search">
         <header>
-          <span className="mp-tag">RANKED</span>
+          <span className="mp-tag">{rankedQueue(queue) ? "RANKED" : "AMISTOSO"}</span>
           <strong>{def?.title}</strong>
           <small>{def?.detail}</small>
         </header>
-        <div className="mp-radar" aria-hidden="true">
-          <i className="mp-radar-ring" />
-          <i className="mp-radar-ring is-2" />
-          <i className="mp-radar-ring is-3" />
-          <i className="mp-radar-cross" />
-          <i className="mp-radar-sweep" />
-          {Array.from({ length: 7 }, (_, i) => (
-            <i key={i} className="mp-radar-blip" style={{ ["--i" as string]: i }} />
-          ))}
-          <span className="mp-radar-core">
-            <MpAvatar who={me} size={92} ring />
-          </span>
+        <div className="mp-search-duel">
+          <div className="mp-search-card is-me">
+            <MpAvatar who={me} size={84} ring />
+            <p className="mp-eyebrow">TÚ</p>
+            <strong>
+              <PlayerName who={me} />
+            </strong>
+            <RankLine rp={me.rp} size={24} placed={me.placed} />
+          </div>
+          <div className="mp-radar" aria-hidden="true">
+            <i className="mp-radar-ring" />
+            <i className="mp-radar-ring is-2" />
+            <i className="mp-radar-ring is-3" />
+            <i className="mp-radar-cross" />
+            <i className="mp-radar-sweep" />
+            <i className="mp-radar-beam" />
+            {Array.from({ length: 9 }, (_, i) => (
+              <i key={i} className="mp-radar-blip" style={{ ["--i" as string]: i }} />
+            ))}
+            <span className="mp-radar-core">
+              <b>VS</b>
+            </span>
+          </div>
+          <div className="mp-search-card is-opp" aria-hidden="true">
+            <span className="mp-search-ghost" style={{ ["--h" as string]: (spin * 37) % 360 }}>
+              <i />
+              <b>?</b>
+            </span>
+            <p className="mp-eyebrow">RIVAL</p>
+            <strong className="mp-search-scramble">{ghost}</strong>
+            <span className="mp-rankline" style={{ ["--mp-tier" as string]: ghostRank.tier.glow }}>
+              <RankEmblem rank={ghostRank} size={24} animated={false} />
+              <strong>{ghostRank.tier.label}</strong>
+            </span>
+          </div>
         </div>
+        <ol className="mp-search-steps" aria-hidden="true">
+          {STEPS.map((label, i) => (
+            <li key={label} className={i < step ? "is-done" : i === step ? "is-on" : ""}>
+              <i />
+              {label}
+            </li>
+          ))}
+        </ol>
         <div className="mp-search-text" aria-live="polite">
           <p className="mp-eyebrow">{clockText(elapsed)}</p>
           <h1>
@@ -144,10 +194,6 @@ export function Matchmaking({
               <i />
             </span>
           </h1>
-          <p className="mp-search-me">
-            <RankEmblem rank={rank} size={34} animated={false} />
-            <PlayerName who={me} /> · {rank.label} · {rank.rr} RR
-          </p>
           <p className="mp-search-tip" key={tip}>
             {error ?? tip}
           </p>
@@ -174,7 +220,10 @@ export function MpArena({
   const { info, sync } = api;
   useTicker(true, 200);
   const [copied, setCopied] = useState(false);
+  const [quit, setQuit] = useState<"ask" | "leaving" | null>(null);
+  const askQuit = useCallback(() => setQuit("ask"), []);
   const now = api.serverNow();
+  const delivered = sync?.duel?.me.done === true || sync?.score?.me.done === true;
   const phase =
     !info || !sync
       ? "loading"
@@ -193,10 +242,22 @@ export function MpArena({
                   : "play";
 
   useEffect(() => {
-    if (phase === "play") gameAudio.music("exam");
-    else if (phase === "result" || phase === "cancelled") gameAudio.music(null);
-    else gameAudio.music("practice");
+    gameAudio.music(phase === "play" ? "exam" : null);
   }, [phase]);
+
+  const leave = async () => {
+    if (quit === "leaving") return;
+    if (delivered || phase === "result" || phase === "cancelled") {
+      onExit();
+      return;
+    }
+    setQuit("leaving");
+    await Promise.race([
+      mpAbandon().catch(() => null),
+      new Promise((r) => window.setTimeout(r, 7000)),
+    ]);
+    onExit();
+  };
   useEffect(() => () => gameAudio.music(null), []);
 
   let body: ReactNode;
@@ -208,6 +269,9 @@ export function MpArena({
         <p>{api.error}</p>
         <button type="button" className="mp-ghost" onClick={onExit}>
           Volver al lobby
+        </button>
+        <button type="button" className="mp-ghost" onClick={askQuit}>
+          Abandonar la partida
         </button>
       </section>
     );
@@ -298,9 +362,9 @@ export function MpArena({
       />
     );
   } else if (info!.kind === "quiz" && sync!.duel) {
-    body = <QuizDuel info={info!} sync={sync!} api={api} />;
+    body = <QuizDuel info={info!} sync={sync!} api={api} onQuit={askQuit} />;
   } else if (info!.kind === "score" && sync!.score) {
-    body = <AonDuel info={info!} sync={sync!} api={api} />;
+    body = <AonDuel info={info!} sync={sync!} api={api} onQuit={askQuit} />;
   } else {
     body = (
       <section className="mp-notice">
@@ -310,5 +374,56 @@ export function MpArena({
     );
   }
 
-  return <Stage label="Partida multijugador">{body}</Stage>;
+  const corner = phase === "loading" || phase === "vs";
+  return (
+    <Stage label="Partida multijugador">
+      {body}
+      {corner && !api.error && (
+        <button type="button" className="mp-stage-exit" onClick={askQuit}>
+          <X size={14} weight="bold" />
+          Salir
+        </button>
+      )}
+      {quit && (
+        <div
+          className="mp-quit"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Salir de la partida"
+        >
+          <div className="mp-quit-box">
+            <p className="mp-eyebrow">{delivered ? "SALIR" : "ABANDONAR"}</p>
+            <h2>¿Salir de la partida?</h2>
+            <p>
+              {delivered
+                ? "Tu resultado ya está entregado. Puedes salir: el duelo se cierra cuando tu rival termine y lo verás en tus últimas partidas."
+                : info?.ranked
+                  ? "Cuenta como derrota en ranked y la partida termina para los dos."
+                  : "La partida termina para los dos."}
+            </p>
+            <div>
+              <button
+                type="button"
+                className="mp-cta is-small is-danger"
+                disabled={quit === "leaving"}
+                onClick={() => void leave()}
+              >
+                <span>
+                  <strong>{quit === "leaving" ? "Saliendo…" : "Sí, salir"}</strong>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="mp-ghost"
+                disabled={quit === "leaving"}
+                onClick={() => setQuit(null)}
+              >
+                Seguir jugando
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Stage>
+  );
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarCheck,
@@ -15,9 +15,16 @@ import {
 import { MpArena, Matchmaking } from "@/components/mp/MpArena";
 import { MpLeaderboard } from "@/components/mp/MpLeaderboard";
 import { RankEmblem } from "@/components/mp/RankEmblem";
-import { MpAvatar, POWER_ICON, PlayerName, play, useCountUp } from "@/components/mp/pieces";
+import {
+  MpAvatar,
+  POWER_ICON,
+  PlayerName,
+  Unranked,
+  play,
+  useCountUp,
+} from "@/components/mp/pieces";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
-import { mpHome, mpLobbyCreate, mpLobbyJoin } from "@/lib/mp/mp.functions";
+import { mpAbandon, mpHome, mpLobbyCreate, mpLobbyJoin, mpScore } from "@/lib/mp/mp.functions";
 import {
   MP_AON_QUEUE,
   MP_BANKS,
@@ -30,6 +37,7 @@ import {
   MP_RR_PER_DIVISION,
   MP_SIZES,
   MP_TIERS,
+  MP_TOPICS,
   queueDef,
   quizQueueKey,
   rankFromRp,
@@ -88,6 +96,8 @@ function MultijugadorPage() {
   const [mode, setMode] = useState<"quiz" | "aon">("quiz");
   const [bank, setBank] = useState<MpBank>("ciaac");
   const [size, setSize] = useState<MpSize>("30");
+  const [topic, setTopic] = useState<string | null>(null);
+  const auto = useRef(true);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,29 +105,60 @@ function MultijugadorPage() {
 
   const load = useCallback(async () => {
     try {
-      const h = await mpHome();
+      let h = await mpHome();
+      if (h.activeMatch) {
+        try {
+          const raw = window.localStorage.getItem(`fp.mp.score.${h.activeMatch}`);
+          const p = raw ? (JSON.parse(raw) as { score?: number; sec?: number }) : null;
+          if (p && typeof p.score === "number" && typeof p.sec === "number") {
+            await mpScore({ data: { matchId: h.activeMatch, score: p.score, sec: p.sec } });
+            h = await mpHome();
+          }
+        } catch {
+          setFailed(false);
+        }
+      }
       setHome(h);
       setFailed(false);
-      if (h.activeMatch)
+      if (h.activeMatch && auto.current)
         setScreen((s) => (s.t === "lobby" ? { t: "match", id: h.activeMatch! } : s));
+      auto.current = false;
     } catch {
       setFailed(true);
     }
   }, []);
 
+  const userId = user?.id ?? null;
   useEffect(() => {
-    if (user) void load();
-  }, [user, load]);
+    if (userId) void load();
+  }, [userId, load]);
 
   const bankDef = MP_BANKS.find((b) => b.id === bank)!;
   const effectiveSize: MpSize = size === "full" && bankDef.full <= 0 ? "100" : size;
-  const queue = mode === "aon" ? MP_AON_QUEUE : quizQueueKey(bank, effectiveSize);
+  const topics = MP_TOPICS[bank];
+  const activeTopic = topic && topics.some((t) => t.id === topic) ? topic : null;
+  const topicSize: MpSize = activeTopic && effectiveSize === "full" ? "100" : effectiveSize;
+  const queue = mode === "aon" ? MP_AON_QUEUE : quizQueueKey(bank, topicSize, activeTopic);
   const def = queueDef(queue);
   const rp = useCountUp(home?.rp ?? 0, 900);
 
   if (!user) return null;
 
   const rank = rankFromRp(home?.rp ?? 0);
+  const placing = !!home && home.placement.played < home.placement.total;
+  const pending = home?.activeMatch ?? null;
+  const dropMatch = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await mpAbandon();
+    } catch {
+      setNotice("No pudimos cerrar la partida. Intenta de nuevo.");
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  };
   const locked = !!home && home.dailyLimit !== null && home.duelsToday >= home.dailyLimit;
 
   const search = () => {
@@ -183,20 +224,46 @@ function MultijugadorPage() {
 
         <section className="mp-rankcard" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
           <i className="mp-rankcard-beam" aria-hidden="true" />
-          <div className="mp-rankcard-top">
-            <RankEmblem rank={rank} size={124} />
-            <div>
-              <p className="mp-eyebrow">TU RANGO</p>
-              <h2>{rank.label}</h2>
-              <p className="mp-rankcard-rr">
-                <b>{rankFromRp(rp).rr}</b>
-                {rank.top ? " RR" : ` / ${MP_RR_PER_DIVISION} RR`}
+          {placing ? (
+            <>
+              <div className="mp-rankcard-top">
+                <Unranked size={112} />
+                <div>
+                  <p className="mp-eyebrow">POSICIONAMIENTO</p>
+                  <h2>Sin rango</h2>
+                  <p className="mp-rankcard-rr">
+                    <b>{home.placement.played}</b> / {home.placement.total} partidas
+                  </p>
+                </div>
+              </div>
+              <ol className="mp-place-pips" aria-hidden="true">
+                {Array.from({ length: home.placement.total }, (_, i) => (
+                  <li key={i} className={i < home.placement.played ? "is-on" : ""} />
+                ))}
+              </ol>
+              <p className="mp-place-note">
+                Juega {home.placement.total} partidas ranked. Al terminar te asignamos rango según
+                tu precisión y tus resultados, no solo por ganar.
               </p>
-            </div>
-          </div>
-          <span className="mp-rr-bar">
-            <i style={{ width: `${rank.top ? 100 : rank.rr}%` }} />
-          </span>
+            </>
+          ) : (
+            <>
+              <div className="mp-rankcard-top">
+                <RankEmblem rank={rank} size={124} />
+                <div>
+                  <p className="mp-eyebrow">TU RANGO</p>
+                  <h2>{rank.label}</h2>
+                  <p className="mp-rankcard-rr">
+                    <b>{rankFromRp(rp).rr}</b>
+                    {rank.top ? " RR" : ` / ${MP_RR_PER_DIVISION} RR`}
+                  </p>
+                </div>
+              </div>
+              <span className="mp-rr-bar">
+                <i style={{ width: `${rank.top ? 100 : rank.rr}%` }} />
+              </span>
+            </>
+          )}
           <dl>
             <div>
               <dt>Partidas</dt>
@@ -218,7 +285,7 @@ function MultijugadorPage() {
             </div>
             <div>
               <dt>Puesto</dt>
-              <dd>{home?.position ? `#${home.position}` : "—"}</dd>
+              <dd>{home?.position && !placing ? `#${home.position}` : "—"}</dd>
             </div>
           </dl>
           {home && (
@@ -307,6 +374,33 @@ function MultijugadorPage() {
       </aside>
 
       <div className="mp-lobby-main">
+        {pending && screen.t === "lobby" && (
+          <div className="mp-resume">
+            <div>
+              <p className="mp-eyebrow">PARTIDA EN CURSO</p>
+              <strong>Tienes un duelo abierto</strong>
+              <small>Vuelve a él o ciérralo para poder buscar otro rival.</small>
+            </div>
+            <button
+              type="button"
+              className="mp-cta is-small"
+              onClick={() => setScreen({ t: "match", id: pending })}
+            >
+              <span>
+                <strong>Volver a la partida</strong>
+              </span>
+              <ArrowRight size={18} weight="bold" />
+            </button>
+            <button
+              type="button"
+              className="mp-ghost"
+              disabled={busy}
+              onClick={() => void dropMatch()}
+            >
+              Abandonarla
+            </button>
+          </div>
+        )}
         {failed && (
           <p className="mp-banner is-bad">
             No pudimos cargar tu perfil de multijugador.{" "}
@@ -361,6 +455,7 @@ function MultijugadorPage() {
                       aria-pressed={bank === b.id}
                       onClick={() => {
                         setBank(b.id);
+                        setTopic(null);
                         play("ui_click");
                       }}
                     >
@@ -373,11 +468,13 @@ function MultijugadorPage() {
               <div>
                 <p className="mp-eyebrow">PREGUNTAS</p>
                 <div className="mp-chips is-sizes">
-                  {MP_SIZES.filter((s) => s.id !== "full" || bankDef.full > 0).map((s) => (
+                  {MP_SIZES.filter(
+                    (s) => s.id !== "full" || (bankDef.full > 0 && !activeTopic),
+                  ).map((s) => (
                     <button
                       key={s.id}
                       type="button"
-                      aria-pressed={effectiveSize === s.id}
+                      aria-pressed={topicSize === s.id}
                       onClick={() => {
                         setSize(s.id);
                         play("ui_click");
@@ -390,6 +487,36 @@ function MultijugadorPage() {
                 </div>
               </div>
             </div>
+          ) : null}
+          {mode === "quiz" ? (
+            <div className="mp-topics">
+              <p className="mp-eyebrow">CUESTIONARIO</p>
+              <div className="mp-chips is-topics">
+                <button
+                  type="button"
+                  aria-pressed={activeTopic === null}
+                  onClick={() => {
+                    setTopic(null);
+                    play("ui_click");
+                  }}
+                >
+                  <strong>Todo {bankDef.label}</strong>
+                </button>
+                {topics.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={activeTopic === t.id}
+                    onClick={() => {
+                      setTopic(t.id);
+                      play("ui_click");
+                    }}
+                  >
+                    <strong>{t.label}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : (
             <p className="mp-config-note">
               El ejercicio se sortea al emparejar y el nivel se ajusta a tu rango. Los dos juegan la
@@ -398,7 +525,12 @@ function MultijugadorPage() {
           )}
 
           <div className="mp-actions">
-            <button type="button" className="mp-cta is-big" onClick={search} disabled={!home}>
+            <button
+              type="button"
+              className="mp-cta is-big"
+              onClick={search}
+              disabled={!home || !!pending}
+            >
               <i className="mp-cta-ring" aria-hidden="true" />
               <Sword size={30} weight="duotone" />
               <span>
@@ -424,7 +556,7 @@ function MultijugadorPage() {
                   type="button"
                   className="mp-ghost"
                   onClick={() => void createRoom()}
-                  disabled={busy || !home}
+                  disabled={busy || !home || !!pending}
                 >
                   Crear sala con código
                 </button>
