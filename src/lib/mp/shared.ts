@@ -438,6 +438,40 @@ export interface MpAonConfig {
   estSec?: number;
 }
 
+export interface MpAonLeg {
+  items: number;
+  sessionSec: number;
+  weight: number;
+}
+
+export function aonLegs(items: number, sessionSec: number): MpAonLeg[] {
+  if (items > 0) {
+    const n = items >= 6 ? 3 : items >= 2 ? 2 : 1;
+    const base = Math.floor(items / n);
+    const extra = items % n;
+    return Array.from({ length: n }, (_, i) => {
+      const count = base + (i < extra ? 1 : 0);
+      return { items: count, sessionSec: 0, weight: count };
+    });
+  }
+  const total = Math.max(1, Math.round(sessionSec));
+  const n = total >= 90 ? 3 : total >= 40 ? 2 : 1;
+  const each = Math.max(1, Math.round(total / n));
+  return Array.from({ length: n }, () => ({ items: 0, sessionSec: each, weight: each }));
+}
+
+export function aonLegScore(legs: readonly MpAonLeg[], scores: readonly number[]): number {
+  let sum = 0;
+  let weight = 0;
+  legs.forEach((leg, i) => {
+    const v = scores[i];
+    if (typeof v !== "number" || !Number.isFinite(v)) return;
+    sum += Math.max(0, Math.min(100, v)) * leg.weight;
+    weight += leg.weight;
+  });
+  return weight > 0 ? Math.round(sum / weight) : 0;
+}
+
 export interface MpMatchInfo {
   id: string;
   queue: string;
