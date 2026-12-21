@@ -137,6 +137,7 @@ export interface MpQueueDef {
   bank?: MpBank;
   size?: MpSize;
   topic?: string;
+  royale?: boolean;
   total: number;
   title: string;
   detail: string;
@@ -162,8 +163,29 @@ export function quizQueueKey(bank: MpBank, size: MpSize, topic?: string | null):
 
 export const MP_QUEUE_RE = /^(aon|quiz:(ciaac|linea|ingles):(30|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
 
+export const MP_ROYALE_RE = /^royale:(ciaac|linea|ingles):(30|100)(:[A-Za-z0-9_-]{2,32})?$/;
+
+export function isRoyale(key: string): boolean {
+  return key.startsWith("royale:");
+}
+
+export function royaleBase(key: string): string {
+  const at = key.indexOf("#");
+  return at < 0 ? key : key.slice(0, at);
+}
+
+export function royaleCode(key: string): string {
+  const at = key.indexOf("#");
+  return at < 0 ? "" : key.slice(at + 1);
+}
+
+export function royaleKey(bank: MpBank, size: MpSize, topic?: string | null): string {
+  const n = size === "full" ? "100" : size;
+  return topic ? `royale:${bank}:${n}:${topic}` : `royale:${bank}:${n}`;
+}
+
 export function rankedQueue(key: string): boolean {
-  return !key.endsWith(":full");
+  return !key.endsWith(":full") && !isRoyale(key);
 }
 
 export function queueDef(key: string): MpQueueDef | null {
@@ -175,6 +197,13 @@ export function queueDef(key: string): MpQueueDef | null {
       title: "AON",
       detail: "Ejercicio al azar · mejor puntuación gana",
     };
+  }
+  if (isRoyale(key)) {
+    const base = royaleBase(key);
+    if (!MP_ROYALE_RE.test(base)) return null;
+    const inner = queueDef(`quiz:${base.slice("royale:".length)}`);
+    if (!inner) return null;
+    return { ...inner, key, royale: true, title: `Battle Royale · ${inner.title}` };
   }
   const m = /^quiz:(ciaac|linea|ingles):(30|100|full)(?::([A-Za-z0-9_-]{2,32}))?$/.exec(key);
   if (!m) return null;
@@ -487,6 +516,8 @@ export interface MpMatchInfo {
   total: number;
   questions: MpQuestion[] | null;
   aon: MpAonConfig | null;
+  mode?: "duel" | "royale";
+  players?: MpIdentity[];
 }
 
 export interface MpDuelView {
@@ -542,6 +573,50 @@ export interface MpResult {
   dRr: number;
   bonus: number;
   placement: { played: number; total: number } | null;
+  royale?: { place: number; standings: MpRoyaleStanding[] } | null;
+}
+
+export interface MpRoyaleSeat {
+  seat: number;
+  who: MpIdentity;
+  me: boolean;
+  host: boolean;
+  lives: number;
+  ok: number;
+  alive: boolean;
+  answered: boolean;
+  lost: boolean;
+  out: number | null;
+  quit: boolean;
+  place: number;
+}
+
+export interface MpRoyaleView {
+  phase: "lobby" | "prestart" | "question" | "reveal" | "over";
+  host: boolean;
+  code: string;
+  seats: MpRoyaleSeat[];
+  round: number;
+  total: number;
+  roundStart: number;
+  limit: number;
+  nextAt: number;
+  myChoice: number | null;
+  reveal: { round: number; correctIndex: number; myChoice: number | null } | null;
+}
+
+export interface MpRoyaleStanding {
+  seat: number;
+  display: string;
+  callsign: string;
+  anonimo: boolean;
+  me: boolean;
+  place: number;
+  lives: number;
+  ok: number;
+  ms: number;
+  out: number | null;
+  quit: boolean;
 }
 
 export interface MpSync {
@@ -553,6 +628,7 @@ export interface MpSync {
   score: { me: MpScoreView; opp: MpScoreView; deadline: number } | null;
   events: MpEvent[];
   result: MpResult | null;
+  royale?: MpRoyaleView | null;
 }
 
 export interface MpAnswerReply {

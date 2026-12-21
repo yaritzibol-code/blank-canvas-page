@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarCheck,
+  Crown,
   Exam,
   Fire,
   Gift,
@@ -24,7 +25,14 @@ import {
   useCountUp,
 } from "@/components/mp/pieces";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
-import { mpAbandon, mpHome, mpLobbyCreate, mpLobbyJoin, mpScore } from "@/lib/mp/mp.functions";
+import {
+  mpAbandon,
+  mpHome,
+  mpLobbyCreate,
+  mpLobbyJoin,
+  mpRoyaleCreate,
+  mpScore,
+} from "@/lib/mp/mp.functions";
 import {
   MP_AON_QUEUE,
   MP_BANKS,
@@ -40,6 +48,7 @@ import {
   MP_TOPICS,
   queueDef,
   quizQueueKey,
+  royaleKey,
   rankFromRp,
   winRate,
   type MpBank,
@@ -181,6 +190,25 @@ function MultijugadorPage() {
     setNotice(null);
     try {
       const r = await mpLobbyCreate({ data: { queue } });
+      if ("locked" in r) setUpgrade(true);
+      else setScreen({ t: "match", id: r.matchId });
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo crear la sala");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createRoyale = async () => {
+    if (busy || mode !== "quiz") return;
+    if (locked) {
+      setUpgrade(true);
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await mpRoyaleCreate({ data: { queue: royaleKey(bank, topicSize, activeTopic) } });
       if ("locked" in r) setUpgrade(true);
       else setScreen({ t: "match", id: r.matchId });
     } catch (e) {
@@ -549,7 +577,7 @@ function MultijugadorPage() {
 
             <div className="mp-friend">
               <p className="mp-eyebrow">
-                <UsersThree size={14} weight="duotone" /> CON UN AMIGO · AMISTOSO
+                <UsersThree size={14} weight="duotone" /> CON AMIGOS · AMISTOSO
               </p>
               <div className="mp-friend-row">
                 <button
@@ -558,7 +586,21 @@ function MultijugadorPage() {
                   onClick={() => void createRoom()}
                   disabled={busy || !home || !!pending}
                 >
-                  Crear sala con código
+                  Duelo 1 vs 1
+                </button>
+                <button
+                  type="button"
+                  className="mp-ghost is-royale"
+                  onClick={() => void createRoyale()}
+                  disabled={busy || !home || !!pending || mode !== "quiz"}
+                  title={
+                    mode === "quiz"
+                      ? "Sala de 2 a 5 pilotos: 3 vidas, último en pie gana"
+                      : "El Battle Royale se juega con cuestionarios"
+                  }
+                >
+                  <Crown size={15} weight="fill" />
+                  Battle Royale · 2 a 5
                 </button>
                 <form
                   onSubmit={(e) => {

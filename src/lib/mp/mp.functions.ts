@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   MP_QUEUE_RE,
+  MP_ROYALE_RE,
   queueDef,
   type MpAnswerReply,
   type MpHome,
@@ -84,6 +85,33 @@ export const mpLobbyJoin = createServerFn({ method: "POST" })
     const { joinLobby } = await import("./mp.server");
     const p = await plan(context);
     return joinLobby(context.userId, data.code, p.paid);
+  });
+
+export const mpRoyaleCreate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        queue: z
+          .string()
+          .max(64)
+          .regex(MP_ROYALE_RE)
+          .refine((k) => queueDef(k) !== null),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { createRoyale } = await import("./mp.server");
+    const p = await plan(context);
+    return createRoyale(context.userId, data.queue, p.paid);
+  });
+
+export const mpRoyaleStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ matchId: id }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { startRoyale } = await import("./mp.server");
+    return startRoyale(context.userId, data.matchId);
   });
 
 export const mpLobbyCancel = createServerFn({ method: "POST" })

@@ -48,6 +48,16 @@ import {
   type PlacementGame,
 } from "./rating";
 import {
+  ROYALE_GRACE_MS,
+  ROYALE_MAX,
+  ROYALE_MIN,
+  newRoyaleState,
+  royaleCapMs,
+  royaleTimeline,
+  type RoyaleState,
+  type RoyaleTimeline,
+} from "./royale";
+import {
   MP_ABANDON_MS,
   MP_BASICA_DUELS_PER_DAY,
   MP_POWERS,
@@ -72,7 +82,12 @@ import {
   type MpScoreView,
   type MpSync,
   MP_PLACEMENT,
+  type MpRoyaleStanding,
+  type MpRoyaleView,
   dailyBonus,
+  isRoyale,
+  royaleBase,
+  royaleCode,
   dayBefore,
   nextDays,
   rankedQueue,
@@ -146,7 +161,8 @@ interface MatchRow {
   ranked: boolean;
   status: "lobby" | "active" | "finished" | "cancelled";
   code: string | null;
-  config: { total?: number; aon?: MpAonConfig };
+  config: { total?: number; aon?: MpAonConfig; royale?: { host: string } };
+  created_at?: string | null;
   starts_at: string | null;
   deadline: string | null;
   result: StoredResult | null;
@@ -173,6 +189,7 @@ interface StoredResult {
   winner: 0 | 1 | 2;
   reason: MpResult["reason"];
   sides: Record<"1" | "2", StoredSide>;
+  royale?: { seat: number; standings: Omit<MpRoyaleStanding, "me">[] };
 }
 
 export type MpAction =
@@ -698,6 +715,7 @@ export async function joinLobby(
     .maybeSingle();
   const m = found.data as { id: string; queue: string; kind: "quiz" | "score" } | null;
   if (!m) fail("No encontramos esa sala. Revisa el código.");
+  if (isRoyale(m.queue)) return joinRoyale(userId, m, code);
   const def = queueDef(m.queue) ?? fail("Modo no disponible");
   const host = await db
     .from("mp_players")
@@ -778,6 +796,28 @@ async function load(matchId: string, userId: string): Promise<Loaded> {
 function resultFor(m: MatchRow, slot: Slot): MpResult | null {
   const r = m.result;
   if (!r) return null;
+  if (r.royale) {
+    const seat = r.royale.seat;
+    const st = r.royale.standings;
+    const mine = st.find((x) => x.seat === seat);
+    const none: MpResultSide = { ok: 0, bad: 0, ms: 0, score: null, best: 0 };
+    return {
+      outcome: mine?.place === 1 ? "win" : "loss",
+      reason: mine?.quit ? "forfeit" : "score",
+      ranked: false,
+      me: { ...none, ok: mine?.ok ?? 0, ms: mine?.ms ?? 0 },
+      opp: none,
+      rpBefore: 0,
+      rpAfter: 0,
+      dRr: 0,
+      bonus: 0,
+      placement: null,
+      royale: {
+        place: mine?.place ?? st.length,
+        standings: st.map((x) => ({ ...x, me: x.seat === seat })),
+      },
+    };
+  }
   const mine = r.sides[String(slot) as "1" | "2"];
   const theirs = r.sides[String(slot === 1 ? 2 : 1) as "1" | "2"];
   const side = (s: StoredSide): MpResultSide => ({
@@ -1212,6 +1252,11 @@ export async function runMatch(
   for (let attempt = 0; attempt < 4; attempt++) {
     const ctx = await load(matchId, userId);
     const now = Date.now();
+    if (isRoyale(ctx.m.queue)) {
+      const r = await royaleStep(ctx, action, now);
+      if (r) return r;
+      continue;
+    }
     if (ctx.m.status !== "active" || !ctx.opp) return idleSync(ctx.m, ctx.me.slot, now);
     const startsAt = Date.parse(ctx.m.starts_at ?? "") || 0;
     if (now < startsAt && action.t !== "forfeit") {
@@ -1237,8 +1282,396 @@ export async function runMatch(
   return fail("La partida está ocupada, intenta de nuevo");
 }
 
+function ms(v: unknown): number {
+  if (v instanceof Date) return v.getTime();
+  return v ? Date.parse(String(v)) || 0 : 0;
+}
+
+interface RoomMember {
+  m: MatchRow;
+  p: PlayerRow;
+}
+
+async function roomOf(m: MatchRow): Promise<RoomMember[]> {
+  const res = await db
+    .from("mp_matches")
+    .select("id,queue,kind,ranked,status,code,config,starts_at,deadline,result,created_at")
+    .eq("queue", m.queue)
+    .in("status", m.status === "lobby" ? ["lobby"] : ["active", "finished"])
+    .order("created_at", { ascending: true })
+    .limit(24);
+  let rows = (res.data ?? []) as MatchRow[];
+  if (m.status !== "lobby") rows = rows.filter((r) => ms(r.starts_at) === ms(m.starts_at));
+  const code = royaleCode(m.queue);
+  const lead = (r: MatchRow) => (r.code === code || r.config?.royale?.host === r.id ? 0 : 1);
+  rows = rows
+    .sort(
+      (a, b) =>
+        lead(a) - lead(b) || ms(a.created_at) - ms(b.created_at) || a.id.localeCompare(b.id),
+    )
+    .slice(0, ROYALE_MAX);
+  if (rows.length === 0) return [];
+  const ps = await db
+    .from("mp_players")
+    .select("match_id,slot,user_id,ident,state,brain,rev")
+    .in(
+      "match_id",
+      rows.map((r) => r.id),
+    );
+  const byMatch = new Map(((ps.data ?? []) as PlayerRow[]).map((p) => [p.match_id, p]));
+  return rows.flatMap((r) => {
+    const p = byMatch.get(r.id);
+    return p ? [{ m: r, p }] : [];
+  });
+}
+
+const NO_PHOTOS = new Map<string, string>();
+
+function royaleSeats(
+  members: RoomMember[],
+  mine: number,
+  tl: RoyaleTimeline | null,
+): MpRoyaleView["seats"] {
+  return members.map((x, i) => {
+    const t = tl?.seats[i];
+    return {
+      seat: i,
+      who: publicIdent(x.p.ident, NO_PHOTOS),
+      me: i === mine,
+      host: i === 0,
+      lives: t?.lives ?? 0,
+      ok: t?.ok ?? 0,
+      alive: t?.alive ?? true,
+      answered: t?.answered ?? false,
+      lost: t?.lost ?? false,
+      out: t?.out ?? null,
+      quit: t?.quit ?? false,
+      place: t?.place ?? i + 1,
+    };
+  });
+}
+
+async function royaleKeys(hostId: string): Promise<number[]> {
+  const res = await db.from("mp_content").select("keys").eq("match_id", hostId).maybeSingle();
+  return ((res.data as { keys?: number[] } | null)?.keys ?? []) as number[];
+}
+
+async function royaleStep(ctx: Loaded, action: MpAction, now: number): Promise<MpSync | null> {
+  const m = ctx.m;
+  if (m.status === "cancelled" || m.status === "finished") return idleSync(m, ctx.me.slot, now);
+  const members = await roomOf(m);
+  const mine = members.findIndex((x) => x.m.id === m.id);
+  const code = royaleCode(m.queue);
+  const base: MpSync = {
+    now,
+    status: m.status,
+    startsAt: ms(m.starts_at),
+    joined: true,
+    duel: null,
+    score: null,
+    events: [],
+    result: null,
+  };
+  if (m.status === "lobby") {
+    const hostHere = members.some((x) => x.m.code === code);
+    if (action.t === "forfeit" || !hostHere || mine < 0) {
+      const gone = await db
+        .from("mp_matches")
+        .update({ status: "cancelled", finished_at: new Date(now).toISOString() })
+        .eq("id", m.id)
+        .eq("status", "lobby")
+        .select("id");
+      if (((gone.data ?? []) as Row[]).length === 0) return null;
+      m.status = "cancelled";
+      return idleSync(m, ctx.me.slot, now);
+    }
+    return {
+      ...base,
+      royale: {
+        phase: "lobby",
+        host: m.code === code,
+        code,
+        seats: royaleSeats(members, mine, null),
+        round: 0,
+        total: 0,
+        roundStart: 0,
+        limit: 0,
+        nextAt: 0,
+        myChoice: null,
+        reveal: null,
+      },
+    };
+  }
+  if (mine < 0) {
+    await db
+      .from("mp_matches")
+      .update({ status: "cancelled", finished_at: new Date(now).toISOString() })
+      .eq("id", m.id)
+      .eq("status", "active");
+    m.status = "cancelled";
+    return idleSync(m, ctx.me.slot, now);
+  }
+  const total = Number(m.config.total ?? 0);
+  const hostId = m.config.royale?.host ?? members[0]!.m.id;
+  const states = members.map((x) => (x.p.state ?? {}) as unknown as RoyaleState);
+  const me = states[mine]!;
+  let tl = royaleTimeline(states, base.startsAt, now, total);
+  let keys: number[] | null = null;
+  if (
+    action.t === "answer" &&
+    action.choice >= 0 &&
+    tl.phase === "question" &&
+    action.idx === tl.round &&
+    tl.seats[mine]!.alive &&
+    !tl.seats[mine]!.answered &&
+    now <= tl.roundStart + tl.limit + ROYALE_GRACE_MS - 600
+  ) {
+    keys = await royaleKeys(hostId);
+    const key = Number(keys[action.idx] ?? -1);
+    me.ans = {
+      ...(me.ans ?? {}),
+      [String(action.idx)]: { c: action.choice === key ? 1 : 0, at: now, ch: action.choice },
+    };
+    if (!(await saveState(ctx.me, me))) return null;
+    tl = royaleTimeline(states, base.startsAt, now, total);
+  } else if (action.t === "forfeit" && tl.phase !== "over" && typeof me.quit !== "number") {
+    me.quit = now;
+    if (!(await saveState(ctx.me, me))) return null;
+    tl = royaleTimeline(states, base.startsAt, now, total);
+  }
+
+  const standings = members.map((x, i) => {
+    const t = tl.seats[i]!;
+    return {
+      seat: i,
+      display: x.p.ident.display,
+      callsign: x.p.ident.callsign,
+      anonimo: x.p.ident.anonimo,
+      place: t.place,
+      lives: t.lives,
+      ok: t.ok,
+      ms: t.ms,
+      out: t.out,
+      quit: t.quit,
+    };
+  });
+  const close = async (i: number) => {
+    const x = members[i]!;
+    if (x.m.status !== "active") return;
+    const result: StoredResult = {
+      winner: 0,
+      reason: "score",
+      sides: {} as StoredResult["sides"],
+      royale: { seat: i, standings },
+    };
+    const res = await db
+      .from("mp_matches")
+      .update({ status: "finished", finished_at: new Date(now).toISOString(), result })
+      .eq("id", x.m.id)
+      .eq("status", "active")
+      .select("id");
+    if (!res.error && ((res.data ?? []) as Row[]).length === 1) {
+      x.m.status = "finished";
+      x.m.result = result;
+    }
+  };
+  if (tl.phase === "over") {
+    for (let i = 0; i < members.length; i++) await close(i);
+    await db.from("mp_content").delete().eq("match_id", hostId);
+  } else if (typeof me.quit === "number") {
+    await close(mine);
+  }
+  if (m.id === members[mine]!.m.id) {
+    m.status = members[mine]!.m.status;
+    m.result = members[mine]!.m.result;
+  }
+
+  let reveal: MpRoyaleView["reveal"] = null;
+  if (tl.revealRound !== null && m.status === "active") {
+    keys = keys ?? (await royaleKeys(hostId));
+    reveal = {
+      round: tl.revealRound,
+      correctIndex: Number(keys[tl.revealRound] ?? -1),
+      myChoice: me.ans?.[String(tl.revealRound)]?.ch ?? null,
+    };
+  }
+  return {
+    ...base,
+    status: m.status,
+    result: resultFor(m, ctx.me.slot),
+    royale: {
+      phase: tl.phase,
+      host: mine === 0,
+      code,
+      seats: royaleSeats(members, mine, tl),
+      round: tl.round,
+      total,
+      roundStart: tl.roundStart,
+      limit: tl.limit,
+      nextAt: tl.nextAt,
+      myChoice: tl.phase === "question" ? (me.ans?.[String(tl.round)]?.ch ?? null) : null,
+      reveal,
+    },
+  };
+}
+
+export async function createRoyale(
+  userId: string,
+  key: string,
+  paid: boolean,
+): Promise<{ matchId: string; code: string } | { locked: true }> {
+  if (!isRoyale(key) || key.includes("#") || !queueDef(key)) fail("Modo no disponible");
+  if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) return { locked: true };
+  const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
+  const ident = toIdent(
+    ids.get(userId)!,
+    rating.mmr,
+    rating.rp,
+    (await placedGames(userId, rating)) >= MP_PLACEMENT,
+  );
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = [...bytes].map((b) => CODE_ABC[b % CODE_ABC.length]).join("");
+    const res = await db.rpc("mp_open_lobby", {
+      p_user: userId,
+      p_queue: `${key}#${code}`,
+      p_kind: "quiz",
+      p_code: code,
+      p_ident: ident,
+    });
+    if (res.error?.code === "23505") continue;
+    const id = ok(res, "No se pudo crear la sala") as string | null;
+    if (!id) fail("Ya tienes una partida en curso");
+    return { matchId: id, code };
+  }
+  return fail("No se pudo crear la sala");
+}
+
+async function joinRoyale(
+  userId: string,
+  host: { id: string; queue: string },
+  code: string,
+): Promise<{ matchId: string }> {
+  const probe: MatchRow = {
+    id: host.id,
+    queue: host.queue,
+    kind: "quiz",
+    ranked: false,
+    status: "lobby",
+    code,
+    config: {},
+    starts_at: null,
+    deadline: null,
+    result: null,
+  };
+  const members = await roomOf(probe);
+  const already = members.find((x) => x.p.user_id === userId);
+  if (already) return { matchId: already.m.id };
+  if (members.length >= ROYALE_MAX) fail(`La sala está llena: máximo ${ROYALE_MAX} jugadores.`);
+  const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
+  const ident = toIdent(
+    ids.get(userId)!,
+    rating.mmr,
+    rating.rp,
+    (await placedGames(userId, rating)) >= MP_PLACEMENT,
+  );
+  let id: string | null = null;
+  for (let attempt = 0; attempt < 4 && !id; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(4));
+    const tail = [...bytes].map((b) => CODE_ABC[b % CODE_ABC.length]).join("");
+    const res = await db.rpc("mp_open_lobby", {
+      p_user: userId,
+      p_queue: host.queue,
+      p_kind: "quiz",
+      p_code: `${code}-${tail}`,
+      p_ident: ident,
+    });
+    if (res.error?.code === "23505") continue;
+    id = ok(res, "No se pudo entrar a la sala") as string | null;
+    if (!id) fail("Ya tienes una partida en curso");
+  }
+  if (!id) fail("No se pudo entrar a la sala");
+  const after = await roomOf(probe);
+  if (!after.some((x) => x.m.id === id)) {
+    await db
+      .from("mp_matches")
+      .update({ status: "cancelled", finished_at: new Date().toISOString() })
+      .eq("id", id)
+      .in("status", ["lobby", "active"]);
+    fail(`La sala está llena: máximo ${ROYALE_MAX} jugadores.`);
+  }
+  return { matchId: id };
+}
+
+export async function startRoyale(userId: string, matchId: string): Promise<{ ok: true }> {
+  const ctx = await load(matchId, userId);
+  const m = ctx.m;
+  const code = royaleCode(m.queue);
+  if (!isRoyale(m.queue) || m.status !== "lobby") fail("La sala ya no está disponible");
+  if (m.code !== code) fail("Solo quien creó la sala puede iniciar la partida");
+  const members = await roomOf(m);
+  if (members.length < ROYALE_MIN) fail(`Faltan jugadores: mínimo ${ROYALE_MIN}.`);
+  const def = queueDef(royaleBase(m.queue)) ?? fail("Modo no disponible");
+  const rp = Math.round(members.reduce((a, x) => a + (x.p.ident.rp ?? 0), 0) / members.length);
+  const content = await buildContent(def, rp, rnd32());
+  const total = content.questions.length;
+  const start = Date.now() + MP_PRESTART_MS;
+  const put = await db
+    .from("mp_content")
+    .insert({ match_id: m.id, questions: content.questions, keys: content.keys });
+  if (put.error) fail("No se pudo preparar la partida");
+  const res = await db
+    .from("mp_matches")
+    .update({
+      status: "active",
+      starts_at: new Date(start).toISOString(),
+      deadline: new Date(start + royaleCapMs(total)).toISOString(),
+      config: { total, royale: { host: m.id } },
+      code: null,
+    })
+    .eq("queue", m.queue)
+    .eq("status", "lobby")
+    .select("id");
+  const ids = ((res.data ?? []) as Row[]).map((r) => String(r["id"]));
+  if (res.error || !ids.includes(m.id)) fail("No se pudo iniciar la partida");
+  await db.from("mp_players").update({ state: newRoyaleState() }).in("match_id", ids);
+  return { ok: true };
+}
+
 export async function matchInfo(userId: string, matchId: string): Promise<MpMatchInfo> {
   const ctx = await load(matchId, userId);
+  if (isRoyale(ctx.m.queue)) {
+    const members = ctx.m.status === "cancelled" ? [] : await roomOf(ctx.m);
+    const fotos = await signAvatars([ctx.me.ident.avatar, ...members.map((x) => x.p.ident.avatar)]);
+    let questions: MpQuestion[] | null = null;
+    if (ctx.m.status === "active") {
+      const res = await db
+        .from("mp_content")
+        .select("questions")
+        .eq("match_id", ctx.m.config.royale?.host ?? ctx.m.id)
+        .maybeSingle();
+      questions = ((res.data as { questions?: MpQuestion[] } | null)?.questions ??
+        []) as MpQuestion[];
+    }
+    return {
+      id: ctx.m.id,
+      queue: ctx.m.queue,
+      kind: "quiz",
+      ranked: false,
+      status: ctx.m.status,
+      code: royaleCode(ctx.m.queue),
+      startsAt: ms(ctx.m.starts_at),
+      now: Date.now(),
+      slot: ctx.me.slot,
+      me: publicIdent(ctx.me.ident, fotos),
+      opp: null,
+      total: Number(ctx.m.config.total ?? 0),
+      questions,
+      aon: null,
+      mode: "royale",
+      players: members.map((x) => publicIdent(x.p.ident, fotos)),
+    };
+  }
   const fotos = await signAvatars([ctx.me.ident.avatar, ctx.opp?.ident.avatar ?? null]);
   let questions: MpQuestion[] | null = null;
   if (ctx.m.kind === "quiz" && ctx.m.status === "active") {
@@ -1390,6 +1823,20 @@ async function historyOf(userId: string): Promise<MpHistoryRow[]> {
     m.ranked = m.ranked && rankedQueue(m.queue);
     const res = resultFor(m, slot);
     if (!res) continue;
+    if (res.royale) {
+      out.push({
+        id: m.id,
+        queue: m.queue,
+        ranked: false,
+        outcome: res.outcome,
+        dRr: 0,
+        opp: `${res.royale.standings.length} pilotos`,
+        at: m.finished_at ?? "",
+        mine: `${res.royale.place}.º`,
+        theirs: `${res.royale.standings.length}`,
+      });
+      continue;
+    }
     const fmt = (s: MpResultSide) => (m.kind === "quiz" ? `${s.ok}` : `${s.score ?? 0}`);
     out.push({
       id: m.id,

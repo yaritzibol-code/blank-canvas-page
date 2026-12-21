@@ -8,6 +8,7 @@ import { AonDuel } from "./AonDuel";
 import { MpResult } from "./MpResult";
 import { QuizDuel } from "./QuizDuel";
 import { RankEmblem } from "./RankEmblem";
+import { RoyaleGame, RoyalePodium, RoyaleRoom } from "./Royale";
 import { VsScreen } from "./VsScreen";
 import { MpAvatar, PlayerName, RankLine, clockText, play, useTicker } from "./pieces";
 import { useMatch } from "./use-match";
@@ -223,6 +224,9 @@ export function MpArena({
   const [quit, setQuit] = useState<"ask" | "leaving" | null>(null);
   const askQuit = useCallback(() => setQuit("ask"), []);
   const now = api.serverNow();
+  const royale = info?.mode === "royale";
+  const seat = sync?.royale?.seats.find((s) => s.me) ?? null;
+  const grounded = royale && !!seat && !seat.alive;
   const delivered = sync?.duel?.me.done === true || sync?.score?.me.done === true;
   const phase =
     !info || !sync
@@ -233,17 +237,23 @@ export function MpArena({
           ? "cancelled"
           : sync.status === "lobby"
             ? "lobby"
-            : !info.opp || (sync.status === "active" && info.status === "lobby")
-              ? "loading"
-              : now < sync.startsAt
-                ? "vs"
-                : sync.status === "finished"
-                  ? "loading"
-                  : "play";
+            : royale
+              ? info.status === "lobby" || !sync.royale || sync.status === "finished"
+                ? "loading"
+                : "play"
+              : !info.opp || (sync.status === "active" && info.status === "lobby")
+                ? "loading"
+                : now < sync.startsAt
+                  ? "vs"
+                  : sync.status === "finished"
+                    ? "loading"
+                    : "play";
+
+  const live = phase === "play" && (!royale || now >= (sync?.startsAt ?? 0));
 
   useEffect(() => {
-    gameAudio.music(phase === "play" ? "exam" : null);
-  }, [phase]);
+    gameAudio.music(live ? "exam" : null);
+  }, [live]);
 
   const leave = async () => {
     if (quit === "leaving") return;
@@ -287,12 +297,26 @@ export function MpArena({
     body = (
       <section className="mp-notice">
         <p className="mp-eyebrow">PARTIDA CANCELADA</p>
-        <h1>Esta partida ya no está disponible</h1>
+        <h1>{royale ? "La sala se cerró" : "Esta partida ya no está disponible"}</h1>
+        {royale && <p>El anfitrión cerró la sala o la partida empezó sin ti.</p>}
         <button type="button" className="mp-ghost" onClick={onExit}>
           Volver al lobby
         </button>
       </section>
     );
+  } else if (phase === "lobby" && royale) {
+    body = sync!.royale ? (
+      <RoyaleRoom info={info!} view={sync!.royale} api={api} matchId={matchId} onExit={onExit} />
+    ) : (
+      <section className="mp-notice">
+        <i className="mp-wait-pulse" aria-hidden="true" />
+        <h1>Abriendo la sala…</h1>
+      </section>
+    );
+  } else if (phase === "result" && sync!.result!.royale) {
+    body = <RoyalePodium info={info!} result={sync!.result!} onExit={onExit} />;
+  } else if (phase === "play" && royale) {
+    body = <RoyaleGame info={info!} sync={sync!} api={api} onQuit={askQuit} />;
   } else if (phase === "lobby") {
     const def = queueDef(info!.queue);
     const code = info!.code ?? "";
@@ -392,14 +416,18 @@ export function MpArena({
           aria-label="Salir de la partida"
         >
           <div className="mp-quit-box">
-            <p className="mp-eyebrow">{delivered ? "SALIR" : "ABANDONAR"}</p>
+            <p className="mp-eyebrow">{delivered || grounded ? "SALIR" : "ABANDONAR"}</p>
             <h2>¿Salir de la partida?</h2>
             <p>
-              {delivered
-                ? "Tu resultado ya está entregado. Puedes salir: el duelo se cierra cuando tu rival termine y lo verás en tus últimas partidas."
-                : info?.ranked
-                  ? "Cuenta como derrota en ranked y la partida termina para los dos."
-                  : "La partida termina para los dos."}
+              {grounded
+                ? "Ya estás fuera de la ronda. Puedes salir: tu lugar queda guardado en tus últimas partidas."
+                : royale
+                  ? "Pierdes tus vidas y quedas fuera. La partida sigue para los demás pilotos."
+                  : delivered
+                    ? "Tu resultado ya está entregado. Puedes salir: el duelo se cierra cuando tu rival termine y lo verás en tus últimas partidas."
+                    : info?.ranked
+                      ? "Cuenta como derrota en ranked y la partida termina para los dos."
+                      : "La partida termina para los dos."}
             </p>
             <div>
               <button
