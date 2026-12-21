@@ -236,6 +236,12 @@ const esbuild = process.env.FP_TEST_ESBUILD
     assert.ok(!m.MP_QUEUE_RE.test("quiz:linea:30:a b"));
     assert.equal(m.rankedQueue("quiz:ciaac:30:meteorologia"), true);
     assert.equal(m.MP_TOPICS.ciaac.length, 12);
+    assert.equal(
+      m.queueDef("quiz:linea:30:FP_E190_2027").title,
+      "Línea Aérea · Embraer 190 · Enero 2027",
+    );
+    assert.equal(m.queueDef("quiz:linea:100:FP_B737_DIC_2026").topic, "FP_B737_DIC_2026");
+    assert.equal(m.MP_TOPICS.linea.length, 8);
 
     assert.equal(m.skillFromQuiz(2, 1), 0);
     assert.equal(m.skillFromQuiz(12, 18), 0);

@@ -6,6 +6,7 @@ import {
 } from "@/lib/fp/community-display";
 import { diaMx } from "@/lib/fp/shared";
 import { MATERIAS_DEF } from "@/lib/store/materias";
+import { B737_DIC_2026 } from "@/lib/store/b737-meta";
 import { LA_FUENTES } from "@/lib/store/linea-aerea-meta";
 import { AON_EXERCISES } from "@/modules/aon/config";
 import { ENGLISH_EXERCISE_MAP } from "@/modules/english/config";
@@ -446,13 +447,33 @@ async function bankQuiz(def: MpQueueDef): Promise<{ questions: MpQuestion[]; key
       : def.bank === "ciaac" && full
         ? Object.fromEntries(MATERIAS_DEF.map((m) => [m.slug, m.simTotal]))
         : null;
+  const figures = def.bank === "linea" && def.topic === B737_DIC_2026;
   const res = await db.rpc("mp_pick_questions", {
     p_bank: def.bank,
-    p_limit: def.total,
+    p_limit: def.total + (figures ? 6 : 0),
     p_fuentes: def.bank === "linea" ? (def.topic ? [def.topic] : [...LA_FUENTES]) : null,
     p_dist: dist,
   });
-  const rows = (ok(res, "No se pudo preparar el cuestionario") ?? []) as Row[];
+  let rows = (ok(res, "No se pudo preparar el cuestionario") ?? []) as Row[];
+  if (figures && rows.length) {
+    const full = await db
+      .from("content")
+      .select("id,data")
+      .in(
+        "id",
+        rows.map((r) => String(r["id"])),
+      );
+    const blocked = new Set(
+      ((full.data ?? []) as Row[])
+        .filter((r) => {
+          const ev = (r["data"] as { b737Evidence?: { assetsBeforeAnswer?: unknown } } | null)
+            ?.b737Evidence;
+          return Array.isArray(ev?.assetsBeforeAnswer) && ev.assetsBeforeAnswer.length > 0;
+        })
+        .map((r) => String(r["id"])),
+    );
+    rows = rows.filter((r) => !blocked.has(String(r["id"]))).slice(0, def.total);
+  }
   const questions: MpQuestion[] = [];
   const keys: number[] = [];
   for (const r of rows) {

@@ -1,3 +1,5 @@
+import { E190_ENERO_2027 } from "@/lib/store/aeromexico-meta";
+import { B737_DIC_2026 } from "@/lib/store/b737-meta";
 import { LA_OFICIAL_FUENTE, LINEA_AEREA_QUIZZES } from "@/lib/store/linea-aerea-meta";
 import { MATERIAS_DEF } from "@/lib/store/materias";
 
@@ -114,7 +116,9 @@ export interface MpTopic {
 export const MP_TOPICS: Record<MpBank, MpTopic[]> = {
   ciaac: MATERIAS_DEF.map((m) => ({ id: m.slug, label: m.name })),
   linea: [
-    { id: LA_OFICIAL_FUENTE, label: "Guía oficial E190" },
+    { id: E190_ENERO_2027, label: "Embraer 190 · Enero 2027" },
+    { id: LA_OFICIAL_FUENTE, label: "Embraer 190 · Noviembre 2026" },
+    { id: B737_DIC_2026, label: "Boeing 737 · Diciembre 2026" },
     ...LINEA_AEREA_QUIZZES.map((q) => ({ id: q.code, label: q.titulo })),
   ],
   ingles: [
