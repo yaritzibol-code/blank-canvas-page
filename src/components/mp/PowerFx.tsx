@@ -36,7 +36,8 @@ export function usePowerFx(events: MpEvent[], slot: 1 | 2): FxItem[] {
         setItems((list) => [...list, item]);
         const end = window.setTimeout(
           () => setItems((list) => list.filter((x) => x.key !== item.key)),
-          LIFE[item.kind],
+          LIFE[item.kind] +
+            (item.kind === "in" && !item.blocked && MP_POWERS[item.power].big ? 1300 : 0),
         );
         timers.current.push(end);
       }, delay);
@@ -73,6 +74,19 @@ export function usePowerFx(events: MpEvent[], slot: 1 | 2): FxItem[] {
           if (e.power === "turbulencia") play("whoosh", 1, 0.7);
           if (e.power === "combustible") play("timer_warning", 0.9);
           if (e.power === "falla") play("collision", 0.9);
+          if (e.power === "tormenta") {
+            play("collision", 1, 0.7);
+            play("freeze", 0.9);
+          }
+          if (e.power === "descompresion") play("timer_warning", 1, 1.2);
+          if (e.power === "cizalladura") {
+            play("whoosh", 1, 0.5);
+            play("wrong", 0.9);
+          }
+          if (e.power === "derribo") {
+            play("collision", 1, 0.55);
+            play("result_low", 0.9);
+          }
         }
         continue;
       }
@@ -106,7 +120,11 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
   return (
     <div
       key={top.key}
-      className={"mp-takeover" + (top.blocked ? " is-blocked" : "")}
+      className={
+        "mp-takeover" +
+        (top.blocked ? " is-blocked" : "") +
+        (def.big && !top.blocked ? " is-big" : "")
+      }
       data-power={top.power}
       style={{ ["--mp-power" as string]: top.blocked ? MP_POWERS.escudo.color : def.color }}
       role="alert"
@@ -114,6 +132,13 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
       <i className="mp-takeover-flash" aria-hidden="true" />
       <i className="mp-takeover-stripes is-top" aria-hidden="true" />
       <i className="mp-takeover-stripes is-bottom" aria-hidden="true" />
+      {def.big && !top.blocked && (
+        <>
+          <i className="mp-takeover-stripes is-top is-second" aria-hidden="true" />
+          <i className="mp-takeover-stripes is-bottom is-second" aria-hidden="true" />
+          <i className="mp-takeover-bolt" aria-hidden="true" />
+        </>
+      )}
       <div className="mp-takeover-plate">
         <span className="mp-takeover-icon">
           <Sparks count={12} />
@@ -122,7 +147,13 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
         <div>
           <p className="mp-eyebrow">{top.blocked ? "ESCUDO ACTIVO" : `${rival} te envía`}</p>
           <strong>{top.blocked ? "Bloqueado" : def.call}</strong>
-          <small>{top.blocked ? `Tu escudo detuvo ${def.label}.` : def.label}</small>
+          <small>
+            {top.blocked
+              ? `Tu escudo detuvo ${def.label}.`
+              : def.big
+                ? `${def.label} · racha de ${def.streak}`
+                : def.label}
+          </small>
         </div>
       </div>
     </div>

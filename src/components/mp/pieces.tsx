@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import {
   Cloud,
   CloudFog,
+  CloudLightning,
+  Crosshair,
+  Gauge,
+  Tornado,
   Fire,
   GasPump,
   Airplane,
@@ -21,6 +25,10 @@ export const POWER_ICON: Record<MpPowerId, Icon> = {
   escudo: ShieldCheck,
   combustible: GasPump,
   falla: Fire,
+  tormenta: CloudLightning,
+  descompresion: Gauge,
+  cizalladura: Tornado,
+  derribo: Crosshair,
 };
 
 const INSIGNIA_ICON = { cloud: Cloud, plane: Airplane, star: Star } as const;

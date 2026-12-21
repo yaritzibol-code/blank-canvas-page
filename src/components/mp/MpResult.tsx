@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CaretDoubleDown, CaretDoubleUp } from "@phosphor-icons/react";
+import { ArrowRight, CaretDoubleDown, CaretDoubleUp, Gift } from "@phosphor-icons/react";
 import {
   queueDef,
   rankFromRp,
@@ -215,6 +215,11 @@ export function MpResult({
             {delta}
             <small>RR</small>
           </strong>
+          {result.bonus > 0 && (
+            <em className="mp-rr-bonus">
+              <Gift size={15} weight="fill" />+{result.bonus} RR por tu primera victoria del día
+            </em>
+          )}
         </div>
       ) : (
         <p className="mp-result-note">Partida amistosa: no mueve tu rango ni tu RR.</p>

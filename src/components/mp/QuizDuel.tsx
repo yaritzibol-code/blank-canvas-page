@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Fire, Flag, ShieldCheck, X } from "@phosphor-icons/react";
+import { Check, Fire, Flag, Lightning, ShieldCheck, X } from "@phosphor-icons/react";
 import {
   MP_INVENTORY,
-  MP_LADDER_TOP,
   MP_POWER_LADDER,
+  MP_RUSH_MS,
   MP_POWERS,
   queueDef,
   type MpDuelView,
@@ -79,7 +79,13 @@ function Plate({
       </span>
       <span className="mp-plate-score">
         <b key={duel.ok}>{duel.ok}</b>
-        <small>{duel.done ? "TERMINÓ" : `${Math.min(duel.idx + 1, total)}/${total}`}</small>
+        <small>
+          {duel.ko
+            ? "DERRIBADO"
+            : duel.done
+              ? "TERMINÓ"
+              : `${Math.min(duel.idx + 1, total)}/${total}`}
+        </small>
       </span>
       <span className="mp-plate-meta">
         <span className="mp-plate-log" aria-hidden="true">
@@ -143,6 +149,7 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
     tone: "good" | "bad" | "gold";
   } | null>(null);
   const [order, setOrder] = useState<number[]>([]);
+  const [call, setCall] = useState<{ key: number; power: MpPowerId } | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const holding = useRef(false);
   const latest = useRef(me);
@@ -167,7 +174,7 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
     if (holding.current) return;
     if (me.idx !== view.idx || me.qStart !== view.qStart || me.limit !== view.limit) {
       if (me.idx > view.idx && answered.current < view.idx && sent.current < view.idx && !me.done) {
-        flash("Tiempo agotado", "bad");
+        flash(me.log.endsWith("x") ? "Windshear: pregunta perdida" : "Tiempo agotado", "bad");
         play("timeout");
       }
       setView(viewOf(me));
@@ -178,8 +185,15 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
 
   const question = questions[view.idx];
   const optionCount = question?.options.length ?? 0;
-  const shaking = me.vis.some((v) => v.id === "turbulencia" && v.until > now);
-  const foggy = me.vis.some((v) => v.id === "niebla" && v.until > now);
+  const stormy = me.vis.some((v) => v.id === "tormenta" && v.until > now);
+  const shaking = stormy || me.vis.some((v) => v.id === "turbulencia" && v.until > now);
+  const foggy = stormy || me.vis.some((v) => v.id === "niebla" && v.until > now);
+
+  useEffect(() => {
+    if (!call) return;
+    const t = window.setTimeout(() => setCall(null), 2300);
+    return () => window.clearTimeout(t);
+  }, [call]);
 
   useEffect(() => {
     setOrder(Array.from({ length: optionCount }, (_, i) => i));
@@ -227,7 +241,11 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
         play("timeout");
       } else if (r.correct) {
         play("correct");
-        if (r.earned) {
+        if (r.earned && MP_POWERS[r.earned].big) {
+          setCall({ key: Date.now(), power: r.earned });
+          window.setTimeout(() => play("level_up", 1, 0.8), 150);
+          window.setTimeout(() => play("solved", 1), 420);
+        } else if (r.earned) {
           flash(`Powerup: ${MP_POWERS[r.earned].label}`, "gold");
           window.setTimeout(() => play("level_up", 0.9), 180);
         } else if (r.sync.duel && r.sync.duel.me.streak >= 3) {
@@ -263,7 +281,8 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
     if (frozen || !started) return;
     if (seconds <= 5 && seconds >= 1 && lastTick.current !== view.idx * 100 + seconds) {
       lastTick.current = view.idx * 100 + seconds;
-      play("count_tick", view.fx === "falla" ? 1 : 0.6, view.fx === "falla" ? 1.3 : 1);
+      const hot = view.fx === "falla" || view.fx === "descompresion";
+      play("count_tick", hot ? 1 : 0.6, hot ? 1.3 : 1);
     }
   }, [seconds, frozen, started, view.idx, view.fx]);
 
@@ -300,9 +319,13 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
 
   const ratio = view.limit > 0 ? remaining / view.limit : 0;
   const urgent = seconds <= 5;
-  const ladderMarks = useMemo(
-    () => new Map(MP_POWER_LADDER.map((id) => [MP_POWERS[id].streak, id] as const)),
-    [],
+  const nextPower = useMemo(
+    () => MP_POWER_LADDER.find((id) => MP_POWERS[id].streak > me.ladder) ?? null,
+    [me.ladder],
+  );
+  const prevMark = MP_POWER_LADDER.reduce(
+    (acc, id) => (MP_POWERS[id].streak <= me.ladder ? Math.max(acc, MP_POWERS[id].streak) : acc),
+    0,
   );
   const CIRC = 2 * Math.PI * 44;
 
@@ -311,7 +334,10 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
       className={
         "mp-duel" +
         (shaking ? " is-shaking" : "") +
+        (stormy ? " is-storm" : "") +
+        (me.rush && !me.done ? " is-rush" : "") +
         (view.fx === "falla" && !me.done ? " is-mayday" : "") +
+        (view.fx === "descompresion" && !me.done ? " is-decomp" : "") +
         (view.fx === "combustible" && !me.done ? " is-bingo" : "")
       }
     >
@@ -319,6 +345,12 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
         <div className="mp-duel-mode">
           <span className="mp-tag">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
           <strong>{def?.title}</strong>
+          {me.rush && !me.done && (
+            <span className="mp-rush">
+              <Lightning size={13} weight="fill" />
+              SPRINT FINAL · {MP_RUSH_MS / 1000} s
+            </span>
+          )}
         </div>
         {confirmQuit ? (
           <div className="mp-duel-quit is-confirm">
@@ -377,13 +409,21 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
       {me.done ? (
         <div className="mp-wait">
           <i className="mp-wait-pulse" aria-hidden="true" />
-          <p className="mp-eyebrow">CUESTIONARIO ENTREGADO</p>
-          <h2>
-            {me.ok} de {total} correctas
-          </h2>
+          <p className="mp-eyebrow">{me.ko ? "TE DERRIBARON" : "CUESTIONARIO ENTREGADO"}</p>
+          <h2>{me.ko ? `Te quedas con ${me.ok} correctas` : `${me.ok} de ${total} correctas`}</h2>
           <p>
-            Esperando a que <PlayerName who={info.opp!} /> termine: va en la pregunta{" "}
-            {Math.min(opp.idx + 1, total)} con {opp.ok} correctas.
+            {me.ko ? (
+              <>
+                <PlayerName who={info.opp!} /> lleva {opp.ok}. Si no supera tu marca, el duelo es
+                tuyo.
+              </>
+            ) : (
+              <>
+                Esperando a que <PlayerName who={info.opp!} /> termine: va en la pregunta{" "}
+                {Math.min(opp.idx + 1, total)} con {opp.ok} correctas.
+              </>
+            )}{" "}
+            Sprint final: le quedan {MP_RUSH_MS / 1000} s por pregunta.
           </p>
           <span className="mp-wait-bar">
             <i style={{ width: `${(Math.min(opp.idx, total) / total) * 100}%` }} />
@@ -435,26 +475,48 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
                 <i />
               </div>
             )}
+            {stormy && <i className="mp-lightning" aria-hidden="true" />}
           </article>
 
           <aside className="mp-arsenal">
             <p className="mp-eyebrow">RACHA · {me.streak}</p>
-            <div className="mp-ladder" aria-label={`Racha de ${me.ladder} de ${MP_LADDER_TOP}`}>
-              {Array.from({ length: MP_LADDER_TOP }, (_, i) => {
-                const mark = ladderMarks.get(i + 1);
-                const Glyph = mark ? POWER_ICON[mark] : null;
+            <div className="mp-streaks" aria-label={`Racha activa de ${me.ladder}`}>
+              {MP_POWER_LADDER.map((id) => {
+                const p = MP_POWERS[id];
+                const Glyph = POWER_ICON[id];
+                const on = me.ladder >= p.streak;
+                const next = id === nextPower;
+                const fill = on
+                  ? 1
+                  : next
+                    ? (me.ladder - prevMark) / Math.max(1, p.streak - prevMark)
+                    : 0;
                 return (
-                  <i
-                    key={i}
-                    className={(i < me.ladder ? "is-on" : "") + (mark ? " is-mark" : "")}
-                    style={mark ? { ["--mp-power" as string]: MP_POWERS[mark].color } : undefined}
-                    title={mark ? `${MP_POWERS[mark].label}: racha de ${i + 1}` : undefined}
+                  <span
+                    key={id}
+                    className={
+                      "mp-streak-node" +
+                      (on ? " is-on" : "") +
+                      (next ? " is-next" : "") +
+                      (p.big ? " is-big" : "")
+                    }
+                    style={{ ["--mp-power" as string]: p.color, ["--fill" as string]: fill }}
+                    title={`${p.label}: racha de ${p.streak}`}
                   >
-                    {Glyph && <Glyph size={13} weight="fill" />}
-                  </i>
+                    <b>
+                      <Glyph size={14} weight="fill" />
+                    </b>
+                    <small>{p.streak}</small>
+                  </span>
                 );
               })}
             </div>
+            {nextPower && (
+              <p className="mp-streak-next">
+                Siguiente: <b>{MP_POWERS[nextPower].label}</b> · faltan{" "}
+                {MP_POWERS[nextPower].streak - me.ladder}
+              </p>
+            )}
             <p className="mp-eyebrow">POWERUPS</p>
             <div className="mp-dock">
               {Array.from({ length: MP_INVENTORY }, (_, i) => {
@@ -493,6 +555,19 @@ export function QuizDuel({ info, sync, api }: { info: MpMatchInfo; sync: MpSync;
       {toast && (
         <div key={toast.key} className={`mp-toast is-${toast.tone}`} role="status">
           {toast.text}
+        </div>
+      )}
+      {call && (
+        <div
+          key={call.key}
+          className="mp-streak-call"
+          style={{ ["--mp-power" as string]: MP_POWERS[call.power].color }}
+          role="status"
+        >
+          <i aria-hidden="true" />
+          <small>RACHA DE {MP_POWERS[call.power].streak}</small>
+          <strong>{MP_POWERS[call.power].label}</strong>
+          <em>Lista para lanzar</em>
         </div>
       )}
       <PowerOutgoing items={fx} />

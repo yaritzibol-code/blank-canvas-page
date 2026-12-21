@@ -5,6 +5,7 @@ import {
   MP_POWER_LADDER,
   MP_POWERS,
   MP_QUESTION_MS,
+  MP_RUSH_MS,
   type MpDuelView,
   type MpPowerId,
 } from "./shared";
@@ -28,6 +29,8 @@ export interface DuelPlayer {
   done: number | null;
   quit: boolean;
   seen: number;
+  rush?: boolean;
+  ko?: boolean;
 }
 
 export function newDuelPlayer(startAt: number): DuelPlayer {
@@ -61,16 +64,24 @@ export function advance(p: DuelPlayer, at: number, total: number): void {
     return;
   }
   p.qs = at;
+  const base = p.rush ? MP_RUSH_MS : MP_QUESTION_MS;
   const head = p.queue[0];
   if (head) {
-    p.lim = MP_POWERS[head.id].limitMs || MP_QUESTION_MS;
+    p.lim = Math.min(MP_POWERS[head.id].limitMs || base, base);
     p.fx = head.id;
     head.left -= 1;
     if (head.left <= 0) p.queue.shift();
   } else {
-    p.lim = MP_QUESTION_MS;
+    p.lim = base;
     p.fx = null;
   }
+}
+
+export function rush(p: DuelPlayer, now: number): boolean {
+  if (p.rush || p.done !== null || p.quit) return false;
+  p.rush = true;
+  p.lim = Math.min(p.lim, Math.max(0, now - p.qs) + MP_RUSH_MS);
+  return true;
 }
 
 function miss(p: DuelPlayer, at: number, total: number, mark: string): void {
@@ -157,7 +168,12 @@ export function spend(p: DuelPlayer, id: MpPowerId): boolean {
   return true;
 }
 
-export function receive(p: DuelPlayer, id: MpPowerId, now: number): "hit" | "blocked" {
+export function receive(
+  p: DuelPlayer,
+  id: MpPowerId,
+  now: number,
+  total: number,
+): "hit" | "blocked" {
   if (p.shield) {
     p.shield = false;
     return "blocked";
@@ -169,6 +185,13 @@ export function receive(p: DuelPlayer, id: MpPowerId, now: number): "hit" | "blo
     p.vis.push({ id, until: now + def.durationMs });
   } else if (def.type === "timer") {
     p.queue.push({ id, left: def.questions });
+  } else if (def.type === "strike") {
+    miss(p, Math.max(now, p.qs), total, "x");
+  } else if (def.type === "down") {
+    p.ko = true;
+    p.done = now;
+    p.fx = null;
+    p.queue = [];
   }
   return "hit";
 }
@@ -188,6 +211,8 @@ export function duelView(p: DuelPlayer, now: number): MpDuelView {
     vis: p.vis.filter((v) => v.until > now).map((v) => ({ ...v })),
     pending: p.queue.map((q) => q.id),
     done: p.done !== null || p.quit,
+    rush: p.rush === true && p.done === null,
+    ko: p.ko === true,
     log: p.log,
   };
 }

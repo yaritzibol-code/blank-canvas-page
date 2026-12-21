@@ -156,12 +156,88 @@ const esbuild = process.env.FP_TEST_ESBUILD
   ]);
   assert.equal(p.inv.length, 3);
   assert.deepEqual(p.inv, ["escudo", "combustible", "falla"]);
-  assert.equal(p.ladder, 0);
+  assert.equal(p.ladder, 10);
   assert.equal(p.streak, 10);
+  {
+    const big = m.newDuelPlayer(T0);
+    const got = [];
+    let bt = T0;
+    for (let i = 0; i < 25; i++) {
+      bt += 3000;
+      const r = m.answer(big, i, true, bt, 40);
+      if (r.earned && m.MP_POWERS[r.earned].big) got.push([i + 1, r.earned]);
+    }
+    assert.deepEqual(got, [
+      [12, "tormenta"],
+      [15, "descompresion"],
+      [20, "cizalladura"],
+      [25, "derribo"],
+    ]);
+    assert.equal(big.ladder, 0);
+    assert.deepEqual(big.inv, ["descompresion", "cizalladura", "derribo"]);
+
+    const hit = m.newDuelPlayer(T0);
+    m.answer(hit, 0, true, T0 + 2000, 40);
+    m.answer(hit, 1, true, T0 + 4000, 40);
+    assert.equal(m.receive(hit, "cizalladura", T0 + 6000, 40), "hit");
+    assert.equal(hit.idx, 3);
+    assert.equal(hit.bad, 1);
+    assert.equal(hit.streak, 0);
+    assert.ok(hit.log.endsWith("x"));
+    assert.equal(hit.qs, T0 + 6000);
+
+    m.receive(hit, "descompresion", T0 + 6500, 40);
+    m.answer(hit, 3, true, T0 + 8000, 40);
+    assert.equal(hit.lim, 8000);
+    assert.equal(hit.fx, "descompresion");
+
+    m.receive(hit, "tormenta", T0 + 9000, 40);
+    assert.equal(m.duelView(hit, T0 + 9100).vis[0].id, "tormenta");
+
+    const safe = m.newDuelPlayer(T0);
+    safe.shield = true;
+    assert.equal(m.receive(safe, "derribo", T0 + 1000, 40), "blocked");
+    assert.equal(safe.done, null);
+    assert.equal(m.receive(safe, "derribo", T0 + 2000, 40), "hit");
+    assert.equal(safe.done, T0 + 2000);
+    assert.equal(m.duelView(safe, T0 + 2100).ko, true);
+    assert.equal(m.answer(safe, 0, true, T0 + 3000, 40).accepted, false);
+    const killer = m.newDuelPlayer(T0);
+    assert.equal(m.clinched(killer, safe, 40), false);
+    m.answer(killer, 0, true, T0 + 3000, 40);
+    assert.equal(m.clinched(killer, safe, 40), true);
+
+    const late = m.newDuelPlayer(T0);
+    m.answer(late, 0, true, T0 + 1000, 40);
+    assert.equal(late.lim, 30000);
+    assert.equal(m.rush(late, T0 + 3000), true);
+    assert.equal(late.lim, 17000);
+    assert.equal(m.rush(late, T0 + 4000), false);
+    m.answer(late, 1, true, T0 + 5000, 40);
+    assert.equal(late.lim, m.MP_RUSH_MS);
+    m.receive(late, "falla", T0 + 5500, 40);
+    m.answer(late, 2, true, T0 + 6000, 40);
+    assert.equal(late.lim, 5000);
+    assert.equal(m.duelView(late, T0 + 6100).rush, true);
+  }
+  assert.equal(m.rankedQueue("quiz:ciaac:100"), true);
+  assert.equal(m.rankedQueue("quiz:ciaac:full"), false);
+  assert.equal(m.rankedQueue("aon"), true);
+  assert.equal(m.dailyBonus(1), 10);
+  assert.equal(m.dailyBonus(3), 14);
+  assert.equal(m.dailyBonus(40), 20);
+  assert.equal(m.nextDays(null, 0, "2026-12-21"), 1);
+  assert.equal(m.nextDays("2026-12-20", 3, "2026-12-21"), 4);
+  assert.equal(m.nextDays("2026-12-21", 4, "2026-12-21"), 4);
+  assert.equal(m.nextDays("2026-12-18", 9, "2026-12-21"), 1);
+  assert.equal(m.dayBefore("2027-01-01"), "2026-12-31");
+  assert.equal(m.seasonOf("2026-12-21").id, "2026-12");
+  assert.equal(m.seasonOf("2026-12-21").label, "Diciembre 2026");
+  assert.equal(m.seasonOf("2026-12-21").endsAt, Date.parse("2027-01-01T06:00:00Z"));
   assert.equal(m.answer(p, 3, true, t + 100, total).accepted, false);
 
   const q = m.newDuelPlayer(T0);
-  assert.equal(m.receive(q, "falla", T0 + 1000), "hit");
+  assert.equal(m.receive(q, "falla", T0 + 1000, 30), "hit");
   assert.equal(q.lim, m.MP_QUESTION_MS);
   m.answer(q, 0, true, T0 + 2000, total);
   assert.equal(q.lim, 5000);
@@ -176,7 +252,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(q.qs, T0 + 2000 + 5000);
 
   const c = m.newDuelPlayer(T0);
-  m.receive(c, "combustible", T0);
+  m.receive(c, "combustible", T0, 30);
   m.answer(c, 0, false, T0 + 1000, total);
   assert.equal(c.lim, 15000);
   m.answer(c, 1, true, T0 + 3000, total);
@@ -188,9 +264,9 @@ const esbuild = process.env.FP_TEST_ESBUILD
   s.inv.push("escudo");
   assert.ok(m.spend(s, "escudo"));
   assert.equal(m.spend(s, "escudo"), false);
-  assert.equal(m.receive(s, "falla", T0), "blocked");
+  assert.equal(m.receive(s, "falla", T0, 30), "blocked");
   assert.equal(s.queue.length, 0);
-  assert.equal(m.receive(s, "niebla", T0), "hit");
+  assert.equal(m.receive(s, "niebla", T0, 30), "hit");
   assert.equal(m.duelView(s, T0 + 100).vis.length, 1);
   assert.equal(m.duelView(s, T0 + 9000).vis.length, 0);
 
@@ -245,7 +321,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
   for (let i = 0; i < 400; i++) {
     const fresh = m.newDuelPlayer(T0);
     const br = m.newBotBrain(1000 + i, 800, fresh);
-    m.receive(fresh, "falla", T0);
+    m.receive(fresh, "falla", T0, 30);
     m.botAdvance(fresh, br, T0 + 200000, 2);
     if (fresh.log[1] !== "1") fails++;
   }
