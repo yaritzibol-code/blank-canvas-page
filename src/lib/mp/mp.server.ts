@@ -1,0 +1,1241 @@
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import {
+  identidadPorDefecto,
+  rutasAvatarPublicas,
+  type IdentidadComunidad,
+} from "@/lib/fp/community-display";
+import { diaMx } from "@/lib/fp/shared";
+import { MATERIAS_DEF } from "@/lib/store/materias";
+import { LA_FUENTES } from "@/lib/store/linea-aerea-meta";
+import { AON_EXERCISES } from "@/modules/aon/config";
+import { ENGLISH_EXERCISE_MAP } from "@/modules/english/config";
+import { COMPLETION_BANK } from "@/modules/english/banks/completion";
+import { DEFINITIONS_BANK } from "@/modules/english/banks/definitions";
+import { GROUPING_BANK } from "@/modules/english/banks/grouping";
+import { SPELLING_BANK } from "@/modules/english/banks/spelling";
+import type { EnglishBank, EnglishExerciseId } from "@/modules/english/types";
+import {
+  botAdvance,
+  botProfile,
+  botScorePlan,
+  newBotBrain,
+  type BotBrain,
+  type BotScorePlan,
+} from "./bot";
+import {
+  answer,
+  cloneDuel,
+  decideDuel,
+  duelView,
+  newDuelPlayer,
+  receive,
+  settle,
+  spend,
+  type DuelPlayer,
+} from "./duel";
+import { applyResult } from "./rating";
+import {
+  MP_ABANDON_MS,
+  MP_BASICA_DUELS_PER_DAY,
+  MP_POWERS,
+  MP_PRESTART_MS,
+  MP_QUESTION_MS,
+  queueDef,
+  rankFromRp,
+  type MpAnswerReply,
+  type MpAonConfig,
+  type MpEvent,
+  type MpHistoryRow,
+  type MpHome,
+  type MpIdentity,
+  type MpLeaderboard,
+  type MpLeaderRow,
+  type MpMatchInfo,
+  type MpPowerId,
+  type MpQuestion,
+  type MpQueueDef,
+  type MpResult,
+  type MpResultSide,
+  type MpScoreView,
+  type MpSync,
+} from "./shared";
+
+interface DbError {
+  code?: string;
+  message?: string;
+}
+interface DbResult {
+  data: unknown;
+  error: DbError | null;
+  count?: number | null;
+}
+interface Chain extends PromiseLike<DbResult> {
+  select(cols?: string, opts?: Record<string, unknown>): Chain;
+  insert(v: unknown): Chain;
+  update(v: unknown): Chain;
+  delete(): Chain;
+  eq(c: string, v: unknown): Chain;
+  neq(c: string, v: unknown): Chain;
+  gt(c: string, v: unknown): Chain;
+  gte(c: string, v: unknown): Chain;
+  in(c: string, v: unknown[]): Chain;
+  order(c: string, o?: Record<string, unknown>): Chain;
+  limit(n: number): Chain;
+  maybeSingle(): Chain;
+}
+interface Db {
+  from(t: string): Chain;
+  rpc(n: string, a: Record<string, unknown>): PromiseLike<DbResult>;
+  storage: {
+    from(b: string): {
+      createSignedUrls(
+        p: string[],
+        ttl: number,
+      ): Promise<{ data: { path: string | null; signedUrl: string }[] | null }>;
+    };
+  };
+}
+
+const db = supabaseAdmin as unknown as Db;
+
+type Slot = 1 | 2;
+type Row = Record<string, unknown>;
+
+interface Ident {
+  mmr: number;
+  rp: number;
+  display: string;
+  callsign: string;
+  anonimo: boolean;
+  avatar: string | null;
+}
+
+interface ScoreState {
+  done: number | null;
+  score: number | null;
+  sec: number | null;
+  quit: boolean;
+  seen: number;
+}
+
+interface MatchRow {
+  id: string;
+  queue: string;
+  kind: "quiz" | "score";
+  ranked: boolean;
+  status: "lobby" | "active" | "finished" | "cancelled";
+  code: string | null;
+  config: { total?: number; aon?: MpAonConfig };
+  starts_at: string | null;
+  deadline: string | null;
+  result: StoredResult | null;
+}
+
+interface PlayerRow {
+  match_id: string;
+  slot: Slot;
+  user_id: string | null;
+  ident: Ident;
+  state: DuelPlayer | ScoreState;
+  brain: BotBrain | BotScorePlan | null;
+  rev: number;
+}
+
+interface StoredSide extends MpResultSide {
+  rpBefore: number;
+  rpAfter: number;
+  dRr: number;
+}
+interface StoredResult {
+  winner: 0 | 1 | 2;
+  reason: MpResult["reason"];
+  sides: Record<"1" | "2", StoredSide>;
+}
+
+export type MpAction =
+  | { t: "sync" }
+  | { t: "answer"; idx: number; choice: number }
+  | { t: "power"; power: MpPowerId }
+  | { t: "score"; score: number; sec: number }
+  | { t: "forfeit" };
+
+const AON_EST_SEC: Record<string, number> = {
+  calculos: 210,
+  conteo: 70,
+  figuras: 50,
+  flechas: 90,
+  instrumentos: 100,
+  multitarea: 120,
+  tunel: 75,
+  memoria: 170,
+  sudoku: 150,
+  razonamiento: 200,
+};
+const LEVEL_BY_TIER = [1, 2, 3, 4, 5, 5];
+const SCORE_ABANDON_MS = 75000;
+const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function ok(res: DbResult, message: string): unknown {
+  if (res.error) fail(message);
+  return res.data;
+}
+
+function rnd32(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]!;
+}
+
+function seeded(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled<T>(items: readonly T[], rng: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+async function identitiesOf(ids: string[]): Promise<Map<string, IdentidadComunidad>> {
+  const map = new Map<string, IdentidadComunidad>();
+  if (ids.length === 0) return map;
+  const [cuentas, comunidad] = await Promise.all([
+    db
+      .from("profiles")
+      .select("id,email,nombre:data->>nombre,avatar:data->>avatarPath")
+      .in("id", ids),
+    db.from("fp_community_profiles").select("user_id,folio,callsign,privacidad").in("user_id", ids),
+  ]);
+  const perfil = new Map<string, Row>();
+  ((comunidad.data ?? []) as Row[]).forEach((p) => perfil.set(String(p["user_id"]), p));
+  const cuenta = new Map<string, Row>();
+  ((cuentas.data ?? []) as Row[]).forEach((c) => cuenta.set(String(c["id"]), c));
+  for (const id of ids) {
+    const c = cuenta.get(id);
+    const p = perfil.get(id);
+    const nombre = String(c?.["nombre"] ?? "") || String(c?.["email"] ?? "").split("@")[0] || "";
+    const base = identidadPorDefecto(id, nombre);
+    map.set(id, {
+      ...base,
+      folio: String(p?.["folio"] ?? "") || base.folio,
+      callsign: (p?.["callsign"] as string | null) || base.callsign,
+      privacidad: p?.["privacidad"] === "nombre" ? "nombre" : "folio",
+      avatar: (c?.["avatar"] as string | null) || null,
+    });
+  }
+  return map;
+}
+
+async function signAvatars(paths: (string | null)[]): Promise<Map<string, string>> {
+  const rutas = rutasAvatarPublicas(
+    paths.filter((p): p is string => !!p).map((p) => ({ privacidad: "nombre", avatar: p })),
+  );
+  const out = new Map<string, string>();
+  if (rutas.length === 0) return out;
+  try {
+    const { data } = await db.storage.from("avatars").createSignedUrls(rutas, 3600);
+    (data ?? []).forEach((d) => {
+      if (d.path && d.signedUrl) out.set(d.path, d.signedUrl);
+    });
+  } catch {
+    return out;
+  }
+  return out;
+}
+
+function toIdent(i: IdentidadComunidad, mmr: number, rp: number): Ident {
+  const anonimo = i.privacidad !== "nombre";
+  const callsign = i.callsign ?? i.folio;
+  return {
+    mmr,
+    rp,
+    display: anonimo ? callsign : i.nombre || callsign,
+    callsign,
+    anonimo,
+    avatar: anonimo ? null : i.avatar,
+  };
+}
+
+function publicIdent(i: Ident, fotos: Map<string, string>): MpIdentity {
+  return {
+    display: i.display,
+    callsign: i.callsign,
+    anonimo: i.anonimo,
+    avatarUrl: !i.anonimo && i.avatar ? (fotos.get(i.avatar) ?? null) : null,
+    rp: i.rp,
+  };
+}
+
+interface RatingRow {
+  mmr: number;
+  rp: number;
+  peak_rp: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  streak: number;
+}
+
+async function ratingOf(userId: string): Promise<RatingRow> {
+  const res = await db
+    .from("mp_ratings")
+    .select("mmr,rp,peak_rp,games,wins,losses,draws,streak")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const r = (res.data ?? {}) as Partial<RatingRow>;
+  return {
+    mmr: Number(r.mmr ?? 0),
+    rp: Number(r.rp ?? 0),
+    peak_rp: Number(r.peak_rp ?? 0),
+    games: Number(r.games ?? 0),
+    wins: Number(r.wins ?? 0),
+    losses: Number(r.losses ?? 0),
+    draws: Number(r.draws ?? 0),
+    streak: Number(r.streak ?? 0),
+  };
+}
+
+async function duelsToday(userId: string): Promise<number> {
+  const day = diaMx(new Date());
+  const since = new Date(`${day}T00:00:00-06:00`).toISOString();
+  const res = await db
+    .from("mp_players")
+    .select("match_id,mp_matches!inner(status)", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .gte("created_at", since)
+    .in("mp_matches.status", ["active", "finished"]);
+  return Number(res.count ?? 0);
+}
+
+const ENGLISH_BANKS: [Exclude<EnglishExerciseId, "atc">, EnglishBank][] = [
+  ["completion", COMPLETION_BANK],
+  ["definitions", DEFINITIONS_BANK],
+  ["grouping", GROUPING_BANK],
+  ["spelling", SPELLING_BANK],
+];
+
+function englishQuiz(
+  total: number,
+  tier: number,
+  seed: number,
+): { questions: MpQuestion[]; keys: number[] } {
+  const rng = seeded(seed);
+  const center = LEVEL_BY_TIER[Math.min(tier, LEVEL_BY_TIER.length - 1)]!;
+  const pool: { q: MpQuestion; key: number; dist: number }[] = [];
+  for (const [id, bank] of ENGLISH_BANKS) {
+    const instruction = ENGLISH_EXERCISE_MAP[id].instruction;
+    for (const item of bank) {
+      const head = item.prompt ?? instruction;
+      pool.push({
+        q: { text: item.stem ? `${head}\n${item.stem}` : head, options: [...item.options] },
+        key: item.answer,
+        dist: Math.abs(item.level - center),
+      });
+    }
+  }
+  const ordered = shuffled(pool, rng).sort((a, b) => a.dist - b.dist);
+  const chosen = shuffled(ordered.slice(0, total), rng);
+  return { questions: chosen.map((c) => c.q), keys: chosen.map((c) => c.key) };
+}
+
+async function bankQuiz(def: MpQueueDef): Promise<{ questions: MpQuestion[]; keys: number[] }> {
+  const full = def.size === "full";
+  const dist =
+    def.bank === "ciaac" && full
+      ? Object.fromEntries(MATERIAS_DEF.map((m) => [m.slug, m.simTotal]))
+      : null;
+  const res = await db.rpc("mp_pick_questions", {
+    p_bank: def.bank,
+    p_limit: def.total,
+    p_fuentes: def.bank === "linea" ? [...LA_FUENTES] : null,
+    p_dist: dist,
+  });
+  const rows = (ok(res, "No se pudo preparar el cuestionario") ?? []) as Row[];
+  const questions: MpQuestion[] = [];
+  const keys: number[] = [];
+  for (const r of rows) {
+    const options = Array.isArray(r["options"]) ? (r["options"] as unknown[]).map(String) : [];
+    const key = Number(r["correctIndex"]);
+    if (options.length < 2 || !(key >= 0 && key < options.length)) continue;
+    questions.push({ text: String(r["text"] ?? ""), options });
+    keys.push(key);
+  }
+  return { questions, keys };
+}
+
+interface Content {
+  config: MatchRow["config"];
+  questions: MpQuestion[];
+  keys: number[];
+  capMs: number;
+  estSec: number;
+}
+
+async function buildContent(def: MpQueueDef, rp: number, seed: number): Promise<Content> {
+  const tier = rankFromRp(rp).tierIndex;
+  if (def.kind === "score") {
+    const rng = seeded(seed);
+    const ex = AON_EXERCISES[Math.floor(rng() * AON_EXERCISES.length)]!;
+    const estSec = AON_EST_SEC[ex.id] ?? 150;
+    const capSec = Math.round(estSec * 2.5 + 90);
+    const aon: MpAonConfig = {
+      exercise: ex.id,
+      level: LEVEL_BY_TIER[Math.min(tier, LEVEL_BY_TIER.length - 1)]!,
+      seed: seed >>> 0,
+      capSec,
+    };
+    return { config: { aon }, questions: [], keys: [], capMs: capSec * 1000, estSec };
+  }
+  const quiz = def.bank === "ingles" ? englishQuiz(def.total, tier, seed) : await bankQuiz(def);
+  if (quiz.questions.length < Math.min(10, def.total))
+    fail("No hay preguntas suficientes para este duelo");
+  const total = quiz.questions.length;
+  return {
+    config: { total },
+    questions: quiz.questions,
+    keys: quiz.keys,
+    capMs: total * (MP_QUESTION_MS + 3000) + 120000,
+    estSec: 0,
+  };
+}
+
+function freshState(kind: "quiz" | "score", start: number): DuelPlayer | ScoreState {
+  if (kind === "quiz") return newDuelPlayer(start);
+  return { done: null, score: null, sec: null, quit: false, seen: 0 };
+}
+
+async function freeCallsign(seed: number, mmr: number, rp: number) {
+  for (let salt = 0; salt < 6; salt++) {
+    const profile = botProfile(seed, mmr, rp, salt);
+    const res = await db
+      .from("fp_community_profiles")
+      .select("user_id")
+      .eq("callsign", profile.callsign)
+      .limit(1);
+    if (((res.data ?? []) as Row[]).length === 0) return profile;
+  }
+  return botProfile(seed, mmr, rp, 7);
+}
+
+async function openRanked(
+  def: MpQueueDef,
+  userId: string,
+  oppId: string | null,
+): Promise<string | null> {
+  const seed = rnd32();
+  const mine = await ratingOf(userId);
+  const start = Date.now() + MP_PRESTART_MS;
+  let i1: Ident;
+  let i2: Ident;
+  let brain: BotBrain | BotScorePlan | null = null;
+  const s1 = freshState(def.kind, start);
+  const s2 = freshState(def.kind, start);
+  let content: Content;
+  if (oppId) {
+    const [theirs, ids] = await Promise.all([ratingOf(oppId), identitiesOf([userId, oppId])]);
+    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp);
+    i2 = toIdent(ids.get(oppId)!, theirs.mmr, theirs.rp);
+    content = await buildContent(def, Math.round((mine.rp + theirs.rp) / 2), seed);
+  } else {
+    const [ids, profile] = await Promise.all([
+      identitiesOf([userId]),
+      freeCallsign(seed, mine.mmr, mine.rp),
+    ]);
+    i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp);
+    i2 = {
+      mmr: profile.mmr,
+      rp: profile.rp,
+      display: profile.callsign,
+      callsign: profile.callsign,
+      anonimo: true,
+      avatar: null,
+    };
+    content = await buildContent(def, mine.rp, seed);
+    brain =
+      def.kind === "quiz"
+        ? newBotBrain(seed, profile.mmr, s2 as DuelPlayer)
+        : botScorePlan(seed, profile.mmr, start, content.estSec);
+  }
+  const res = await db.rpc("mp_open_match", {
+    p_queue: def.key,
+    p_kind: def.kind,
+    p_u1: userId,
+    p_u2: oppId,
+    p_start_ms: start,
+    p_cap_ms: content.capMs,
+    p_config: content.config,
+    p_questions: content.questions,
+    p_keys: content.keys,
+    p_i1: i1,
+    p_i2: i2,
+    p_s1: s1,
+    p_s2: s2,
+    p_brain: brain,
+  });
+  const out = ok(res, "No se pudo crear la partida") as { match?: string } | null;
+  return out?.match ?? null;
+}
+
+export interface QueueTick {
+  state: "searching" | "matched" | "locked";
+  matchId: string | null;
+  waitedMs: number;
+}
+
+export async function queueTick(userId: string, key: string, paid: boolean): Promise<QueueTick> {
+  const def = queueDef(key) ?? fail("Modo no disponible");
+  const rating = await ratingOf(userId);
+  const res = await db.rpc("mp_matchmake", {
+    p_user: userId,
+    p_queue: def.key,
+    p_mmr: rating.mmr,
+    p_bot_ms: 4000 + Math.floor(Math.random() * 116000),
+  });
+  const r = ok(res, "No se pudo buscar rival") as {
+    state: "matched" | "pair" | "wait";
+    match?: string;
+    opponent?: string;
+    bot?: boolean;
+    waited?: number;
+  };
+  const waitedMs = Math.round(Number(r.waited ?? 0) * 1000);
+  if (r.state === "matched") return { state: "matched", matchId: r.match ?? null, waitedMs };
+  if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) {
+    await db.from("mp_queue").delete().eq("user_id", userId);
+    return { state: "locked", matchId: null, waitedMs: 0 };
+  }
+  if (r.state === "pair" && r.opponent) {
+    const id = await openRanked(def, userId, r.opponent);
+    if (id) return { state: "matched", matchId: id, waitedMs };
+  } else if (r.state === "wait" && r.bot) {
+    const id = await openRanked(def, userId, null);
+    if (id) return { state: "matched", matchId: id, waitedMs };
+  }
+  return { state: "searching", matchId: null, waitedMs };
+}
+
+export async function leaveQueue(userId: string): Promise<void> {
+  await db.from("mp_queue").delete().eq("user_id", userId);
+}
+
+export async function createLobby(
+  userId: string,
+  key: string,
+  paid: boolean,
+): Promise<{ matchId: string; code: string } | { locked: true }> {
+  const def = queueDef(key) ?? fail("Modo no disponible");
+  if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) return { locked: true };
+  const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
+  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = [...bytes].map((b) => CODE_ABC[b % CODE_ABC.length]).join("");
+    const res = await db.rpc("mp_open_lobby", {
+      p_user: userId,
+      p_queue: def.key,
+      p_kind: def.kind,
+      p_code: code,
+      p_ident: ident,
+    });
+    if (res.error?.code === "23505") continue;
+    const id = ok(res, "No se pudo crear la sala") as string | null;
+    if (!id) fail("Ya tienes una partida en curso");
+    return { matchId: id, code };
+  }
+  return fail("No se pudo crear la sala");
+}
+
+export async function joinLobby(
+  userId: string,
+  codeRaw: string,
+  paid: boolean,
+): Promise<{ matchId: string } | { locked: true }> {
+  const code = codeRaw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (code.length !== 6) fail("Código inválido");
+  if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) return { locked: true };
+  const found = await db
+    .from("mp_matches")
+    .select("id,queue,kind")
+    .eq("code", code)
+    .eq("status", "lobby")
+    .maybeSingle();
+  const m = found.data as { id: string; queue: string; kind: "quiz" | "score" } | null;
+  if (!m) fail("No encontramos esa sala. Revisa el código.");
+  const def = queueDef(m.queue) ?? fail("Modo no disponible");
+  const host = await db
+    .from("mp_players")
+    .select("user_id,ident")
+    .eq("match_id", m.id)
+    .eq("slot", 1)
+    .maybeSingle();
+  const hostRow = host.data as { user_id: string; ident: Ident } | null;
+  if (!hostRow) fail("La sala ya no está disponible");
+  if (hostRow.user_id === userId) fail("Esa es tu propia sala: comparte el código con tu rival.");
+  const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
+  const i2 = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  const start = Date.now() + MP_PRESTART_MS;
+  const content = await buildContent(def, Math.round((rating.rp + hostRow.ident.rp) / 2), rnd32());
+  const res = await db.rpc("mp_join_lobby", {
+    p_match: m.id,
+    p_user: userId,
+    p_start_ms: start,
+    p_cap_ms: content.capMs,
+    p_config: content.config,
+    p_questions: content.questions,
+    p_keys: content.keys,
+    p_i2: i2,
+    p_s1: freshState(def.kind, start),
+    p_s2: freshState(def.kind, start),
+  });
+  const out = ok(res, "No se pudo entrar a la sala") as { match?: string } | null;
+  if (!out?.match) fail("La sala ya no está disponible");
+  return { matchId: out.match };
+}
+
+export async function cancelLobby(userId: string, matchId: string): Promise<void> {
+  const host = await db
+    .from("mp_players")
+    .select("user_id")
+    .eq("match_id", matchId)
+    .eq("slot", 1)
+    .maybeSingle();
+  if ((host.data as { user_id?: string } | null)?.user_id !== userId) return;
+  await db
+    .from("mp_matches")
+    .update({ status: "cancelled", finished_at: new Date().toISOString() })
+    .eq("id", matchId)
+    .eq("status", "lobby");
+}
+
+interface Loaded {
+  m: MatchRow;
+  me: PlayerRow;
+  opp: PlayerRow | null;
+}
+
+async function load(matchId: string, userId: string): Promise<Loaded> {
+  const [mRes, pRes] = await Promise.all([
+    db
+      .from("mp_matches")
+      .select("id,queue,kind,ranked,status,code,config,starts_at,deadline,result")
+      .eq("id", matchId)
+      .maybeSingle(),
+    db
+      .from("mp_players")
+      .select("match_id,slot,user_id,ident,state,brain,rev")
+      .eq("match_id", matchId),
+  ]);
+  const m = mRes.data as MatchRow | null;
+  const players = (pRes.data ?? []) as PlayerRow[];
+  const me = players.find((p) => p.user_id === userId);
+  if (!m || !me) fail("Partida no encontrada");
+  return { m, me, opp: players.find((p) => p.slot !== me.slot) ?? null };
+}
+
+function resultFor(m: MatchRow, slot: Slot): MpResult | null {
+  const r = m.result;
+  if (!r) return null;
+  const mine = r.sides[String(slot) as "1" | "2"];
+  const theirs = r.sides[String(slot === 1 ? 2 : 1) as "1" | "2"];
+  const side = (s: StoredSide): MpResultSide => ({
+    ok: s.ok,
+    bad: s.bad,
+    ms: s.ms,
+    score: s.score,
+    best: s.best,
+  });
+  return {
+    outcome: r.winner === 0 ? "draw" : r.winner === slot ? "win" : "loss",
+    reason: r.reason,
+    ranked: m.ranked,
+    me: side(mine),
+    opp: side(theirs),
+    rpBefore: mine.rpBefore,
+    rpAfter: mine.rpAfter,
+    dRr: mine.dRr,
+  };
+}
+
+function scoreView(s: ScoreState, reveal: boolean): MpScoreView {
+  return {
+    done: s.done !== null || s.quit,
+    score: reveal ? s.score : null,
+    sec: reveal ? s.sec : null,
+  };
+}
+
+async function eventsOf(matchId: string): Promise<MpEvent[]> {
+  const res = await db
+    .from("mp_events")
+    .select("id,from_slot,to_slot,power,outcome")
+    .eq("match_id", matchId)
+    .order("id", { ascending: false })
+    .limit(24);
+  return ((res.data ?? []) as Row[])
+    .map((e) => ({
+      id: Number(e["id"]),
+      from: Number(e["from_slot"]) as Slot,
+      to: Number(e["to_slot"]) as Slot,
+      power: String(e["power"]) as MpPowerId,
+      outcome: String(e["outcome"]) as MpEvent["outcome"],
+    }))
+    .reverse();
+}
+
+function idleSync(m: MatchRow, slot: Slot, now: number): MpSync {
+  return {
+    now,
+    status: m.status,
+    startsAt: m.starts_at ? Date.parse(m.starts_at) : 0,
+    joined: m.status !== "lobby",
+    duel: null,
+    score: null,
+    events: [],
+    result: resultFor(m, slot),
+  };
+}
+
+async function saveState(p: PlayerRow, state: unknown, brain?: unknown): Promise<boolean> {
+  const patch: Row = { state, rev: p.rev + 1 };
+  if (brain !== undefined) patch["brain"] = brain;
+  const res = await db
+    .from("mp_players")
+    .update(patch)
+    .eq("match_id", p.match_id)
+    .eq("slot", p.slot)
+    .eq("rev", p.rev)
+    .select("rev");
+  return !res.error && ((res.data ?? []) as Row[]).length === 1;
+}
+
+function sideOf(kind: "quiz" | "score", s: DuelPlayer | ScoreState): MpResultSide {
+  if (kind === "quiz") {
+    const d = s as DuelPlayer;
+    return { ok: d.ok, bad: d.bad, ms: d.ms, score: null, best: d.best };
+  }
+  const sc = s as ScoreState;
+  return { ok: 0, bad: 0, ms: (sc.sec ?? 0) * 1000, score: sc.score ?? 0, best: 0 };
+}
+
+async function finalize(
+  ctx: Loaded,
+  states: Record<"1" | "2", DuelPlayer | ScoreState>,
+  winner: 0 | 1 | 2,
+  reason: MpResult["reason"],
+  margin: number,
+): Promise<void> {
+  const players: Record<"1" | "2", PlayerRow> =
+    ctx.me.slot === 1 ? { "1": ctx.me, "2": ctx.opp! } : { "1": ctx.opp!, "2": ctx.me };
+  const ratings: Row[] = [];
+  const sides = {} as Record<"1" | "2", StoredSide>;
+  for (const key of ["1", "2"] as const) {
+    const p = players[key];
+    const other = players[key === "1" ? "2" : "1"];
+    const slot = Number(key) as Slot;
+    const outcome = winner === 0 ? 0.5 : winner === slot ? 1 : 0;
+    const change = ctx.m.ranked
+      ? applyResult({ mmr: p.ident.mmr, rp: p.ident.rp }, other.ident.mmr, outcome, margin)
+      : { mmr: p.ident.mmr, rp: p.ident.rp, dMmr: 0, dRr: 0 };
+    sides[key] = {
+      ...sideOf(ctx.m.kind, states[key]),
+      rpBefore: p.ident.rp,
+      rpAfter: change.rp,
+      dRr: change.dRr,
+    };
+    if (ctx.m.ranked && p.user_id) {
+      ratings.push({
+        user: p.user_id,
+        d_mmr: change.dMmr,
+        d_rp: change.dRr,
+        outcome: outcome === 1 ? "win" : outcome === 0 ? "loss" : "draw",
+      });
+    }
+  }
+  const result: StoredResult = { winner, reason, sides };
+  const res = await db.rpc("mp_finish", {
+    p_match: ctx.m.id,
+    p_result: result,
+    p_ratings: ratings,
+  });
+  if (!res.error && res.data === true) {
+    ctx.m.status = "finished";
+    ctx.m.result = result;
+  }
+}
+
+async function stepQuiz(
+  ctx: Loaded,
+  action: MpAction,
+  now: number,
+): Promise<MpSync | MpAnswerReply | null> {
+  const total = Number(ctx.m.config.total ?? 0);
+  const opp = ctx.opp!;
+  const mySlot = ctx.me.slot;
+  const oppSlot = opp.slot;
+  const me = ctx.me.state as DuelPlayer;
+  const them = opp.state as DuelPlayer;
+  const botOpp = opp.user_id === null;
+  const before = JSON.stringify({ ...me, seen: 0 });
+  const botBefore = botOpp ? JSON.stringify(them) : "";
+  const prevSeen = me.seen;
+
+  const events = await eventsOf(ctx.m.id);
+  settle(me, now, total);
+  const settled: { id: number; outcome: "hit" | "blocked" }[] = [];
+  for (const e of events) {
+    if (e.to === mySlot && e.from !== mySlot && e.outcome === "pending") {
+      const outcome = receive(me, e.power, now);
+      e.outcome = outcome;
+      settled.push({ id: e.id, outcome });
+    }
+  }
+  const fresh: { from_slot: Slot; to_slot: Slot; power: MpPowerId; outcome: string }[] = [];
+  if (botOpp) {
+    const turn = botAdvance(them, opp.brain as BotBrain, now, total);
+    if (turn.shielded)
+      fresh.push({ from_slot: oppSlot, to_slot: oppSlot, power: "escudo", outcome: "hit" });
+    for (const id of turn.fired) {
+      fresh.push({ from_slot: oppSlot, to_slot: mySlot, power: id, outcome: receive(me, id, now) });
+    }
+  }
+
+  let reply: Omit<MpAnswerReply, "sync"> | null = null;
+  if (action.t === "answer") {
+    const keysRes = await db
+      .from("mp_content")
+      .select("keys")
+      .eq("match_id", ctx.m.id)
+      .maybeSingle();
+    const keys = ((keysRes.data as { keys?: number[] } | null)?.keys ?? []) as number[];
+    const key = Number(keys[action.idx] ?? -1);
+    const correct = action.choice < 0 ? null : action.choice === key;
+    const out = answer(me, action.idx, correct, now, total);
+    reply = {
+      accepted: out.accepted,
+      correct: out.accepted && correct === true,
+      correctIndex: out.accepted ? key : -1,
+      earned: out.earned,
+    };
+  } else if (action.t === "power" && MP_POWERS[action.power] && spend(me, action.power)) {
+    if (action.power === "escudo") {
+      fresh.push({ from_slot: mySlot, to_slot: mySlot, power: "escudo", outcome: "hit" });
+    } else if (botOpp) {
+      fresh.push({
+        from_slot: mySlot,
+        to_slot: oppSlot,
+        power: action.power,
+        outcome: receive(them, action.power, now),
+      });
+    } else {
+      fresh.push({ from_slot: mySlot, to_slot: oppSlot, power: action.power, outcome: "pending" });
+    }
+  } else if (action.t === "forfeit") {
+    me.quit = true;
+  }
+
+  let theirs = them;
+  let abandoned = false;
+  if (!botOpp) {
+    theirs = cloneDuel(them);
+    settle(theirs, now, total);
+    const last = Math.max(them.seen, Date.parse(ctx.m.starts_at ?? "") || 0);
+    if (theirs.done === null && !theirs.quit && now - last > MP_ABANDON_MS) {
+      theirs.quit = true;
+      abandoned = true;
+    }
+  }
+  me.seen = now;
+
+  const changed = JSON.stringify({ ...me, seen: 0 }) !== before;
+  if (changed || now - prevSeen > 8000) {
+    if (!(await saveState(ctx.me, me))) return null;
+  }
+  if (botOpp && JSON.stringify(them) !== botBefore) {
+    await saveState(opp, them, opp.brain);
+  }
+  for (const s of settled) {
+    await db.from("mp_events").update({ outcome: s.outcome }).eq("id", s.id);
+  }
+  let shown = events;
+  if (fresh.length) {
+    await db.from("mp_events").insert(fresh.map((f) => ({ match_id: ctx.m.id, ...f })));
+    shown = await eventsOf(ctx.m.id);
+  }
+
+  const meOver = me.done !== null || me.quit;
+  const themOver = theirs.done !== null || theirs.quit;
+  if (me.quit || theirs.quit || (meOver && themOver)) {
+    const a = mySlot === 1 ? me : theirs;
+    const b = mySlot === 1 ? theirs : me;
+    const d = decideDuel(a, b, total);
+    await finalize(ctx, { "1": a, "2": b }, d.winner, abandoned ? "abandon" : d.reason, d.margin);
+  }
+
+  const sync: MpSync = {
+    now,
+    status: ctx.m.status,
+    startsAt: Date.parse(ctx.m.starts_at ?? "") || 0,
+    joined: true,
+    duel: { me: duelView(me, now), opp: duelView(theirs, now) },
+    score: null,
+    events: shown,
+    result: resultFor(ctx.m, mySlot),
+  };
+  return reply ? { ...reply, sync } : sync;
+}
+
+async function stepScore(ctx: Loaded, action: MpAction, now: number): Promise<MpSync | null> {
+  const opp = ctx.opp!;
+  const mySlot = ctx.me.slot;
+  const me = ctx.me.state as ScoreState;
+  const them = { ...(opp.state as ScoreState) };
+  const botOpp = opp.user_id === null;
+  const startsAt = Date.parse(ctx.m.starts_at ?? "") || 0;
+  const deadline = Date.parse(ctx.m.deadline ?? "") || startsAt + 600000;
+  const before = JSON.stringify({ ...me, seen: 0 });
+  const prevSeen = me.seen;
+
+  if (action.t === "score" && me.done === null && !me.quit && now >= startsAt + 8000) {
+    me.done = now;
+    me.score = Math.max(0, Math.min(100, Math.round(action.score)));
+    me.sec = Math.max(0, Math.min(7200, Math.round(action.sec)));
+  } else if (action.t === "forfeit") {
+    me.quit = true;
+  }
+
+  let botDirty = false;
+  let abandoned = false;
+  if (botOpp) {
+    const plan = opp.brain as BotScorePlan;
+    if (them.done === null && plan.finishAt <= now) {
+      them.done = plan.finishAt;
+      them.score = plan.score;
+      them.sec = plan.sec;
+      botDirty = true;
+    }
+  } else if (
+    them.done === null &&
+    !them.quit &&
+    now - Math.max(them.seen, startsAt) > SCORE_ABANDON_MS
+  ) {
+    them.quit = true;
+    abandoned = true;
+  }
+  const late = now > deadline;
+  if (late) {
+    if (me.done === null && !me.quit) {
+      me.done = deadline;
+      me.score = 0;
+      me.sec = Math.round((deadline - startsAt) / 1000);
+    }
+    if (them.done === null && !them.quit) {
+      them.done = deadline;
+      them.score = 0;
+      them.sec = Math.round((deadline - startsAt) / 1000);
+    }
+  }
+  me.seen = now;
+
+  if (JSON.stringify({ ...me, seen: 0 }) !== before || now - prevSeen > 8000) {
+    if (!(await saveState(ctx.me, me))) return null;
+  }
+  if (botDirty) await saveState(opp, them);
+
+  const meOver = me.done !== null || me.quit;
+  const themOver = them.done !== null || them.quit;
+  if (me.quit || them.quit || (meOver && themOver)) {
+    const a = mySlot === 1 ? me : them;
+    const b = mySlot === 1 ? them : me;
+    let winner: 0 | 1 | 2 = 0;
+    let reason: MpResult["reason"] = "score";
+    if (a.quit !== b.quit) {
+      winner = a.quit ? 2 : 1;
+      reason = abandoned ? "abandon" : "forfeit";
+    } else if (!a.quit) {
+      const sa = a.score ?? 0;
+      const sb = b.score ?? 0;
+      if (sa !== sb) winner = sa > sb ? 1 : 2;
+      else if ((a.sec ?? 0) !== (b.sec ?? 0)) {
+        winner = (a.sec ?? 0) < (b.sec ?? 0) ? 1 : 2;
+        reason = "time";
+      }
+    }
+    await finalize(
+      ctx,
+      { "1": a, "2": b },
+      winner,
+      reason,
+      Math.abs((a.score ?? 0) - (b.score ?? 0)) / 100,
+    );
+  }
+
+  const reveal = ctx.m.status === "finished";
+  return {
+    now,
+    status: ctx.m.status,
+    startsAt,
+    joined: true,
+    duel: null,
+    score: {
+      me: scoreView(me, true),
+      opp: scoreView(them, reveal),
+      deadline,
+    },
+    events: [],
+    result: resultFor(ctx.m, mySlot),
+  };
+}
+
+export async function runMatch(
+  userId: string,
+  matchId: string,
+  action: MpAction,
+): Promise<MpSync | MpAnswerReply> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const ctx = await load(matchId, userId);
+    const now = Date.now();
+    if (ctx.m.status !== "active" || !ctx.opp) return idleSync(ctx.m, ctx.me.slot, now);
+    const startsAt = Date.parse(ctx.m.starts_at ?? "") || 0;
+    if (now < startsAt && action.t !== "forfeit") {
+      const base = idleSync(ctx.m, ctx.me.slot, now);
+      if (ctx.m.kind === "quiz") {
+        base.duel = {
+          me: duelView(ctx.me.state as DuelPlayer, now),
+          opp: duelView(ctx.opp.state as DuelPlayer, now),
+        };
+      } else {
+        base.score = {
+          me: scoreView(ctx.me.state as ScoreState, true),
+          opp: scoreView(ctx.opp.state as ScoreState, false),
+          deadline: Date.parse(ctx.m.deadline ?? "") || startsAt + 600000,
+        };
+      }
+      return base;
+    }
+    const out =
+      ctx.m.kind === "quiz" ? await stepQuiz(ctx, action, now) : await stepScore(ctx, action, now);
+    if (out) return out;
+  }
+  return fail("La partida está ocupada, intenta de nuevo");
+}
+
+export async function matchInfo(userId: string, matchId: string): Promise<MpMatchInfo> {
+  const ctx = await load(matchId, userId);
+  const fotos = await signAvatars([ctx.me.ident.avatar, ctx.opp?.ident.avatar ?? null]);
+  let questions: MpQuestion[] | null = null;
+  if (ctx.m.kind === "quiz" && ctx.m.status === "active") {
+    const res = await db
+      .from("mp_content")
+      .select("questions")
+      .eq("match_id", matchId)
+      .maybeSingle();
+    questions = ((res.data as { questions?: MpQuestion[] } | null)?.questions ??
+      []) as MpQuestion[];
+  }
+  return {
+    id: ctx.m.id,
+    queue: ctx.m.queue,
+    kind: ctx.m.kind,
+    ranked: ctx.m.ranked,
+    status: ctx.m.status,
+    code: ctx.m.code,
+    startsAt: Date.parse(ctx.m.starts_at ?? "") || 0,
+    now: Date.now(),
+    slot: ctx.me.slot,
+    me: publicIdent(ctx.me.ident, fotos),
+    opp: ctx.opp ? publicIdent(ctx.opp.ident, fotos) : null,
+    total: Number(ctx.m.config.total ?? 0),
+    questions,
+    aon: ctx.m.config.aon ?? null,
+  };
+}
+
+async function adminIds(): Promise<Set<string>> {
+  const res = await db.from("profiles").select("id").eq("role", "admin");
+  return new Set(((res.data ?? []) as Row[]).map((r) => String(r["id"])));
+}
+
+interface Ranked {
+  user_id: string;
+  rp: number;
+  games: number;
+  wins: number;
+  streak: number;
+}
+
+async function ladder(): Promise<Ranked[]> {
+  const [res, admins] = await Promise.all([
+    db
+      .from("mp_ratings")
+      .select("user_id,rp,mmr,games,wins,streak")
+      .gt("games", 0)
+      .order("rp", { ascending: false })
+      .order("mmr", { ascending: false })
+      .order("updated_at", { ascending: true })
+      .limit(1000),
+    adminIds(),
+  ]);
+  return ((res.data ?? []) as Row[])
+    .filter((r) => !admins.has(String(r["user_id"])))
+    .map((r) => ({
+      user_id: String(r["user_id"]),
+      rp: Number(r["rp"] ?? 0),
+      games: Number(r["games"] ?? 0),
+      wins: Number(r["wins"] ?? 0),
+      streak: Number(r["streak"] ?? 0),
+    }));
+}
+
+export async function leaderboard(
+  userId: string,
+  isAdmin: boolean,
+  limit = 50,
+): Promise<MpLeaderboard> {
+  const rows = await ladder();
+  const idx = rows.findIndex((r) => r.user_id === userId);
+  const top = rows.slice(0, limit);
+  const zone = idx >= limit ? rows.slice(Math.max(0, idx - 2), idx + 3) : [];
+  const visible = [...new Set([...top, ...zone].map((r) => r.user_id))];
+  const ids = await identitiesOf(visible);
+  const fotos = await signAvatars(
+    [...ids.values()].filter((i) => i.privacidad === "nombre").map((i) => i.avatar),
+  );
+  const pos = new Map(rows.map((r, i) => [r.user_id, i + 1]));
+  const map = (r: Ranked): MpLeaderRow => {
+    const ident = toIdent(ids.get(r.user_id) ?? identidadPorDefecto(r.user_id), 0, r.rp);
+    const pub = publicIdent(ident, fotos);
+    return {
+      position: pos.get(r.user_id) ?? 0,
+      userId: r.user_id,
+      display: pub.display,
+      callsign: pub.callsign,
+      anonimo: pub.anonimo,
+      avatarUrl: pub.avatarUrl,
+      esYo: r.user_id === userId,
+      rp: r.rp,
+      games: r.games,
+      wins: r.wins,
+      streak: r.streak,
+    };
+  };
+  return {
+    top: top.map(map),
+    yo: zone.map(map),
+    total: rows.length,
+    miPosicion: idx >= 0 ? idx + 1 : null,
+    esAdmin: isAdmin,
+  };
+}
+
+async function activeMatchOf(userId: string): Promise<string | null> {
+  const res = await db
+    .from("mp_players")
+    .select("match_id,mp_matches!inner(status)")
+    .eq("user_id", userId)
+    .eq("mp_matches.status", "active")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const row = ((res.data ?? []) as Row[])[0];
+  return row ? String(row["match_id"]) : null;
+}
+
+async function historyOf(userId: string): Promise<MpHistoryRow[]> {
+  const mine = await db
+    .from("mp_players")
+    .select("match_id,slot,mp_matches!inner(id,queue,kind,ranked,status,result,finished_at)")
+    .eq("user_id", userId)
+    .eq("mp_matches.status", "finished")
+    .order("created_at", { ascending: false })
+    .limit(8);
+  const rows = (mine.data ?? []) as Row[];
+  if (rows.length === 0) return [];
+  const others = await db
+    .from("mp_players")
+    .select("match_id,slot,ident")
+    .in(
+      "match_id",
+      rows.map((r) => String(r["match_id"])),
+    );
+  const rivals = new Map<string, string>();
+  ((others.data ?? []) as Row[]).forEach((o) => {
+    const mineSlot = rows.find((r) => r["match_id"] === o["match_id"])?.["slot"];
+    if (o["slot"] !== mineSlot)
+      rivals.set(String(o["match_id"]), String((o["ident"] as Ident).display ?? ""));
+  });
+  const out: MpHistoryRow[] = [];
+  for (const r of rows) {
+    const m = r["mp_matches"] as unknown as MatchRow & { finished_at: string | null };
+    const slot = Number(r["slot"]) as Slot;
+    const res = resultFor(m, slot);
+    if (!res) continue;
+    const fmt = (s: MpResultSide) => (m.kind === "quiz" ? `${s.ok}` : `${s.score ?? 0}`);
+    out.push({
+      id: m.id,
+      queue: m.queue,
+      ranked: m.ranked,
+      outcome: res.outcome,
+      dRr: res.dRr,
+      opp: rivals.get(m.id) ?? "",
+      at: m.finished_at ?? "",
+      mine: fmt(res.me),
+      theirs: fmt(res.opp),
+    });
+  }
+  return out;
+}
+
+export async function home(userId: string, paid: boolean): Promise<MpHome> {
+  let active = await activeMatchOf(userId);
+  if (active) {
+    try {
+      const s = await runMatch(userId, active, { t: "sync" });
+      const status = "sync" in s ? s.sync.status : s.status;
+      if (status !== "active") active = null;
+    } catch {
+      active = null;
+    }
+  }
+  const [rating, ids, rows, today, history] = await Promise.all([
+    ratingOf(userId),
+    identitiesOf([userId]),
+    ladder(),
+    paid ? Promise.resolve(0) : duelsToday(userId),
+    historyOf(userId),
+  ]);
+  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
+  const fotos = await signAvatars([ident.avatar]);
+  const idx = rows.findIndex((r) => r.user_id === userId);
+  return {
+    rp: rating.rp,
+    games: rating.games,
+    wins: rating.wins,
+    losses: rating.losses,
+    draws: rating.draws,
+    streak: rating.streak,
+    peakRp: rating.peak_rp,
+    position: idx >= 0 ? idx + 1 : null,
+    players: rows.length,
+    activeMatch: active,
+    paid,
+    duelsToday: today,
+    dailyLimit: paid ? null : MP_BASICA_DUELS_PER_DAY,
+    me: publicIdent(ident, fotos),
+    history,
+  };
+}

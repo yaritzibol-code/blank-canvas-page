@@ -80,6 +80,7 @@ import { Route as DashboardEstudiemosRouteImport } from './routes/dashboard/estu
 import { Route as DashboardFacturacionRouteImport } from './routes/dashboard/facturacion'
 import { Route as DashboardFlashcardsRouteImport } from './routes/dashboard/flashcards'
 import { Route as DashboardLineaAereaRouteImport } from './routes/dashboard/linea-aerea'
+import { Route as DashboardMultijugadorRouteImport } from './routes/dashboard/multijugador'
 import { Route as DashboardPerfilRouteImport } from './routes/dashboard/perfil'
 import { Route as DashboardPlanesRouteImport } from './routes/dashboard/planes'
 import { Route as DashboardPruebaRouteImport } from './routes/dashboard/prueba'
@@ -500,6 +501,11 @@ const DashboardLineaAereaRoute = DashboardLineaAereaRouteImport.update({
   path: '/linea-aerea',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardMultijugadorRoute = DashboardMultijugadorRouteImport.update({
+  id: '/multijugador',
+  path: '/multijugador',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardPerfilRoute = DashboardPerfilRouteImport.update({
   id: '/perfil',
   path: '/perfil',
@@ -891,6 +897,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -1016,6 +1023,7 @@ export interface FileRoutesByTo {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -1150,6 +1158,7 @@ export interface FileRoutesById {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -1286,6 +1295,7 @@ export interface FileRouteTypes {
     | '/dashboard/facturacion'
     | '/dashboard/flashcards'
     | '/dashboard/linea-aerea'
+    | '/dashboard/multijugador'
     | '/dashboard/perfil'
     | '/dashboard/planes'
     | '/dashboard/prueba'
@@ -1411,6 +1421,7 @@ export interface FileRouteTypes {
     | '/dashboard/facturacion'
     | '/dashboard/flashcards'
     | '/dashboard/linea-aerea'
+    | '/dashboard/multijugador'
     | '/dashboard/perfil'
     | '/dashboard/planes'
     | '/dashboard/prueba'
@@ -1544,6 +1555,7 @@ export interface FileRouteTypes {
     | '/dashboard/facturacion'
     | '/dashboard/flashcards'
     | '/dashboard/linea-aerea'
+    | '/dashboard/multijugador'
     | '/dashboard/perfil'
     | '/dashboard/planes'
     | '/dashboard/prueba'
@@ -2163,6 +2175,13 @@ declare module '@tanstack/react-router' {
       path: '/linea-aerea'
       fullPath: '/dashboard/linea-aerea'
       preLoaderRoute: typeof DashboardLineaAereaRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/multijugador': {
+      id: '/dashboard/multijugador'
+      path: '/multijugador'
+      fullPath: '/dashboard/multijugador'
+      preLoaderRoute: typeof DashboardMultijugadorRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/perfil': {
@@ -2812,6 +2831,7 @@ interface DashboardRouteChildren {
   DashboardFacturacionRoute: typeof DashboardFacturacionRoute
   DashboardFlashcardsRoute: typeof DashboardFlashcardsRoute
   DashboardLineaAereaRoute: typeof DashboardLineaAereaRoute
+  DashboardMultijugadorRoute: typeof DashboardMultijugadorRoute
   DashboardPerfilRoute: typeof DashboardPerfilRoute
   DashboardPlanesRoute: typeof DashboardPlanesRoute
   DashboardPruebaRoute: typeof DashboardPruebaRoute
@@ -2838,6 +2858,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardFacturacionRoute: DashboardFacturacionRoute,
   DashboardFlashcardsRoute: DashboardFlashcardsRoute,
   DashboardLineaAereaRoute: DashboardLineaAereaRoute,
+  DashboardMultijugadorRoute: DashboardMultijugadorRoute,
   DashboardPerfilRoute: DashboardPerfilRoute,
   DashboardPlanesRoute: DashboardPlanesRoute,
   DashboardPruebaRoute: DashboardPruebaRoute,

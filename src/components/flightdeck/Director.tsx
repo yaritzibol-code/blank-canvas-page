@@ -26,21 +26,27 @@ function metric(index: number, stats: StudentStats | null) {
   if (index === 0) return `${stats.courseProgress}% completado`;
   if (index === 1)
     return stats.avgScore === null ? "Tu primer vuelo" : `${stats.avgScore}% aciertos`;
-  return ["", "", "Inglés y aptitudes", "Manuales de vuelo", `${stats.streak} días de racha`][
-    index
-  ];
+  return [
+    "",
+    "",
+    "Inglés y aptitudes",
+    "Manuales de vuelo",
+    `${stats.streak} días de racha`,
+    "Ranked 1 contra 1",
+  ][index];
 }
 function routeStatus(index: number) {
-  return ["A TIEMPO", "EMBARCANDO", "EMBARCANDO", "ABIERTO", "A TIEMPO"][index];
+  return ["A TIEMPO", "EMBARCANDO", "EMBARCANDO", "ABIERTO", "A TIEMPO", "EN VIVO"][index];
 }
 function ticketMetric(index: number, stats: StudentStats | null) {
   if (index === 0) return `${stats?.courseProgress ?? 0}%`;
   if (index === 1) return stats?.avgScore === null || stats?.avgScore === undefined ? "—" : `${stats.avgScore}%`;
-  return ["", "", "68%", "40%", `#${Math.max(1, stats?.streak ?? 1)}`][index];
+  return ["", "", "68%", "40%", `#${Math.max(1, stats?.streak ?? 1)}`, "VS"][index];
 }
 function sectionMetric(index: number, path?: string, aonLabel?: string) {
   // AON tiene su propio indicador de progreso (ejercicios distintos entrenados).
   if (path === "/dashboard/aon" && aonLabel) return aonLabel;
+  if (path === "/dashboard/multijugador") return "De Hierro a Rubí";
   return ["68% del temario", "32 para hoy", "Racha de 3", "12 pendientes"][index] ?? "Abrir ruta";
 }
 /** Progreso independiente de AON para su tarjeta de submódulo. */
@@ -214,6 +220,7 @@ export function Director() {
     .filter((m) => m.avg !== null)
     .sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0))[0];
   const destination = DESTINATIONS[selected];
+  const arena = destination.code === "JFK";
   useEffect(() => {
     try {
       setLive(localStorage.getItem("fp.director.live") !== "false");
@@ -247,7 +254,10 @@ export function Director() {
         return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
-        setSelected((s) => (s + (event.key === "ArrowRight" ? 1 : 4)) % 5);
+        setSelected(
+          (s) =>
+            (s + (event.key === "ArrowRight" ? 1 : DESTINATIONS.length - 1)) % DESTINATIONS.length,
+        );
       }
       if (event.key === "Enter" && event.target === el) {
         event.preventDefault();
@@ -291,36 +301,40 @@ export function Director() {
         </p>
         <h1 id="destination-title">{destination.name}</h1>
         <div className="fd-mobile-summary">
-          <small>{selected === 1 ? "ÚLTIMO SIMULACRO" : "TU PROGRESO"}</small>
+          <small>{arena ? "FORMATO" : selected === 1 ? "ÚLTIMO SIMULACRO" : "TU PROGRESO"}</small>
           <strong>
-            {selected === 1
-              ? lastSim
-                ? Math.round(lastSim.scorePct)
-                : "—"
-              : `${stats?.courseProgress ?? 0}%`}
+            {arena
+              ? "1v1"
+              : selected === 1
+                ? lastSim
+                  ? Math.round(lastSim.scorePct)
+                  : "—"
+                : `${stats?.courseProgress ?? 0}%`}
           </strong>
         </div>
         <p className="fd-destination-description">{destination.description}</p>
         <TowerRadio code={destination.code} />
         <div className="fd-flight-stats">
           <div>
-            <small>{selected === 1 ? "ÚLTIMO SIMULACRO" : "TU PROGRESO"}</small>
+            <small>{arena ? "FORMATO" : selected === 1 ? "ÚLTIMO SIMULACRO" : "TU PROGRESO"}</small>
             <strong>
               <span className="fd-stat-diamond">◆</span>
-              {selected === 1
-                ? lastSim
-                  ? Math.round(lastSim.scorePct)
-                  : "—"
-                : (stats?.courseProgress ?? 0)}
-              <span>{selected === 1 ? "" : "%"}</span>
+              {arena
+                ? "1v1"
+                : selected === 1
+                  ? lastSim
+                    ? Math.round(lastSim.scorePct)
+                    : "—"
+                  : (stats?.courseProgress ?? 0)}
+              <span>{arena || selected === 1 ? "" : "%"}</span>
             </strong>
           </div>
           <div>
-            <small>{selected === 1 ? "CORTE CIAAC" : "RACHA DE ESTUDIO"}</small>
+            <small>{arena ? "RANGOS" : selected === 1 ? "CORTE CIAAC" : "RACHA DE ESTUDIO"}</small>
             <strong>
               <span className="fd-stat-diamond">◆</span>
-              {selected === 1 ? "80" : (stats?.streak ?? 0)}
-              <span>{selected === 1 ? "" : " días"}</span>
+              {arena ? "6" : selected === 1 ? "80" : (stats?.streak ?? 0)}
+              <span>{arena ? " de Hierro a Rubí" : selected === 1 ? "" : " días"}</span>
             </strong>
           </div>
         </div>
@@ -468,7 +482,7 @@ export function Director() {
             <small>{d.code}</small>
             <span>
               <span><small>MEX → {d.code}</small><strong>{d.name}</strong><em><b>●</b> {routeStatus(i)}</em></span>
-              <span className="fd-ticket-stub"><small>P0{i + 1}</small><strong>{ticketMetric(i, stats)}</strong><em>/100</em></span>
+              <span className="fd-ticket-stub"><small>P0{i + 1}</small><strong>{ticketMetric(i, stats)}</strong><em>{d.code === "JFK" ? "1v1" : "/100"}</em></span>
             </span>
             <i className="fd-ticket-notch is-top" /><i className="fd-ticket-notch is-bottom" />
           </button>
