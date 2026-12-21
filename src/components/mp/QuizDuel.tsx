@@ -16,6 +16,8 @@ import { PowerOutgoing, PowerTakeover, usePowerFx } from "./PowerFx";
 import { QuizSpectate } from "./Spectate";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
+import "./mp.css";
+import "./mp-play.css";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const POWER_KEYS = ["Q", "W", "E"];
@@ -54,31 +56,35 @@ function Plate({
   now: number;
 }) {
   const last = duel.log.slice(-6).split("");
+  const progress = (Math.min(duel.idx, total) / Math.max(1, total)) * 100;
   return (
     <div
       className={
-        `mp-plate is-${side}` +
+        `mpp-plate is-${side}` +
         (duel.shield ? " has-shield" : "") +
         (fxKinds.includes(side === "me" ? "shield-me" : "shield-opp") ? " is-shielding" : "") +
-        (side === "opp" && fxKinds.includes("impact") ? " is-hit" : "")
+        (side === "opp" && fxKinds.includes("impact") ? " is-hit" : "") +
+        (duel.ko ? " is-ko" : "")
       }
     >
-      <span className="mp-plate-avatar">
-        <MpAvatar who={who} size={54} ring />
+      <i className="mpp-plate-sheen" aria-hidden="true" />
+      <span className="mpp-plate-avatar">
+        <MpAvatar who={who} size={52} ring />
+        <i className="mpp-plate-hex" aria-hidden="true" />
         {duel.shield && (
-          <i className="mp-plate-shield" aria-label="Escudo activo">
-            <ShieldCheck size={18} weight="fill" />
+          <i className="mpp-plate-shield" aria-label="Escudo activo">
+            <ShieldCheck size={14} weight="fill" />
           </i>
         )}
       </span>
-      <span className="mp-plate-id">
-        <small className="mp-eyebrow">{side === "me" ? "TÚ" : "RIVAL"}</small>
+      <span className="mpp-plate-id">
+        <small>{side === "me" ? "TÚ" : "RIVAL"}</small>
         <strong>
           <PlayerName who={who} />
         </strong>
-        <RankLine rp={who.rp} size={22} placed={who.placed} />
+        <RankLine rp={who.rp} size={20} placed={who.placed} />
       </span>
-      <span className="mp-plate-score">
+      <span className="mpp-plate-score">
         <b key={duel.ok}>{duel.ok}</b>
         <small>
           {duel.ko
@@ -88,15 +94,15 @@ function Plate({
               : `${Math.min(duel.idx + 1, total)}/${total}`}
         </small>
       </span>
-      <span className="mp-plate-meta">
-        <span className="mp-plate-log" aria-hidden="true">
+      <span className="mpp-plate-meta">
+        <span className="mpp-plate-log" aria-hidden="true">
           {last.map((c, i) => (
             <i key={`${duel.log.length - last.length + i}`} data-r={c} />
           ))}
         </span>
         {duel.streak >= 2 && (
-          <span className="mp-plate-streak">
-            <Fire size={14} weight="fill" />
+          <span className="mpp-plate-streak" key={`s${duel.streak}`}>
+            <Fire size={12} weight="fill" />
             {duel.streak}
           </span>
         )}
@@ -105,10 +111,10 @@ function Plate({
           return (
             <span
               key={v.id}
-              className="mp-plate-fx"
-              style={{ ["--mp-power" as string]: MP_POWERS[v.id].color }}
+              className="mpp-plate-fx"
+              style={{ ["--c" as string]: MP_POWERS[v.id].color }}
             >
-              <Glyph size={13} weight="fill" />
+              <Glyph size={12} weight="fill" />
               {Math.max(0, Math.ceil((v.until - now) / 1000))}s
             </span>
           );
@@ -119,13 +125,16 @@ function Plate({
             return (
               <span
                 key={id}
-                className="mp-plate-fx"
-                style={{ ["--mp-power" as string]: MP_POWERS[id].color }}
+                className="mpp-plate-fx"
+                style={{ ["--c" as string]: MP_POWERS[id].color }}
               >
-                <Glyph size={13} weight="fill" />
+                <Glyph size={12} weight="fill" />
               </span>
             );
           })}
+      </span>
+      <span className="mpp-plate-race" aria-hidden="true">
+        <i style={{ transform: `scaleX(${progress / 100})` }} />
       </span>
     </div>
   );
@@ -251,13 +260,12 @@ export function QuizDuel({
         play("timeout");
       } else if (r.correct) {
         play("correct");
+        if (r.earned) play("mp_earn");
         if (r.earned && MP_POWERS[r.earned].big) {
           setCall({ key: Date.now(), power: r.earned });
-          window.setTimeout(() => play("level_up", 1, 0.8), 150);
-          window.setTimeout(() => play("solved", 1), 420);
+          window.setTimeout(() => play("level_up", 0.8, 0.8), 260);
         } else if (r.earned) {
           flash(`Powerup: ${MP_POWERS[r.earned].label}`, "gold");
-          window.setTimeout(() => play("level_up", 0.9), 180);
         } else if (r.sync.duel && r.sync.duel.me.streak >= 3) {
           play("streak", 0.7);
         }
@@ -339,84 +347,90 @@ export function QuizDuel({
   );
   const CIRC = 2 * Math.PI * 44;
 
+  const struck = fx.filter((f) => f.kind === "in").at(-1) ?? null;
+  const struckBig = !!struck && !struck.blocked && MP_POWERS[struck.power].big;
+
   return (
     <section
       className={
-        "mp-duel" +
+        "mpp-duel" +
         (shaking ? " is-shaking" : "") +
         (stormy ? " is-storm" : "") +
+        (foggy ? " is-foggy" : "") +
         (me.rush && !me.done ? " is-rush" : "") +
         (view.fx === "falla" && !me.done ? " is-mayday" : "") +
         (view.fx === "descompresion" && !me.done ? " is-decomp" : "") +
-        (view.fx === "combustible" && !me.done ? " is-bingo" : "")
+        (view.fx === "combustible" && !me.done ? " is-bingo" : "") +
+        (struck
+          ? struck.blocked
+            ? " is-guarded"
+            : struckBig
+              ? " is-struck-big"
+              : " is-struck"
+          : "")
       }
     >
-      <header className="mp-duel-top">
-        <div className="mp-duel-mode">
-          <span className="mp-tag">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
+      <i className="mpp-duel-tint" aria-hidden="true" />
+      <header className="mpp-bar">
+        <div className="mpp-bar-mode">
+          <span className="mpp-chip">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
           <strong>{def?.title}</strong>
           {me.rush && !me.done && (
-            <span className="mp-rush">
-              <Lightning size={13} weight="fill" />
+            <span className="mpp-rush">
+              <Lightning size={12} weight="fill" />
               SPRINT FINAL · {MP_RUSH_MS / 1000} s
             </span>
           )}
         </div>
-        <button type="button" className="mp-duel-quit" onClick={onQuit}>
+        <button type="button" className="mpp-quit" onClick={onQuit}>
           <Flag size={14} weight="duotone" />
           {me.done ? "Salir" : "Rendirse"}
         </button>
       </header>
 
-      <div className="mp-hud">
+      <div className="mpp-hud">
         <Plate who={info.me} duel={me} side="me" total={total} fxKinds={fxKinds} now={now} />
-        <div className="mp-hud-center">
-          <div
-            className={
-              "mp-timer" + (urgent && !frozen ? " is-urgent" : "") + (frozen ? " is-frozen" : "")
-            }
-            role="timer"
-            aria-label={`${seconds} segundos`}
-          >
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <circle className="mp-timer-track" cx="50" cy="50" r="44" />
-              <circle
-                className="mp-timer-arc"
-                cx="50"
-                cy="50"
-                r="44"
-                strokeDasharray={CIRC}
-                strokeDashoffset={CIRC * (1 - Math.max(0, Math.min(1, me.done ? 0 : ratio)))}
-              />
-            </svg>
-            <b>{me.done ? "—" : seconds}</b>
-            {view.fx && !me.done && <small>{MP_POWERS[view.fx].call}</small>}
-          </div>
+        <div
+          className={
+            "mpp-clock" + (urgent && !frozen ? " is-urgent" : "") + (frozen ? " is-frozen" : "")
+          }
+          role="timer"
+          aria-label={`${seconds} segundos`}
+          style={view.fx && !me.done ? { ["--c" as string]: MP_POWERS[view.fx].color } : undefined}
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle className="mpp-clock-track" cx="50" cy="50" r="44" />
+            <circle
+              className="mpp-clock-arc"
+              cx="50"
+              cy="50"
+              r="44"
+              strokeDasharray={CIRC}
+              strokeDashoffset={CIRC * (1 - Math.max(0, Math.min(1, me.done ? 0 : ratio)))}
+            />
+          </svg>
+          <b key={urgent && !frozen ? seconds : "n"}>{me.done ? "—" : seconds}</b>
+          {view.fx && !me.done && <small>{MP_POWERS[view.fx].call}</small>}
         </div>
         <Plate who={info.opp!} duel={opp} side="opp" total={total} fxKinds={fxKinds} now={now} />
-        <div className="mp-race" aria-hidden="true">
-          <span className="is-me">
-            <i style={{ width: `${(Math.min(me.idx, total) / total) * 100}%` }} />
-          </span>
-          <span className="is-opp">
-            <i style={{ width: `${(Math.min(opp.idx, total) / total) * 100}%` }} />
-          </span>
-        </div>
       </div>
 
       {me.done ? (
         <QuizSpectate me={me} opp={opp} who={info.opp!} total={total} />
       ) : (
-        <div className="mp-board">
+        <div className="mpp-board">
           <article
-            className={"mp-question" + (reveal ? (reveal.correct ? " is-right" : " is-wrong") : "")}
+            className={"mpp-q" + (reveal ? (reveal.correct ? " is-right" : " is-wrong") : "")}
             key={view.idx}
           >
-            <p className="mp-eyebrow">
-              PREGUNTA {view.idx + 1} DE {total}
+            <i className="mpp-q-frame" aria-hidden="true" />
+            <p className="mpp-q-count">
+              <span>PREGUNTA</span>
+              <b>{view.idx + 1}</b>
+              <span>DE {total}</span>
             </p>
             <h2>{question?.text ?? "Cargando pregunta…"}</h2>
-            <div className="mp-options">
+            <div className="mpp-opts">
               {order.map((orig, pos) => {
                 const state = reveal
                   ? orig === reveal.correctIndex
@@ -431,7 +445,7 @@ export function QuizDuel({
                   <button
                     key={orig}
                     type="button"
-                    className="mp-option"
+                    className="mpp-opt"
                     data-state={state}
                     disabled={frozen}
                     style={{ ["--pos" as string]: pos }}
@@ -439,25 +453,35 @@ export function QuizDuel({
                   >
                     <kbd>{LETTERS[pos]}</kbd>
                     <span>{question?.options[orig]}</span>
-                    {state === "right" && <Check size={20} weight="bold" />}
-                    {state === "wrong" && <X size={20} weight="bold" />}
+                    {state === "right" && <Check size={18} weight="bold" />}
+                    {state === "wrong" && <X size={18} weight="bold" />}
                   </button>
                 );
               })}
             </div>
             {foggy && (
-              <div className="mp-fog" aria-hidden="true">
+              <div className="mpp-fog" aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </div>
             )}
-            {stormy && <i className="mp-lightning" aria-hidden="true" />}
+            {stormy && <i className="mpp-q-lightning" aria-hidden="true" />}
           </article>
 
-          <aside className="mp-arsenal">
-            <p className="mp-eyebrow">RACHA · {me.streak}</p>
-            <div className="mp-streaks" aria-label={`Racha activa de ${me.ladder}`}>
+          <aside className="mpp-arsenal">
+            <div className="mpp-ladder-head">
+              <p>
+                RACHA <b key={me.streak}>{me.streak}</b>
+              </p>
+              {nextPower && (
+                <p className="mpp-ladder-next">
+                  Siguiente: <b>{MP_POWERS[nextPower].label}</b> · faltan{" "}
+                  {MP_POWERS[nextPower].streak - me.ladder}
+                </p>
+              )}
+            </div>
+            <div className="mpp-ladder" aria-label={`Racha activa de ${me.ladder}`}>
               {MP_POWER_LADDER.map((id) => {
                 const p = MP_POWERS[id];
                 const Glyph = POWER_ICON[id];
@@ -472,36 +496,31 @@ export function QuizDuel({
                   <span
                     key={id}
                     className={
-                      "mp-streak-node" +
+                      "mpp-node" +
                       (on ? " is-on" : "") +
                       (next ? " is-next" : "") +
                       (p.big ? " is-big" : "")
                     }
-                    style={{ ["--mp-power" as string]: p.color, ["--fill" as string]: fill }}
+                    style={{ ["--c" as string]: p.color, ["--fill" as string]: fill }}
                     title={`${p.label}: racha de ${p.streak}`}
                   >
                     <b>
-                      <Glyph size={14} weight="fill" />
+                      <Glyph size={13} weight="fill" />
                     </b>
                     <small>{p.streak}</small>
                   </span>
                 );
               })}
             </div>
-            {nextPower && (
-              <p className="mp-streak-next">
-                Siguiente: <b>{MP_POWERS[nextPower].label}</b> · faltan{" "}
-                {MP_POWERS[nextPower].streak - me.ladder}
-              </p>
-            )}
-            <p className="mp-eyebrow">POWERUPS</p>
-            <div className="mp-dock">
+            <p className="mpp-dock-label">POWERUPS</p>
+            <div className="mpp-dock">
               {Array.from({ length: MP_INVENTORY }, (_, i) => {
                 const id = me.inv[i];
                 if (!id) {
                   return (
-                    <span key={`e${i}`} className="mp-slot is-empty">
+                    <span key={`e${i}`} className="mpp-slot is-empty">
                       <kbd>{POWER_KEYS[i]}</kbd>
+                      <small>Vacío</small>
                     </span>
                   );
                 }
@@ -511,15 +530,19 @@ export function QuizDuel({
                   <button
                     key={`${id}${i}`}
                     type="button"
-                    className="mp-slot"
-                    style={{ ["--mp-power" as string]: p.color }}
+                    className={"mpp-slot" + (p.big ? " is-big" : "")}
+                    style={{ ["--c" as string]: p.color }}
                     onClick={() => firePower(id)}
                     title={p.detail}
                   >
-                    <i className="mp-slot-glow" aria-hidden="true" />
-                    <Glyph size={30} weight="duotone" />
-                    <strong>{p.label}</strong>
-                    <small>{p.type === "shield" ? "Activar" : "Enviar"}</small>
+                    <i className="mpp-slot-glow" aria-hidden="true" />
+                    <span className="mpp-slot-icon">
+                      <Glyph size={26} weight="duotone" />
+                    </span>
+                    <span className="mpp-slot-copy">
+                      <strong>{p.label}</strong>
+                      <small>{p.type === "shield" ? "Activar" : "Enviar"}</small>
+                    </span>
                     <kbd>{POWER_KEYS[i]}</kbd>
                   </button>
                 );
@@ -530,26 +553,34 @@ export function QuizDuel({
       )}
 
       {toast && (
-        <div key={toast.key} className={`mp-toast is-${toast.tone}`} role="status">
-          {toast.text}
+        <div key={toast.key} className={`mpp-toast is-${toast.tone}`} role="status">
+          <span>{toast.text}</span>
         </div>
       )}
       {call && (
         <div
           key={call.key}
-          className="mp-streak-call"
-          style={{ ["--mp-power" as string]: MP_POWERS[call.power].color }}
+          className="mpp-ult"
+          style={{ ["--c" as string]: MP_POWERS[call.power].color }}
           role="status"
         >
-          <i aria-hidden="true" />
-          <small>RACHA DE {MP_POWERS[call.power].streak}</small>
-          <strong>{MP_POWERS[call.power].label}</strong>
-          <em>Lista para lanzar</em>
+          <i className="mpp-ult-wipe" aria-hidden="true" />
+          <span className="mpp-ult-icon" aria-hidden="true">
+            {(() => {
+              const Glyph = POWER_ICON[call.power];
+              return <Glyph size={34} weight="duotone" />;
+            })()}
+          </span>
+          <span className="mpp-ult-copy">
+            <small>RACHA DE {MP_POWERS[call.power].streak}</small>
+            <strong>{MP_POWERS[call.power].label}</strong>
+            <em>Lista para lanzar</em>
+          </span>
         </div>
       )}
       <PowerOutgoing items={fx} />
       <PowerTakeover items={fx} rival={info.opp!.display} />
-      <i className="mp-vignette" aria-hidden="true" />
+      <i className="mpp-vignette" aria-hidden="true" />
     </section>
   );
 }
