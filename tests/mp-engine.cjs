@@ -88,8 +88,8 @@ const esbuild = process.env.FP_TEST_ESBUILD
     const brain = m.newBotBrain(7, 0, bot);
     const slow = brain.pace;
     for (let i = 0; i < 6; i++) m.answer(rival, i, true, rival.qs + 5000, 30);
-    m.botPace(brain, rival);
-    assert.ok(brain.pace < slow && brain.pace >= 3600 && brain.pace < 8000, `ritmo ${brain.pace}`);
+    m.botPace(brain, rival, bot, 30);
+    assert.ok(brain.pace < slow && brain.pace >= 2600 && brain.pace < 12000, `ritmo ${brain.pace}`);
   }
 
   const start = m.applyResult({ mmr: 0, rp: 0 }, 0, 1);
@@ -314,16 +314,129 @@ const esbuild = process.env.FP_TEST_ESBUILD
       assert.equal(m.botSprint(lag, br, t1, total), true);
       assert.equal(m.botSprint(lag, br, t1 + 500, total), false);
       let t = t1;
-      while (lag.done === null && t < t1 + 60000) {
+      while (lag.done === null && !lag.quit && t < t1 + 60000) {
         t += 1000;
         m.botAdvance(lag, br, t, total);
       }
-      assert.ok(
-        lag.done !== null && lag.done <= t1 + 30000,
-        `sprint ${seed}: ${(lag.done - t1) / 1000}s`,
-      );
-      assert.equal(lag.ok + lag.bad, total);
+      assert.ok(lag.quit, `con demasiadas preguntas pendientes el rival se rinde: ${seed}`);
+      assert.ok(t <= t1 + 16000, `rendición ${seed}: ${(t - t1) / 1000}s`);
     }
+
+    const lensOf = (n, chars) => Array.from({ length: n }, () => chars);
+    const pace = (chars, seed) => {
+      const b = m.newDuelPlayer(T0);
+      const br = m.newBotBrain(seed, 900, b, lensOf(60, chars));
+      let t = T0;
+      while (b.done === null) {
+        t += 500;
+        m.botAdvance(b, br, t, 60);
+      }
+      return (b.done - T0) / 60;
+    };
+    let shortQ = 0;
+    let longQ = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      shortQ += pace(60, seed);
+      longQ += pace(420, seed);
+    }
+    assert.ok(longQ > shortQ * 1.25, `las preguntas largas toman más: ${shortQ} vs ${longQ}`);
+
+    let near = 0;
+    let finished = 0;
+    let quits = 0;
+    let fastest = Infinity;
+    let okMs = 0;
+    let okN = 0;
+    let badMs = 0;
+    let badN = 0;
+    const RUNS = 60;
+    for (let seed = 1; seed <= RUNS; seed++) {
+      const total = seed % 3 === 0 ? 100 : 30;
+      const human = m.newDuelPlayer(T0);
+      const bot = m.newDuelPlayer(T0);
+      const br = m.newBotBrain(
+        seed * 131,
+        200 + (seed % 7) * 180,
+        bot,
+        lensOf(total, 120 + (seed % 5) * 60),
+      );
+      const each = 5000 + (seed % 6) * 1500;
+      let t = T0;
+      let lastIdx = 0;
+      let lastAt = T0;
+      const watch = () => {
+        while (lastIdx < bot.idx) {
+          const mark = bot.log[lastIdx];
+          const took = t - lastAt;
+          if (mark === "1") {
+            okMs += took;
+            okN++;
+          } else if (mark === "0") {
+            badMs += took;
+            badN++;
+          }
+          lastIdx++;
+          lastAt = t;
+        }
+      };
+      while (human.done === null) {
+        for (let k = 0; k < each / 250; k++) {
+          t += 250;
+          m.botAdvance(bot, br, t, total);
+          watch();
+        }
+        m.answer(human, human.idx, human.idx % 4 !== 0, t, total);
+        m.botPace(br, human, bot, total);
+      }
+      const end = t;
+      const pending = total - bot.idx;
+      if (bot.done !== null || pending <= 10) near++;
+      if (bot.done === null) {
+        m.rush(bot, t);
+        m.botSprint(bot, br, t, total);
+        let prev = bot.idx;
+        let prevAt = t;
+        while (bot.done === null && !bot.quit && t < end + 40000) {
+          t += 100;
+          m.botAdvance(bot, br, t, total);
+          if (bot.idx !== prev) {
+            if (prev !== total - pending) fastest = Math.min(fastest, t - prevAt);
+            prev = bot.idx;
+            prevAt = t;
+          }
+        }
+        assert.ok(bot.done !== null || bot.quit, `el rival cierra la partida: ${seed}`);
+        assert.ok(t <= end + 30000, `cierre en 30 s: ${seed} ${(t - end) / 1000}s`);
+        if (bot.quit) quits++;
+        else finished++;
+      }
+    }
+    assert.ok(near >= RUNS * 0.9, `el rival termina cerca del jugador: ${near}/${RUNS}`);
+    assert.ok(quits <= RUNS * 0.1, `rendiciones raras: ${quits}`);
+    assert.ok(finished > 5, `hay cierres jugados: ${finished}`);
+    assert.ok(fastest >= 800, `nadie contesta en menos de 0.8 s: ${fastest}`);
+    assert.ok(
+      badMs / badN > (okMs / okN) * 1.15,
+      `dudar toma más que saber: ${okMs / okN} vs ${badMs / badN}`,
+    );
+
+    const quick = m.newDuelPlayer(T0);
+    const qb = m.newBotBrain(5, 1400, quick, lensOf(30, 400));
+    let tq = T0;
+    let lastQ = 0;
+    let lastQAt = T0;
+    let minGap = Infinity;
+    qb.pace = 2600;
+    while (quick.done === null) {
+      tq += 100;
+      m.botAdvance(quick, qb, tq, 30);
+      if (quick.idx !== lastQ) {
+        if (quick.log[lastQ] !== "t") minGap = Math.min(minGap, tq - lastQAt);
+        lastQ = quick.idx;
+        lastQAt = tq;
+      }
+    }
+    assert.ok(minGap >= 4500, `una pregunta larga no se contesta sin leerla: ${minGap}`);
   }
   {
     assert.equal(m.queueDef("royale:ciaac:30").royale, true);

@@ -10,6 +10,12 @@ export interface BotBrain {
   k?: number;
   until?: number;
   total?: number;
+  lens?: number[];
+  cps?: number;
+  nat?: number;
+  d?: number;
+  ok?: boolean | null;
+  quitAt?: number;
   next: number;
   fire: { id: MpPowerId; at: number }[];
 }
@@ -40,27 +46,6 @@ export function botSkill(mmr: number): { acc: number; pace: number } {
   };
 }
 
-function think(bot: DuelPlayer, brain: BotBrain): number {
-  if (brain.until && brain.total) {
-    const left = Math.max(1, brain.total - bot.idx);
-    const per = Math.max(150, (brain.until - bot.qs) / left);
-    return Math.max(120, Math.min(bot.lim - 300, per * (0.75 + draw(brain) * 0.5)));
-  }
-  if (bot.lim <= 6000) {
-    if (draw(brain) < 0.22) return bot.lim + 1000;
-    return 1900 + draw(brain) * (bot.lim - 2300);
-  }
-  if (bot.lim <= 9000) {
-    if (draw(brain) < 0.1) return bot.lim + 1000;
-    return 2300 + draw(brain) * (bot.lim - 3000);
-  }
-  if (draw(brain) < 0.025) return bot.lim + 1000;
-  let base = brain.pace * Math.exp(normal(brain) * 0.45);
-  if (bot.vis.some((v) => v.until > bot.qs)) base *= 1.25;
-  if (bot.vis.some((v) => v.id === "tormenta" && v.until > bot.qs)) base *= 1.15;
-  return clamp(base, 2400, bot.lim - 600);
-}
-
 function chance(bot: DuelPlayer, brain: BotBrain): number {
   let p = brain.acc;
   if (bot.fx === "falla") p *= 0.62;
@@ -71,7 +56,50 @@ function chance(bot: DuelPlayer, brain: BotBrain): number {
   return p;
 }
 
-export function newBotBrain(seed: number, mmr: number, bot: DuelPlayer): BotBrain {
+function readMs(bot: DuelPlayer, brain: BotBrain): number {
+  const chars = brain.lens?.[bot.idx] ?? 170;
+  return clamp((chars / (brain.cps ?? 34)) * 1000, 900, 9000);
+}
+
+function sureShare(acc: number): number {
+  return clamp((acc - 0.3) / 0.67, 0, 1);
+}
+
+function think(bot: DuelPlayer, brain: BotBrain): number {
+  const p = chance(bot, brain);
+  if (brain.until && brain.total) {
+    const left = Math.max(1, brain.total - bot.idx);
+    const per = Math.max(900, (brain.until - bot.qs) / left);
+    brain.ok = draw(brain) < p * 0.8;
+    return clamp(per * (0.7 + draw(brain) * 0.6), 900, Math.max(1000, bot.lim - 300));
+  }
+  if (bot.lim <= 6000) {
+    brain.ok = draw(brain) < p;
+    if (draw(brain) < 0.22) return bot.lim + 1000;
+    return 1900 + draw(brain) * (bot.lim - 2300);
+  }
+  if (bot.lim <= 9000) {
+    brain.ok = draw(brain) < p;
+    if (draw(brain) < 0.1) return bot.lim + 1000;
+    return 2300 + draw(brain) * (bot.lim - 3000);
+  }
+  const sure = draw(brain) < sureShare(p);
+  brain.ok = sure ? draw(brain) < 0.97 : draw(brain) < Math.min(0.3, p);
+  if (draw(brain) < 0.012) return bot.lim + 1000;
+  const read = readMs(bot, brain);
+  const decide = sure
+    ? 1100 * Math.exp(normal(brain) * 0.35)
+    : 4200 * Math.exp(normal(brain) * 0.45);
+  let t = (read + decide) * clamp(brain.pace / (brain.nat ?? brain.pace), 0.5, 2.6);
+  if (bot.idx === 0) t += 800 + draw(brain) * 1200;
+  if (bot.log.length > 0 && !bot.log.endsWith("1")) t *= 1.12;
+  if (draw(brain) < 0.03) t += 4000 + draw(brain) * 6000;
+  if (bot.vis.some((v) => v.until > bot.qs)) t *= 1.25;
+  if (bot.vis.some((v) => v.id === "tormenta" && v.until > bot.qs)) t *= 1.15;
+  return clamp(t, read * 0.5 + 600, bot.lim - 600);
+}
+
+export function newBotBrain(seed: number, mmr: number, bot: DuelPlayer, lens?: number[]): BotBrain {
   const skill = botSkill(mmr);
   const brain: BotBrain = {
     r: seed | 0,
@@ -82,6 +110,17 @@ export function newBotBrain(seed: number, mmr: number, bot: DuelPlayer): BotBrai
     fire: [],
   };
   brain.k = 0.8 + draw(brain) * 0.34;
+  brain.cps = 27 + draw(brain) * 15;
+  brain.d = -22000 + draw(brain) * 44000;
+  if (lens && lens.length > 0) brain.lens = lens.map((n) => Math.round(clamp(n, 20, 600)));
+  const pool = brain.lens ?? [170];
+  const read =
+    pool.reduce((a, n) => a + clamp((n / brain.cps!) * 1000, 900, 9000), 0) / pool.length;
+  const sure = sureShare(skill.acc);
+  const think0 = sure * 1170 + (1 - sure) * 4650 + 300;
+  brain.nat = read + think0;
+  const ref = clamp((170 / brain.cps) * 1000, 900, 9000) + think0;
+  brain.pace = brain.base = skill.pace * clamp(brain.nat / ref, 0.7, 1.6);
   brain.next = bot.qs + think(bot, brain);
   return brain;
 }
@@ -93,19 +132,36 @@ export function botReplan(bot: DuelPlayer, brain: BotBrain, fresh: boolean): voi
 }
 
 export function botSprint(bot: DuelPlayer, brain: BotBrain, now: number, total: number): boolean {
-  if (brain.until || bot.done !== null || bot.quit) return false;
-  brain.until = now + 7000 + draw(brain) * 15000;
+  if (brain.until || brain.quitAt || bot.done !== null || bot.quit) return false;
+  const left = total - bot.idx;
+  if (left > 10) {
+    brain.quitAt = now + 4000 + draw(brain) * 11000;
+    return true;
+  }
+  brain.until = now + clamp(left * (2300 + draw(brain) * 600), 2500, 27000);
   brain.total = total;
   brain.next = Math.min(brain.next, Math.max(now, bot.qs) + think(bot, brain));
   return true;
 }
 
-export function botPace(brain: BotBrain, rival: DuelPlayer): void {
+export function botPace(
+  brain: BotBrain,
+  rival: DuelPlayer,
+  bot?: DuelPlayer,
+  total?: number,
+): void {
   const played = rival.ok + rival.bad;
-  if (played < 3 || brain.until) return;
-  const base = brain.base ?? brain.pace;
-  const target = (rival.ms / played) * (brain.k ?? 1.05);
-  brain.pace = clamp((0.12 * base + 0.88 * target) / 1.1, 3600, 17000);
+  if (played < 3 || brain.until || brain.quitAt) return;
+  const avg = rival.ms / played;
+  if (!bot || !total) {
+    const base = brain.base ?? brain.pace;
+    brain.pace = clamp((0.12 * base + 0.88 * avg * (brain.k ?? 1.05)) / 1.1, 3600, 17000);
+    return;
+  }
+  if (bot.done !== null) return;
+  const finish = rival.qs + Math.max(0, total - rival.idx) * avg + (brain.d ?? 0);
+  const target = (finish - bot.qs) / Math.max(1, total - bot.idx);
+  brain.pace = clamp(0.35 * brain.pace + 0.65 * target, 2600, 17000);
 }
 
 export interface BotTurn {
@@ -115,17 +171,20 @@ export interface BotTurn {
 
 export function botAdvance(bot: DuelPlayer, brain: BotBrain, now: number, total: number): BotTurn {
   let guard = total + 4;
+  const horizon = brain.quitAt ? Math.min(now, brain.quitAt) : now;
   while (bot.done === null && !bot.quit && guard-- > 0) {
     const deadline = bot.qs + bot.lim;
     if (brain.next > deadline) {
-      if (deadline > now) break;
+      if (deadline > horizon) break;
       timeout(bot, total);
       if (bot.done === null) brain.next = bot.qs + think(bot, brain);
       continue;
     }
-    if (brain.next > now) break;
+    if (brain.next > horizon) break;
     const at = brain.next;
-    if (draw(brain) < chance(bot, brain)) {
+    const good = brain.ok ?? draw(brain) < chance(bot, brain);
+    brain.ok = null;
+    if (good) {
       const earned = hit(bot, at, total);
       if (earned) {
         const wait = earned === "escudo" ? 800 + draw(brain) * 2200 : 1500 + draw(brain) * 5500;
@@ -136,6 +195,7 @@ export function botAdvance(bot: DuelPlayer, brain: BotBrain, now: number, total:
     }
     if (bot.done === null) brain.next = bot.qs + think(bot, brain);
   }
+  if (brain.quitAt && now >= brain.quitAt && bot.done === null) bot.quit = true;
   settle(bot, now, total);
   const turn: BotTurn = { fired: [], shielded: false };
   const due = brain.fire.filter((f) => f.at <= now);

@@ -599,7 +599,12 @@ async function openRanked(
     content = await buildContent(def, mine.rp, seed);
     brain =
       def.kind === "quiz"
-        ? newBotBrain(seed, profile.mmr, s2 as DuelPlayer)
+        ? newBotBrain(
+            seed,
+            profile.mmr,
+            s2 as DuelPlayer,
+            content.questions.map((q) => q.text.length + q.options.join("").length),
+          )
         : botScorePlan(seed, profile.mmr, start, content.estSec);
   }
   const res = await db.rpc("mp_open_match", {
@@ -1052,7 +1057,7 @@ async function stepQuiz(
     const key = Number(keys[action.idx] ?? -1);
     const correct = action.choice < 0 ? null : action.choice === key;
     const out = answer(me, action.idx, correct, now, total);
-    if (botOpp && out.accepted) botPace(opp.brain as BotBrain, me);
+    if (botOpp && out.accepted) botPace(opp.brain as BotBrain, me, them, total);
     reply = {
       accepted: out.accepted,
       correct: out.accepted && correct === true,
