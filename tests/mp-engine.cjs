@@ -14,6 +14,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
         export * from "@/lib/mp/rating";
         export * from "@/lib/mp/duel";
         export * from "@/lib/mp/bot";
+        export * from "@/lib/mp/royale";
       `,
       resolveDir: root,
       loader: "ts",
@@ -87,8 +88,8 @@ const esbuild = process.env.FP_TEST_ESBUILD
     const brain = m.newBotBrain(7, 0, bot);
     const slow = brain.pace;
     for (let i = 0; i < 6; i++) m.answer(rival, i, true, rival.qs + 5000, 30);
-    m.botPace(brain, rival);
-    assert.ok(brain.pace < slow && brain.pace >= 3600 && brain.pace < 8000, `ritmo ${brain.pace}`);
+    m.botPace(brain, rival, bot, 30);
+    assert.ok(brain.pace < slow && brain.pace >= 2600 && brain.pace < 12000, `ritmo ${brain.pace}`);
   }
 
   const start = m.applyResult({ mmr: 0, rp: 0 }, 0, 1);
@@ -233,6 +234,29 @@ const esbuild = process.env.FP_TEST_ESBUILD
     assert.equal(m.quizQueueKey("ciaac", "full", "navegacion"), "quiz:ciaac:full");
     assert.equal(m.quizQueueKey("linea", "100", null), "quiz:linea:100");
     assert.ok(m.MP_QUEUE_RE.test("quiz:linea:30:ANX10"));
+    for (const n of ["10", "20", "30", "50", "100"]) {
+      assert.equal(m.queueDef(`quiz:ciaac:${n}`).total, Number(n));
+      assert.equal(m.rankedQueue(`quiz:ciaac:${n}`), true);
+      assert.equal(m.queueDef(`royale:linea:${n}`).total, Number(n));
+    }
+    assert.equal(m.queueDef("quiz:ciaac:40"), null);
+    assert.deepEqual(
+      ["10", "20", "30", "50", "100"].map((n) => m.mpStake(`quiz:ciaac:${n}:meteorologia`)),
+      [0.6, 0.8, 1, 1.25, 1.5],
+    );
+    assert.equal(m.mpStake("aon"), 1);
+    assert.equal(m.MP_REAL_SEARCH_MS, 30000);
+    {
+      const base = { mmr: 700, rp: 640 };
+      const w = [0.6, 0.8, 1, 1.25, 1.5].map((k) => m.applyResult(base, 700, 1, 0.5, k).dRr);
+      const l = [0.6, 0.8, 1, 1.25, 1.5].map((k) => m.applyResult(base, 700, 0, 0.5, k).dRr);
+      for (let i = 1; i < w.length; i++) {
+        assert.ok(w[i] > w[i - 1], `más preguntas, más RR al ganar: ${w}`);
+        assert.ok(l[i] <= l[i - 1], `y más en juego al perder: ${l}`);
+      }
+      assert.equal(m.applyResult(base, 700, 1, 0.5).dRr, w[2]);
+      assert.ok(w[0] >= 6 && w[4] <= 60, `rango razonable: ${w}`);
+    }
     assert.ok(!m.MP_QUEUE_RE.test("quiz:linea:30:a b"));
     assert.equal(m.rankedQueue("quiz:ciaac:30:meteorologia"), true);
     assert.equal(m.MP_TOPICS.ciaac.length, 12);
@@ -313,16 +337,257 @@ const esbuild = process.env.FP_TEST_ESBUILD
       assert.equal(m.botSprint(lag, br, t1, total), true);
       assert.equal(m.botSprint(lag, br, t1 + 500, total), false);
       let t = t1;
-      while (lag.done === null && t < t1 + 60000) {
+      while (lag.done === null && !lag.quit && t < t1 + 60000) {
         t += 1000;
         m.botAdvance(lag, br, t, total);
       }
-      assert.ok(
-        lag.done !== null && lag.done <= t1 + 30000,
-        `sprint ${seed}: ${(lag.done - t1) / 1000}s`,
-      );
-      assert.equal(lag.ok + lag.bad, total);
+      assert.ok(lag.quit, `con demasiadas preguntas pendientes el rival se rinde: ${seed}`);
+      assert.ok(t <= t1 + 16000, `rendición ${seed}: ${(t - t1) / 1000}s`);
     }
+
+    const lensOf = (n, chars) => Array.from({ length: n }, () => chars);
+    const pace = (chars, seed) => {
+      const b = m.newDuelPlayer(T0);
+      const br = m.newBotBrain(seed, 900, b, lensOf(60, chars));
+      let t = T0;
+      while (b.done === null) {
+        t += 500;
+        m.botAdvance(b, br, t, 60);
+      }
+      return (b.done - T0) / 60;
+    };
+    let shortQ = 0;
+    let longQ = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      shortQ += pace(60, seed);
+      longQ += pace(420, seed);
+    }
+    assert.ok(longQ > shortQ * 1.25, `las preguntas largas toman más: ${shortQ} vs ${longQ}`);
+
+    let near = 0;
+    let finished = 0;
+    let quits = 0;
+    let fastest = Infinity;
+    let okMs = 0;
+    let okN = 0;
+    let badMs = 0;
+    let badN = 0;
+    const RUNS = 60;
+    for (let seed = 1; seed <= RUNS; seed++) {
+      const total = seed % 3 === 0 ? 100 : 30;
+      const human = m.newDuelPlayer(T0);
+      const bot = m.newDuelPlayer(T0);
+      const br = m.newBotBrain(
+        seed * 131,
+        200 + (seed % 7) * 180,
+        bot,
+        lensOf(total, 120 + (seed % 5) * 60),
+      );
+      const each = 5000 + (seed % 6) * 1500;
+      let t = T0;
+      let lastIdx = 0;
+      let lastAt = T0;
+      const watch = () => {
+        while (lastIdx < bot.idx) {
+          const mark = bot.log[lastIdx];
+          const took = t - lastAt;
+          if (mark === "1") {
+            okMs += took;
+            okN++;
+          } else if (mark === "0") {
+            badMs += took;
+            badN++;
+          }
+          lastIdx++;
+          lastAt = t;
+        }
+      };
+      while (human.done === null) {
+        for (let k = 0; k < each / 250; k++) {
+          t += 250;
+          m.botAdvance(bot, br, t, total);
+          watch();
+        }
+        m.answer(human, human.idx, human.idx % 4 !== 0, t, total);
+        m.botPace(br, human, bot, total);
+      }
+      const end = t;
+      const pending = total - bot.idx;
+      if (bot.done !== null || pending <= 10) near++;
+      if (bot.done === null) {
+        m.rush(bot, t);
+        m.botSprint(bot, br, t, total);
+        let prev = bot.idx;
+        let prevAt = t;
+        while (bot.done === null && !bot.quit && t < end + 40000) {
+          t += 100;
+          m.botAdvance(bot, br, t, total);
+          if (bot.idx !== prev) {
+            if (prev !== total - pending) fastest = Math.min(fastest, t - prevAt);
+            prev = bot.idx;
+            prevAt = t;
+          }
+        }
+        assert.ok(bot.done !== null || bot.quit, `el rival cierra la partida: ${seed}`);
+        assert.ok(t <= end + 30000, `cierre en 30 s: ${seed} ${(t - end) / 1000}s`);
+        if (bot.quit) quits++;
+        else finished++;
+      }
+    }
+    assert.ok(near >= RUNS * 0.9, `el rival termina cerca del jugador: ${near}/${RUNS}`);
+    assert.ok(quits <= RUNS * 0.1, `rendiciones raras: ${quits}`);
+    assert.ok(finished > 5, `hay cierres jugados: ${finished}`);
+    assert.ok(fastest >= 800, `nadie contesta en menos de 0.8 s: ${fastest}`);
+    assert.ok(
+      badMs / badN > (okMs / okN) * 1.15,
+      `dudar toma más que saber: ${okMs / okN} vs ${badMs / badN}`,
+    );
+
+    const quick = m.newDuelPlayer(T0);
+    const qb = m.newBotBrain(5, 1400, quick, lensOf(30, 400));
+    let tq = T0;
+    let lastQ = 0;
+    let lastQAt = T0;
+    let minGap = Infinity;
+    qb.pace = 2600;
+    while (quick.done === null) {
+      tq += 100;
+      m.botAdvance(quick, qb, tq, 30);
+      if (quick.idx !== lastQ) {
+        if (quick.log[lastQ] !== "t") minGap = Math.min(minGap, tq - lastQAt);
+        lastQ = quick.idx;
+        lastQAt = tq;
+      }
+    }
+    assert.ok(minGap >= 4500, `una pregunta larga no se contesta sin leerla: ${minGap}`);
+  }
+  {
+    assert.equal(m.queueDef("royale:ciaac:30").royale, true);
+    assert.equal(
+      m.queueDef("royale:ciaac:30:meteorologia#ABC234").title,
+      "Battle Royale · CIAAC · Meteorología",
+    );
+    assert.equal(m.queueDef("royale:ciaac:full"), null);
+    assert.equal(m.rankedQueue("royale:linea:100"), false);
+    assert.equal(m.royaleBase("royale:ciaac:30#ABC234"), "royale:ciaac:30");
+    assert.equal(m.royaleCode("royale:ciaac:30#ABC234"), "ABC234");
+    assert.equal(m.royaleKey("ciaac", "full", null), "royale:ciaac:100");
+    assert.ok(!m.MP_QUEUE_RE.test("royale:ciaac:30"));
+    assert.ok(m.MP_ROYALE_RE.test("royale:ingles:30:spelling"));
+
+    const S0 = 1000000;
+    const mk = () => [m.newRoyaleState(), m.newRoyaleState(), m.newRoyaleState()];
+    let st = mk();
+    let tl = m.royaleTimeline(st, S0, S0 - 500, 30);
+    assert.equal(tl.phase, "prestart");
+    tl = m.royaleTimeline(st, S0, S0 + 1000, 30);
+    assert.equal(tl.phase, "question");
+    assert.equal(tl.round, 0);
+    assert.equal(tl.limit, 20000);
+    assert.deepEqual(
+      tl.seats.map((x) => x.lives),
+      [3, 3, 3],
+    );
+    st[0].ans["0"] = { c: 1, at: S0 + 3000, ch: 1 };
+    st[1].ans["0"] = { c: 0, at: S0 + 4000, ch: 2 };
+    tl = m.royaleTimeline(st, S0, S0 + 5000, 30);
+    assert.equal(tl.phase, "question", "espera al tercero");
+    assert.deepEqual(
+      tl.seats.map((x) => x.answered),
+      [true, true, false],
+    );
+    st[2].ans["0"] = { c: 1, at: S0 + 6000, ch: 1 };
+    tl = m.royaleTimeline(st, S0, S0 + 6100, 30);
+    assert.equal(tl.phase, "reveal", "todos contestaron: la ronda cierra sin esperar el reloj");
+    assert.equal(tl.revealRound, 0);
+    assert.equal(tl.nextAt, S0 + 6000 + m.ROYALE_REVEAL_MS);
+    assert.deepEqual(
+      tl.seats.map((x) => x.lives),
+      [3, 2, 3],
+    );
+    assert.deepEqual(
+      tl.seats.map((x) => x.lost),
+      [false, true, false],
+    );
+    tl = m.royaleTimeline(st, S0, tl.nextAt + 10, 30);
+    assert.equal(tl.phase, "question");
+    assert.equal(tl.round, 1);
+
+    st = mk();
+    tl = m.royaleTimeline(st, S0, S0 + 20000 + m.ROYALE_GRACE_MS + 1, 30);
+    assert.equal(tl.phase, "reveal", "nadie contestó: cierra por tiempo");
+    assert.deepEqual(
+      tl.seats.map((x) => x.lives),
+      [2, 2, 2],
+    );
+
+    st = mk();
+    let t = S0;
+    let guard = 0;
+    while (guard++ < 40) {
+      tl = m.royaleTimeline(st, S0, t + 10, 30);
+      if (tl.phase === "over") break;
+      assert.equal(tl.phase, "question");
+      const k = String(tl.round);
+      st[0].ans[k] = { c: 1, at: t + 2000, ch: 1 };
+      if (tl.seats[1].alive) st[1].ans[k] = { c: tl.round % 2 ? 1 : 0, at: t + 2500, ch: 0 };
+      if (tl.seats[2].alive) st[2].ans[k] = { c: 0, at: t + 3000, ch: 0 };
+      const done = m.royaleTimeline(st, S0, t + 3100, 30);
+      t = done.phase === "over" ? t : done.nextAt;
+    }
+    assert.equal(tl.phase, "over");
+    assert.deepEqual(
+      tl.seats.map((x) => x.place),
+      [1, 2, 3],
+    );
+    assert.equal(tl.seats[2].out, 2);
+    assert.equal(tl.seats[1].out, 4);
+    assert.equal(tl.seats[0].alive, true);
+    assert.equal(tl.seats[0].ok, 5);
+
+    st = mk();
+    st[1].quit = S0 + 5000;
+    st[0].ans["0"] = { c: 1, at: S0 + 2000, ch: 1 };
+    st[2].ans["0"] = { c: 1, at: S0 + 2500, ch: 1 };
+    tl = m.royaleTimeline(st, S0, S0 + 5100, 30);
+    assert.equal(tl.seats[1].alive, false, "quien abandona queda eliminado y no detiene la ronda");
+    assert.equal(tl.seats[1].quit, true);
+    assert.equal(tl.phase, "reveal");
+
+    st = [m.newRoyaleState(), m.newRoyaleState()];
+    for (let k = 0; k < 3; k++) {
+      st[0].ans[String(k)] = { c: 1, at: S0 + k * 6000 + 1000, ch: 1 };
+      st[1].ans[String(k)] = { c: 1, at: S0 + k * 6000 + 1500, ch: 1 };
+    }
+    tl = m.royaleTimeline(st, S0, S0 + 60000, 3);
+    assert.equal(tl.phase, "over", "se acaban las preguntas");
+    assert.deepEqual(
+      tl.seats.map((x) => x.place),
+      [1, 2],
+      "empate en vidas y aciertos: gana el más rápido",
+    );
+    st = [m.newRoyaleState(), m.newRoyaleState()];
+    st[1].quit = S0 + 4000;
+    tl = m.royaleTimeline(st, S0, S0 + 3000, 30);
+    assert.equal(tl.phase, "question");
+    tl = m.royaleTimeline(st, S0, S0 + 4100, 30);
+    assert.equal(tl.phase, "over", "si solo queda un piloto, gana sin esperar el reloj");
+    assert.deepEqual(
+      tl.seats.map((x) => x.place),
+      [1, 2],
+    );
+    assert.equal(tl.seats[1].quit, true);
+    assert.equal(tl.endedAt, S0 + 4000);
+    assert.equal(
+      m.royaleTimeline(st, S0, S0 + 90000, 30).endedAt,
+      S0 + 4000,
+      "el cierre no cambia con el tiempo",
+    );
+    assert.equal(m.royaleLimit(0), 20000);
+    assert.equal(m.royaleLimit(12), 15000);
+    assert.equal(m.royaleLimit(25), 10000);
+    tl = m.royaleTimeline([{}, {}], S0, S0 + 1000, 30);
+    assert.equal(tl.phase, "question", "tolera estados vacíos");
   }
   assert.equal(m.rankedQueue("quiz:ciaac:100"), true);
   assert.equal(m.rankedQueue("quiz:ciaac:full"), false);

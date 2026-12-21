@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarCheck,
+  Crown,
   Exam,
   Fire,
   Gift,
@@ -24,7 +25,15 @@ import {
   useCountUp,
 } from "@/components/mp/pieces";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
-import { mpAbandon, mpHome, mpLobbyCreate, mpLobbyJoin, mpScore } from "@/lib/mp/mp.functions";
+import { setCommunityPrefs } from "@/lib/fp/fp.functions";
+import {
+  mpAbandon,
+  mpHome,
+  mpLobbyCreate,
+  mpLobbyJoin,
+  mpRoyaleCreate,
+  mpScore,
+} from "@/lib/mp/mp.functions";
 import {
   MP_AON_QUEUE,
   MP_BANKS,
@@ -39,7 +48,9 @@ import {
   MP_TIERS,
   MP_TOPICS,
   queueDef,
+  mpStake,
   quizQueueKey,
+  royaleKey,
   rankFromRp,
   winRate,
   type MpBank,
@@ -48,6 +59,7 @@ import {
 } from "@/lib/mp/shared";
 import { useSessionUser } from "@/lib/store";
 import "@/components/mp/mp.css";
+import "@/components/mp/mp-play.css";
 
 export const Route = createFileRoute("/dashboard/multijugador")({
   component: MultijugadorPage,
@@ -102,6 +114,9 @@ function MultijugadorPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState<"nombre" | "folio" | null>(null);
+  const [skipped, setSkipped] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -190,6 +205,25 @@ function MultijugadorPage() {
     }
   };
 
+  const createRoyale = async () => {
+    if (busy || mode !== "quiz") return;
+    if (locked) {
+      setUpgrade(true);
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await mpRoyaleCreate({ data: { queue: royaleKey(bank, topicSize, activeTopic) } });
+      if ("locked" in r) setUpgrade(true);
+      else setScreen({ t: "match", id: r.matchId });
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo crear la sala");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const joinRoom = async () => {
     if (busy || code.trim().length < 6) return;
     setBusy(true);
@@ -208,118 +242,233 @@ function MultijugadorPage() {
     }
   };
 
+  const choose = async (privacidad: "nombre" | "folio") => {
+    if (saving) return;
+    setSaving(privacidad);
+    play("ui_confirm");
+    try {
+      await setCommunityPrefs({ data: { privacidad } });
+      await load();
+      setPicking(false);
+    } catch {
+      setNotice("No pudimos guardar cómo apareces. Intenta de nuevo desde «Cambiar».");
+      setPicking(false);
+      setSkipped(true);
+    } finally {
+      setSaving(null);
+    }
+  };
+  const askIdentity = !!home && !pending && (picking || (!home.identity.chosen && !skipped));
+
   const back = () => {
     setScreen({ t: "lobby" });
     void load();
   };
 
-  return (
-    <div className="mp-root mp-lobby">
-      <aside className="mp-lobby-side">
-        <p className="mp-eyebrow">ARENA · NUEVA YORK · JFK</p>
-        <h1>Multijugador</h1>
-        <p className="mp-lobby-lead">
-          Duelos 1 contra 1 en tiempo real. Gana partidas, suma RR y sube de Hierro a Rubí.
-        </p>
+  const tierIndex = placing ? -1 : rank.tierIndex;
 
-        <section className="mp-rankcard" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
-          <i className="mp-rankcard-beam" aria-hidden="true" />
-          {placing ? (
-            <>
-              <div className="mp-rankcard-top">
-                <Unranked size={112} />
-                <div>
-                  <p className="mp-eyebrow">POSICIONAMIENTO</p>
+  return (
+    <div className="mp-root mp-lobby mpp-lobby">
+      <header className="mpp-lhead">
+        <div className="mpp-lhead-title">
+          <p className="mpp-eyebrow">ARENA · NUEVA YORK · JFK</p>
+          <h1>Multijugador</h1>
+          <p className="mpp-lhead-lead">
+            Duelos 1 contra 1 en tiempo real. Gana partidas, suma RR y sube de Hierro a Rubí.
+          </p>
+        </div>
+        {home && (
+          <p className="mpp-season">
+            <CalendarCheck size={18} weight="duotone" />
+            <span>
+              <strong>Temporada {home.season.label}</strong>
+              <em>{daysLeft(home.season.endsAt)}</em>
+              <small>
+                Al cerrar, tu RR baja 35% y arrancas de nuevo.
+                {home.last && (
+                  <>
+                    {" "}
+                    La pasada cerraste con pico en <b>{rankFromRp(home.last.rp).label}</b>.
+                  </>
+                )}
+              </small>
+            </span>
+          </p>
+        )}
+      </header>
+
+      {pending && screen.t === "lobby" && (
+        <div className="mpp-resume">
+          <i className="mpp-resume-pulse" aria-hidden="true" />
+          <div>
+            <p className="mpp-eyebrow">PARTIDA EN CURSO</p>
+            <strong>Tienes un duelo abierto</strong>
+            <small>Vuelve a él o ciérralo para poder buscar otro rival.</small>
+          </div>
+          <button
+            type="button"
+            className="mpp-btn is-gold"
+            onClick={() => setScreen({ t: "match", id: pending })}
+          >
+            Volver a la partida
+            <ArrowRight size={16} weight="bold" />
+          </button>
+          <button
+            type="button"
+            className="mpp-btn"
+            disabled={busy}
+            onClick={() => void dropMatch()}
+          >
+            Abandonarla
+          </button>
+        </div>
+      )}
+      {failed && (
+        <p className="mpp-alert is-bad">
+          No pudimos cargar tu perfil de multijugador.{" "}
+          <button type="button" onClick={() => void load()}>
+            Reintentar
+          </button>
+        </p>
+      )}
+
+      <div className="mpp-lgrid">
+        <aside className="mpp-id">
+          <section
+            className={"mpp-rank" + (placing ? " is-placing" : "")}
+            style={{ ["--mp-tier" as string]: rank.tier.glow }}
+          >
+            <i className="mpp-rank-beam" aria-hidden="true" />
+            <i className="mpp-rank-grid" aria-hidden="true" />
+            {placing ? (
+              <div className="mpp-rank-hero">
+                <span className="mpp-rank-emblem">
+                  <Unranked size={118} />
+                </span>
+                <div className="mpp-rank-copy">
+                  <p className="mpp-eyebrow">POSICIONAMIENTO</p>
                   <h2>Sin rango</h2>
-                  <p className="mp-rankcard-rr">
+                  <p className="mpp-rank-rr">
                     <b>{home.placement.played}</b> / {home.placement.total} partidas
                   </p>
                 </div>
+                <ol className="mpp-place" aria-hidden="true">
+                  {Array.from({ length: home.placement.total }, (_, i) => (
+                    <li
+                      key={i}
+                      className={
+                        i < home.placement.played
+                          ? "is-on"
+                          : i === home.placement.played
+                            ? "is-next"
+                            : ""
+                      }
+                      style={{ ["--i" as string]: i }}
+                    />
+                  ))}
+                </ol>
+                <p className="mpp-place-note">
+                  Juega {home.placement.total} partidas ranked. Al terminar te asignamos rango según
+                  tu precisión y tus resultados, no solo por ganar.
+                </p>
               </div>
-              <ol className="mp-place-pips" aria-hidden="true">
-                {Array.from({ length: home.placement.total }, (_, i) => (
-                  <li key={i} className={i < home.placement.played ? "is-on" : ""} />
-                ))}
-              </ol>
-              <p className="mp-place-note">
-                Juega {home.placement.total} partidas ranked. Al terminar te asignamos rango según
-                tu precisión y tus resultados, no solo por ganar.
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="mp-rankcard-top">
-                <RankEmblem rank={rank} size={124} />
-                <div>
-                  <p className="mp-eyebrow">TU RANGO</p>
+            ) : (
+              <div className="mpp-rank-hero">
+                <span className="mpp-rank-emblem">
+                  <RankEmblem rank={rank} size={136} />
+                </span>
+                <div className="mpp-rank-copy">
+                  <p className="mpp-eyebrow">TU RANGO</p>
                   <h2>{rank.label}</h2>
-                  <p className="mp-rankcard-rr">
+                  <p className="mpp-rank-rr">
                     <b>{rankFromRp(rp).rr}</b>
                     {rank.top ? " RR" : ` / ${MP_RR_PER_DIVISION} RR`}
                   </p>
                 </div>
+                <span className="mpp-rank-bar" aria-hidden="true">
+                  <i style={{ transform: `scaleX(${(rank.top ? 100 : rank.rr) / 100})` }} />
+                  {Array.from({ length: 9 }, (_, i) => (
+                    <b key={i} style={{ left: `${(i + 1) * 10}%` }} />
+                  ))}
+                </span>
               </div>
-              <span className="mp-rr-bar">
-                <i style={{ width: `${rank.top ? 100 : rank.rr}%` }} />
-              </span>
-            </>
-          )}
-          <dl>
-            <div>
-              <dt>Partidas</dt>
-              <dd>{home?.games ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Victorias</dt>
-              <dd>
-                {home ? `${home.wins}` : "—"}
-                {home && home.games > 0 && <small>{winRate(home.wins, home.games)}%</small>}
-              </dd>
-            </div>
-            <div>
-              <dt>Racha</dt>
-              <dd>
-                {home && home.streak > 1 && <Fire size={15} weight="fill" />}
-                {home ? Math.max(0, home.streak) : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>Puesto</dt>
-              <dd>{home?.position && !placing ? `#${home.position}` : "—"}</dd>
-            </div>
-          </dl>
-          {home && (
-            <p className="mp-rankcard-id">
-              <MpAvatar who={home.me} size={26} />
-              <span>
-                Apareces como{" "}
-                <strong>
-                  <PlayerName who={home.me} />
-                </strong>
-                . <Link to="/dashboard/comunidad">Cambiar</Link>
-              </span>
-            </p>
-          )}
-        </section>
+            )}
+            <dl className="mpp-rank-stats">
+              <div>
+                <dt>Partidas</dt>
+                <dd>{home?.games ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Victorias</dt>
+                <dd>
+                  {home ? `${home.wins}` : "—"}
+                  {home && home.games > 0 && <small>{winRate(home.wins, home.games)}%</small>}
+                </dd>
+              </div>
+              <div>
+                <dt>Racha</dt>
+                <dd>
+                  {home && home.streak > 1 && <Fire size={15} weight="fill" />}
+                  {home ? Math.max(0, home.streak) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>Puesto</dt>
+                <dd>{home?.position && !placing ? `#${home.position}` : "—"}</dd>
+              </div>
+            </dl>
+            <ol className="mpp-tiers" aria-label="Rangos">
+              {MP_TIERS.map((t, i) => (
+                <li
+                  key={t.id}
+                  className={i === tierIndex ? "is-current" : i < tierIndex ? "is-past" : ""}
+                  style={{ ["--mp-tier" as string]: t.glow, ["--i" as string]: i }}
+                >
+                  <RankEmblem
+                    rp={i * 300 + (i === 5 ? 0 : 200)}
+                    size={36}
+                    animated={i === tierIndex}
+                  />
+                  <span>{t.label}</span>
+                </li>
+              ))}
+            </ol>
+            {home && (
+              <p className="mpp-rank-id">
+                <MpAvatar who={home.me} size={28} />
+                <span>
+                  Apareces como{" "}
+                  <strong>
+                    <PlayerName who={home.me} />
+                  </strong>
+                  .{" "}
+                  <button type="button" className="mpp-rank-swap" onClick={() => setPicking(true)}>
+                    Cambiar
+                  </button>
+                </span>
+              </p>
+            )}
+          </section>
 
-        {home && (
-          <section className="mp-daily" data-state={home.daily.available ? "ready" : "done"}>
-            <span className="mp-daily-icon">
-              <Gift size={26} weight="duotone" />
-            </span>
-            <div>
-              <p className="mp-eyebrow">PRIMERA VICTORIA DEL DÍA</p>
-              <strong>
-                {home.daily.available ? `+${home.daily.bonus} RR extra` : "Bono de hoy cobrado"}
-              </strong>
-              <small>
-                {home.daily.available
-                  ? home.daily.days > 0
-                    ? `Llevas ${home.daily.days} ${home.daily.days === 1 ? "día" : "días"} seguidos. Gana hoy una ranked y no pierdas la racha.`
-                    : "Gana una ranked hoy. Si juegas días seguidos, el bono sube hasta +20 RR."
-                  : `Vuelve en ${untilText(home.daily.resetAt - Date.now())}: mañana vale +${dailyBonus(home.daily.days + 1)} RR.`}
-              </small>
-              <ol className="mp-daily-days" aria-label={`Racha de ${home.daily.days} días`}>
+          {home && (
+            <section className="mpp-daily" data-state={home.daily.available ? "ready" : "done"}>
+              <span className="mpp-daily-icon">
+                <Gift size={24} weight="duotone" />
+              </span>
+              <div className="mpp-daily-copy">
+                <p className="mpp-eyebrow">PRIMERA VICTORIA DEL DÍA</p>
+                <strong>
+                  {home.daily.available ? `+${home.daily.bonus} RR extra` : "Bono de hoy cobrado"}
+                </strong>
+                <small>
+                  {home.daily.available
+                    ? home.daily.days > 0
+                      ? `Llevas ${home.daily.days} ${home.daily.days === 1 ? "día" : "días"} seguidos. Gana hoy una ranked y no pierdas la racha.`
+                      : "Gana una ranked hoy. Si juegas días seguidos, el bono sube hasta +20 RR."
+                    : `Vuelve en ${untilText(home.daily.resetAt - Date.now())}: mañana vale +${dailyBonus(home.daily.days + 1)} RR.`}
+                </small>
+              </div>
+              <ol className="mpp-daily-days" aria-label={`Racha de ${home.daily.days} días`}>
                 {Array.from({ length: MP_DAILY_CAP + 1 }, (_, i) => (
                   <li
                     key={i}
@@ -335,119 +484,56 @@ function MultijugadorPage() {
                   </li>
                 ))}
               </ol>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
+        </aside>
 
-        {home && (
-          <p className="mp-season">
-            <CalendarCheck size={16} weight="duotone" />
-            <span>
-              <strong>Temporada {home.season.label}</strong> · {daysLeft(home.season.endsAt)}. Al
-              cerrar, tu RR baja 35% y arrancas de nuevo.
-              {home.last && (
-                <>
-                  {" "}
-                  La pasada cerraste con pico en <b>{rankFromRp(home.last.rp).label}</b>.
-                </>
-              )}
-            </span>
-          </p>
-        )}
-
-        <ol className="mp-tiers" aria-label="Rangos">
-          {MP_TIERS.map((t, i) => (
-            <li
-              key={t.id}
-              className={i === rank.tierIndex ? "is-current" : i < rank.tierIndex ? "is-past" : ""}
-              style={{ ["--mp-tier" as string]: t.glow, ["--i" as string]: i }}
-            >
-              <RankEmblem
-                rp={i * 300 + (i === 5 ? 0 : 200)}
-                size={46}
-                animated={i === rank.tierIndex}
-              />
-              <span>{t.label}</span>
-            </li>
-          ))}
-        </ol>
-      </aside>
-
-      <div className="mp-lobby-main">
-        {pending && screen.t === "lobby" && (
-          <div className="mp-resume">
-            <div>
-              <p className="mp-eyebrow">PARTIDA EN CURSO</p>
-              <strong>Tienes un duelo abierto</strong>
-              <small>Vuelve a él o ciérralo para poder buscar otro rival.</small>
-            </div>
-            <button
-              type="button"
-              className="mp-cta is-small"
-              onClick={() => setScreen({ t: "match", id: pending })}
-            >
-              <span>
-                <strong>Volver a la partida</strong>
-              </span>
-              <ArrowRight size={18} weight="bold" />
-            </button>
-            <button
-              type="button"
-              className="mp-ghost"
-              disabled={busy}
-              onClick={() => void dropMatch()}
-            >
-              Abandonarla
-            </button>
-          </div>
-        )}
-        {failed && (
-          <p className="mp-banner is-bad">
-            No pudimos cargar tu perfil de multijugador.{" "}
-            <button type="button" onClick={() => void load()}>
-              Reintentar
-            </button>
-          </p>
-        )}
-
-        <section className="mp-panel mp-setup">
-          <p className="mp-eyebrow">ELIGE TU DUELO</p>
-          <div className="mp-modes" role="tablist" aria-label="Modo de juego">
+        <section className="mpp-play" aria-label="Elige tu duelo">
+          <p className="mpp-eyebrow">ELIGE TU DUELO</p>
+          <div className="mpp-modes" role="tablist" aria-label="Modo de juego">
             <button
               type="button"
               role="tab"
               aria-selected={mode === "quiz"}
-              className="mp-mode"
+              className="mpp-mode"
               onClick={() => {
                 setMode("quiz");
                 play("ui_select");
               }}
             >
-              <Exam size={30} weight="duotone" />
-              <strong>Cuestionarios</strong>
-              <small>Mismas preguntas, 30 s cada una y powerups por racha.</small>
+              <span className="mpp-mode-icon">
+                <Exam size={28} weight="duotone" />
+              </span>
+              <span className="mpp-mode-copy">
+                <strong>Cuestionarios</strong>
+                <small>Mismas preguntas, 30 s cada una y powerups por racha.</small>
+              </span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={mode === "aon"}
-              className="mp-mode"
+              className="mpp-mode"
               onClick={() => {
                 setMode("aon");
                 play("ui_select");
               }}
             >
-              <PuzzlePiece size={30} weight="duotone" />
-              <strong>AON</strong>
-              <small>Un ejercicio al azar, igual para los dos. Gana la mejor puntuación.</small>
+              <span className="mpp-mode-icon">
+                <PuzzlePiece size={28} weight="duotone" />
+              </span>
+              <span className="mpp-mode-copy">
+                <strong>AON</strong>
+                <small>Un ejercicio al azar, igual para los dos. Gana la mejor puntuación.</small>
+              </span>
             </button>
           </div>
 
           {mode === "quiz" ? (
-            <div className="mp-config">
-              <div>
-                <p className="mp-eyebrow">BANCO</p>
-                <div className="mp-chips">
+            <div className="mpp-config" key="quiz">
+              <div className="mpp-field">
+                <p className="mpp-label">Banco</p>
+                <div className="mpp-seg">
                   {MP_BANKS.map((b) => (
                     <button
                       key={b.id}
@@ -465,9 +551,9 @@ function MultijugadorPage() {
                   ))}
                 </div>
               </div>
-              <div>
-                <p className="mp-eyebrow">PREGUNTAS</p>
-                <div className="mp-chips is-sizes">
+              <div className="mpp-field">
+                <p className="mpp-label">Preguntas</p>
+                <div className="mpp-seg is-sizes">
                   {MP_SIZES.filter(
                     (s) => s.id !== "full" || (bankDef.full > 0 && !activeTopic),
                   ).map((s) => (
@@ -486,113 +572,138 @@ function MultijugadorPage() {
                   ))}
                 </div>
               </div>
-            </div>
-          ) : null}
-          {mode === "quiz" ? (
-            <div className="mp-topics">
-              <p className="mp-eyebrow">CUESTIONARIO</p>
-              <div className="mp-chips is-topics">
-                <button
-                  type="button"
-                  aria-pressed={activeTopic === null}
-                  onClick={() => {
-                    setTopic(null);
-                    play("ui_click");
-                  }}
-                >
-                  <strong>Todo {bankDef.label}</strong>
-                </button>
-                {topics.map((t) => (
+              <div className="mpp-field is-wide">
+                <p className="mpp-label">Cuestionario</p>
+                <div className="mpp-topics">
                   <button
-                    key={t.id}
                     type="button"
-                    aria-pressed={activeTopic === t.id}
+                    aria-pressed={activeTopic === null}
                     onClick={() => {
-                      setTopic(t.id);
+                      setTopic(null);
                       play("ui_click");
                     }}
                   >
-                    <strong>{t.label}</strong>
+                    Todo {bankDef.label}
                   </button>
-                ))}
+                  {topics.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={activeTopic === t.id}
+                      onClick={() => {
+                        setTopic(t.id);
+                        play("ui_click");
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ) : (
-            <p className="mp-config-note">
+            <p className="mpp-config-note" key="aon">
+              <PuzzlePiece size={18} weight="duotone" />
               El ejercicio se sortea al emparejar y el nivel se ajusta a tu rango. Los dos juegan la
               misma semilla.
             </p>
           )}
 
-          <div className="mp-actions">
-            <button
-              type="button"
-              className="mp-cta is-big"
-              onClick={search}
-              disabled={!home || !!pending}
-            >
-              <i className="mp-cta-ring" aria-hidden="true" />
+          <button
+            type="button"
+            className={"mpp-go mp-cta is-big" + (locked ? " is-locked" : "")}
+            onClick={search}
+            disabled={!home || !!pending}
+          >
+            <i className="mpp-go-sheen" aria-hidden="true" />
+            <span className="mpp-go-icon" aria-hidden="true">
               <Sword size={30} weight="duotone" />
-              <span>
-                <strong>Buscar rival</strong>
-                <small>
-                  {rankedQueue(queue) ? "RANKED" : "AMISTOSO · SIN RR"} · {def?.title} ·{" "}
-                  {def?.kind === "quiz" ? `${def.total} preguntas` : "ejercicio al azar"}
-                </small>
-              </span>
+            </span>
+            <span className="mpp-go-copy">
+              <strong>Buscar rival</strong>
+              <small>
+                {rankedQueue(queue)
+                  ? mode === "quiz"
+                    ? `RANKED · RR ×${mpStake(queue)}`
+                    : "RANKED"
+                  : "AMISTOSO · SIN RR"}{" "}
+                · {def?.title} ·{" "}
+                {def?.kind === "quiz" ? `${def.total} preguntas` : "ejercicio al azar"}
+              </small>
+            </span>
+            <span className="mpp-go-arrow" aria-hidden="true">
               {locked ? (
-                <LockSimple size={22} weight="fill" />
+                <LockSimple size={24} weight="fill" />
               ) : (
-                <ArrowRight size={24} weight="bold" />
+                <>
+                  <ArrowRight size={26} weight="bold" />
+                  <ArrowRight size={26} weight="bold" />
+                </>
               )}
-            </button>
+            </span>
+          </button>
 
-            <div className="mp-friend">
-              <p className="mp-eyebrow">
-                <UsersThree size={14} weight="duotone" /> CON UN AMIGO · AMISTOSO
-              </p>
-              <div className="mp-friend-row">
-                <button
-                  type="button"
-                  className="mp-ghost"
-                  onClick={() => void createRoom()}
-                  disabled={busy || !home || !!pending}
-                >
-                  Crear sala con código
+          <div className="mpp-friends mp-friend">
+            <p className="mpp-label">
+              <UsersThree size={14} weight="duotone" /> Con amigos · amistoso
+            </p>
+            <div className="mpp-friends-row">
+              <button
+                type="button"
+                className="mpp-btn"
+                onClick={() => void createRoom()}
+                disabled={busy || !home || !!pending}
+              >
+                <Sword size={15} weight="duotone" />
+                Duelo 1 vs 1
+              </button>
+              <button
+                type="button"
+                className="mpp-btn is-royale mp-ghost"
+                onClick={() => void createRoyale()}
+                disabled={busy || !home || !!pending || mode !== "quiz"}
+                title={
+                  mode === "quiz"
+                    ? "Sala de 2 a 5 pilotos: 3 vidas, último en pie gana"
+                    : "El Battle Royale se juega con cuestionarios"
+                }
+              >
+                <Crown size={15} weight="fill" />
+                Battle Royale · 2 a 5
+              </button>
+              <form
+                className="mpp-code"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void joinRoom();
+                }}
+              >
+                <Key size={16} weight="duotone" />
+                <input
+                  value={code}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, "")
+                        .slice(0, 6),
+                    )
+                  }
+                  placeholder="CÓDIGO"
+                  aria-label="Código de sala"
+                  autoComplete="off"
+                  spellCheck={false}
+                  inputMode="text"
+                />
+                <button type="submit" disabled={busy || code.length < 6}>
+                  Unirme
                 </button>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void joinRoom();
-                  }}
-                >
-                  <Key size={16} weight="duotone" />
-                  <input
-                    value={code}
-                    onChange={(e) =>
-                      setCode(
-                        e.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z0-9]/g, "")
-                          .slice(0, 6),
-                      )
-                    }
-                    placeholder="CÓDIGO"
-                    aria-label="Código de sala"
-                    autoComplete="off"
-                    spellCheck={false}
-                    inputMode="text"
-                  />
-                  <button type="submit" disabled={busy || code.length < 6}>
-                    Unirme
-                  </button>
-                </form>
-              </div>
+              </form>
             </div>
           </div>
-          {notice && <p className="mp-banner is-bad">{notice}</p>}
+          {notice && <p className="mpp-alert is-bad">{notice}</p>}
           {home && home.dailyLimit !== null && (
-            <p className="mp-banner">
+            <p className="mpp-alert">
               Plan Básica: {Math.min(home.duelsToday, home.dailyLimit)} de {home.dailyLimit} duelos
               de hoy.{" "}
               <button type="button" onClick={() => setUpgrade(true)}>
@@ -601,63 +712,69 @@ function MultijugadorPage() {
             </p>
           )}
         </section>
+      </div>
 
-        <section className="mp-panel mp-powers">
-          <p className="mp-eyebrow">
-            RACHAS · MIENTRAS NO FALLES, SUBES. SI FALLAS, VUELVES A CERO
-          </p>
+      <section className="mpp-legend">
+        <header>
+          <p className="mpp-eyebrow">RACHAS</p>
+          <h2>Mientras no falles, subes. Si fallas, vuelves a cero.</h2>
+        </header>
+        <ol>
+          {MP_POWER_LADDER.map((id, i) => {
+            const p = MP_POWERS[id];
+            const Glyph = POWER_ICON[id];
+            return (
+              <li
+                key={id}
+                className={p.big ? "is-big" : undefined}
+                style={{ ["--c" as string]: p.color, ["--i" as string]: i }}
+              >
+                <span className="mpp-legend-num">
+                  <b>{p.streak}</b>
+                  <small>Racha de {p.streak}</small>
+                </span>
+                <span className="mpp-legend-icon">
+                  <Glyph size={24} weight="duotone" />
+                </span>
+                <strong>{p.label}</strong>
+                <small>{p.detail}</small>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <div className="mpp-lower">
+        <section className="mpp-history">
+          <header>
+            <p className="mpp-eyebrow">ÚLTIMAS PARTIDAS</p>
+          </header>
+          {home && home.history.length === 0 && (
+            <p className="mpp-empty">
+              Aún no tienes partidas. La primera define tu punto de partida.
+            </p>
+          )}
           <ul>
-            {MP_POWER_LADDER.map((id, i) => {
-              const p = MP_POWERS[id];
-              const Glyph = POWER_ICON[id];
-              return (
-                <li
-                  key={id}
-                  className={p.big ? "is-big" : undefined}
-                  style={{ ["--mp-power" as string]: p.color, ["--i" as string]: i }}
-                >
-                  <span>
-                    <Glyph size={26} weight="duotone" />
-                  </span>
-                  <strong>{p.label}</strong>
-                  <em>Racha de {p.streak}</em>
-                  <small>{p.detail}</small>
-                </li>
-              );
-            })}
+            {(home?.history ?? []).map((h, i) => (
+              <li key={h.id} data-outcome={h.outcome} style={{ ["--i" as string]: i }}>
+                <b>{h.outcome === "win" ? "V" : h.outcome === "loss" ? "D" : "E"}</b>
+                <span>
+                  <strong>{queueDef(h.queue)?.title ?? h.queue}</strong>
+                  <small>
+                    vs {h.opp} · {ago(h.at)}
+                  </small>
+                </span>
+                <em>
+                  {h.mine}–{h.theirs}
+                </em>
+                <i className={h.dRr < 0 ? "is-down" : h.ranked && h.dRr > 0 ? "is-up" : ""}>
+                  {h.ranked ? `${h.dRr > 0 ? "+" : ""}${h.dRr} RR` : "Amistoso"}
+                </i>
+              </li>
+            ))}
           </ul>
         </section>
-
-        <div className="mp-lobby-split">
-          <section className="mp-panel mp-history">
-            <p className="mp-eyebrow">ÚLTIMAS PARTIDAS</p>
-            {home && home.history.length === 0 && (
-              <p className="mp-empty">
-                Aún no tienes partidas. La primera define tu punto de partida.
-              </p>
-            )}
-            <ul>
-              {(home?.history ?? []).map((h) => (
-                <li key={h.id} data-outcome={h.outcome}>
-                  <b>{h.outcome === "win" ? "V" : h.outcome === "loss" ? "D" : "E"}</b>
-                  <span>
-                    <strong>{queueDef(h.queue)?.title ?? h.queue}</strong>
-                    <small>
-                      vs {h.opp} · {ago(h.at)}
-                    </small>
-                  </span>
-                  <em>
-                    {h.mine}–{h.theirs}
-                  </em>
-                  <i className={h.dRr < 0 ? "is-down" : ""}>
-                    {h.ranked ? `${h.dRr > 0 ? "+" : ""}${h.dRr} RR` : "Amistoso"}
-                  </i>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <MpLeaderboard compact />
-        </div>
+        <MpLeaderboard compact />
       </div>
 
       {screen.t === "search" && home && (
@@ -687,6 +804,76 @@ function MultijugadorPage() {
             else setScreen({ t: "lobby" });
           }}
         />
+      )}
+      {askIdentity && screen.t === "lobby" && home && (
+        <div
+          className="mp-root mpp-who"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cómo apareces en el multijugador"
+        >
+          <div className="mpp-who-box">
+            <p className="mpp-eyebrow">ANTES DE DESPEGAR</p>
+            <h2>¿Cómo quieres aparecer ante tus rivales?</h2>
+            <p>
+              Tus rivales te verán así en la búsqueda, el VS y el ranking. Puedes cambiarlo cuando
+              quieras.
+            </p>
+            <div className="mpp-who-options">
+              <button
+                type="button"
+                className="mpp-who-option is-real"
+                disabled={saving !== null}
+                onClick={() => void choose("nombre")}
+              >
+                <MpAvatar
+                  who={{
+                    display: home.identity.nombre || home.identity.callsign,
+                    callsign: home.identity.callsign,
+                    anonimo: false,
+                    avatarUrl: home.identity.avatarUrl,
+                  }}
+                  size={64}
+                  ring
+                />
+                <small>RECOMENDADO</small>
+                <strong>{home.identity.nombre || "Tu nombre"}</strong>
+                <span>Con mi nombre y mi foto</span>
+                <em>{saving === "nombre" ? "Guardando…" : "Aparecer así"}</em>
+              </button>
+              <button
+                type="button"
+                className="mpp-who-option"
+                disabled={saving !== null}
+                onClick={() => void choose("folio")}
+              >
+                <MpAvatar
+                  who={{
+                    display: home.identity.callsign,
+                    callsign: home.identity.callsign,
+                    anonimo: true,
+                    avatarUrl: null,
+                  }}
+                  size={64}
+                />
+                <small>ANÓNIMO</small>
+                <strong>{home.identity.callsign}</strong>
+                <span>Con mi gamertag de FlightPath</span>
+                <em>{saving === "folio" ? "Guardando…" : "Aparecer así"}</em>
+              </button>
+            </div>
+            {home.identity.chosen && (
+              <button
+                type="button"
+                className="mp-ghost"
+                disabled={saving !== null}
+                onClick={() => setPicking(false)}
+              >
+                Dejarlo como está
+              </button>
+            )}
+          </div>
+        </div>
       )}
       <UpgradeModal
         open={upgrade}

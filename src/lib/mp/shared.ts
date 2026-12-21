@@ -106,7 +106,7 @@ export function rankFromRp(rpRaw: number): MpRank {
 
 export type MpKind = "quiz" | "score";
 export type MpBank = "ciaac" | "linea" | "ingles";
-export type MpSize = "30" | "100" | "full";
+export type MpSize = "10" | "20" | "30" | "50" | "100" | "full";
 
 export interface MpTopic {
   id: string;
@@ -137,6 +137,7 @@ export interface MpQueueDef {
   bank?: MpBank;
   size?: MpSize;
   topic?: string;
+  royale?: boolean;
   total: number;
   title: string;
   detail: string;
@@ -148,11 +149,22 @@ export const MP_BANKS: { id: MpBank; label: string; detail: string; full: number
   { id: "ingles", label: "Inglés", detail: "Aviation English", full: 0 },
 ];
 
-export const MP_SIZES: { id: MpSize; label: string; detail: string }[] = [
-  { id: "30", label: "30", detail: "Duelo rápido" },
-  { id: "100", label: "100", detail: "Resistencia" },
-  { id: "full", label: "Completo", detail: "Amistoso · sin RR" },
+export const MP_SIZES: { id: MpSize; label: string; detail: string; stake: number }[] = [
+  { id: "10", label: "10", detail: "RR ×0.6", stake: 0.6 },
+  { id: "20", label: "20", detail: "RR ×0.8", stake: 0.8 },
+  { id: "30", label: "30", detail: "RR ×1", stake: 1 },
+  { id: "50", label: "50", detail: "RR ×1.25", stake: 1.25 },
+  { id: "100", label: "100", detail: "RR ×1.5", stake: 1.5 },
+  { id: "full", label: "Todas", detail: "Sin RR", stake: 0 },
 ];
+
+export function mpStake(key: string): number {
+  const m = /^quiz:[a-z]+:(10|20|30|50|100|full)(?::|$)/.exec(key);
+  if (!m) return 1;
+  return MP_SIZES.find((s) => s.id === m[1])?.stake ?? 1;
+}
+
+export const MP_REAL_SEARCH_MS = 30000;
 
 export const MP_AON_QUEUE = "aon";
 
@@ -160,10 +172,33 @@ export function quizQueueKey(bank: MpBank, size: MpSize, topic?: string | null):
   return topic && size !== "full" ? `quiz:${bank}:${size}:${topic}` : `quiz:${bank}:${size}`;
 }
 
-export const MP_QUEUE_RE = /^(aon|quiz:(ciaac|linea|ingles):(30|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
+export const MP_QUEUE_RE =
+  /^(aon|quiz:(ciaac|linea|ingles):(10|20|30|50|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
+
+export const MP_ROYALE_RE =
+  /^royale:(ciaac|linea|ingles):(10|20|30|50|100)(:[A-Za-z0-9_-]{2,32})?$/;
+
+export function isRoyale(key: string): boolean {
+  return key.startsWith("royale:");
+}
+
+export function royaleBase(key: string): string {
+  const at = key.indexOf("#");
+  return at < 0 ? key : key.slice(0, at);
+}
+
+export function royaleCode(key: string): string {
+  const at = key.indexOf("#");
+  return at < 0 ? "" : key.slice(at + 1);
+}
+
+export function royaleKey(bank: MpBank, size: MpSize, topic?: string | null): string {
+  const n = size === "full" ? "100" : size;
+  return topic ? `royale:${bank}:${n}:${topic}` : `royale:${bank}:${n}`;
+}
 
 export function rankedQueue(key: string): boolean {
-  return !key.endsWith(":full");
+  return !key.endsWith(":full") && !isRoyale(key);
 }
 
 export function queueDef(key: string): MpQueueDef | null {
@@ -176,7 +211,16 @@ export function queueDef(key: string): MpQueueDef | null {
       detail: "Ejercicio al azar · mejor puntuación gana",
     };
   }
-  const m = /^quiz:(ciaac|linea|ingles):(30|100|full)(?::([A-Za-z0-9_-]{2,32}))?$/.exec(key);
+  if (isRoyale(key)) {
+    const base = royaleBase(key);
+    if (!MP_ROYALE_RE.test(base)) return null;
+    const inner = queueDef(`quiz:${base.slice("royale:".length)}`);
+    if (!inner) return null;
+    return { ...inner, key, royale: true, title: `Battle Royale · ${inner.title}` };
+  }
+  const m = /^quiz:(ciaac|linea|ingles):(10|20|30|50|100|full)(?::([A-Za-z0-9_-]{2,32}))?$/.exec(
+    key,
+  );
   if (!m) return null;
   const bank = MP_BANKS.find((b) => b.id === m[1])!;
   const size = m[2] as MpSize;
@@ -487,6 +531,8 @@ export interface MpMatchInfo {
   total: number;
   questions: MpQuestion[] | null;
   aon: MpAonConfig | null;
+  mode?: "duel" | "royale";
+  players?: MpIdentity[];
 }
 
 export interface MpDuelView {
@@ -542,6 +588,50 @@ export interface MpResult {
   dRr: number;
   bonus: number;
   placement: { played: number; total: number } | null;
+  royale?: { place: number; standings: MpRoyaleStanding[] } | null;
+}
+
+export interface MpRoyaleSeat {
+  seat: number;
+  who: MpIdentity;
+  me: boolean;
+  host: boolean;
+  lives: number;
+  ok: number;
+  alive: boolean;
+  answered: boolean;
+  lost: boolean;
+  out: number | null;
+  quit: boolean;
+  place: number;
+}
+
+export interface MpRoyaleView {
+  phase: "lobby" | "prestart" | "question" | "reveal" | "over";
+  host: boolean;
+  code: string;
+  seats: MpRoyaleSeat[];
+  round: number;
+  total: number;
+  roundStart: number;
+  limit: number;
+  nextAt: number;
+  myChoice: number | null;
+  reveal: { round: number; correctIndex: number; myChoice: number | null } | null;
+}
+
+export interface MpRoyaleStanding {
+  seat: number;
+  display: string;
+  callsign: string;
+  anonimo: boolean;
+  me: boolean;
+  place: number;
+  lives: number;
+  ok: number;
+  ms: number;
+  out: number | null;
+  quit: boolean;
 }
 
 export interface MpSync {
@@ -553,6 +643,7 @@ export interface MpSync {
   score: { me: MpScoreView; opp: MpScoreView; deadline: number } | null;
   events: MpEvent[];
   result: MpResult | null;
+  royale?: MpRoyaleView | null;
 }
 
 export interface MpAnswerReply {
@@ -575,7 +666,29 @@ export interface MpHistoryRow {
   theirs: string;
 }
 
+export interface MpAdminMatch extends MpHistoryRow {
+  simulated: boolean;
+  reason: string;
+  title: string;
+}
+
+export interface MpAdminHistory {
+  rating: {
+    rp: number;
+    peakRp: number;
+    games: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    streak: number;
+    placed: boolean;
+    season: string | null;
+  } | null;
+  matches: MpAdminMatch[];
+}
+
 export interface MpHome {
+  identity: { chosen: boolean; nombre: string; callsign: string; avatarUrl: string | null };
   rp: number;
   games: number;
   wins: number;

@@ -7,12 +7,16 @@ import {
   type MpScoreView,
 } from "@/lib/mp/shared";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, clockText } from "./pieces";
+import "./mp.css";
+import "./mp-play.css";
 
 function Head({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
-    <header className="mp-spec-head">
-      <i className="mp-wait-pulse" aria-hidden="true" />
-      <p className="mp-eyebrow">{eyebrow}</p>
+    <header className="mpp-spec-head">
+      <p className="mpp-spec-eyebrow">
+        <i aria-hidden="true" />
+        {eyebrow}
+      </p>
       <h2>{title}</h2>
     </header>
   );
@@ -38,28 +42,31 @@ export function QuizSpectate({
     ...new Set([...(opp.fx ? [opp.fx] : []), ...opp.pending, ...opp.vis.map((v) => v.id)]),
   ];
   return (
-    <div className="mp-spec" aria-live="polite">
+    <div className={"mpp-spec" + (me.ko ? " is-ko" : "")} aria-live="polite">
       <Head
         eyebrow={me.ko ? "TE DERRIBARON" : "CUESTIONARIO ENTREGADO"}
         title={me.ko ? `Te quedas con ${me.ok} correctas` : `${me.ok} de ${total} correctas`}
       />
-      <section className="mp-spec-card">
-        <div className="mp-spec-who">
-          <MpAvatar who={who} size={64} ring />
+      <section className="mpp-spec-card">
+        <div className="mpp-spec-who">
+          <span className="mpp-spec-avatar">
+            <MpAvatar who={who} size={72} ring />
+            <i aria-hidden="true" />
+          </span>
           <span>
-            <small className="mp-eyebrow">RIVAL EN VUELO</small>
+            <small className="mpp-spec-tag">RIVAL EN VUELO</small>
             <strong>
               <PlayerName who={who} />
             </strong>
             <RankLine rp={who.rp} size={20} placed={who.placed} />
           </span>
-          <span className="mp-spec-score">
+          <span className="mpp-spec-score">
             <b key={opp.ok}>{opp.ok}</b>
             <small>correctas</small>
           </span>
         </div>
         <div
-          className="mp-spec-track"
+          className="mpp-spec-track"
           role="progressbar"
           aria-valuenow={opp.ok}
           aria-valuemax={total}
@@ -69,21 +76,21 @@ export function QuizSpectate({
             <span>Tú · {me.ok}</span>
           </em>
         </div>
-        <div className="mp-spec-qbar" aria-hidden="true">
+        <div className="mpp-spec-qbar" aria-hidden="true">
           <i style={{ width: `${pct}%` }} />
         </div>
-        <div className="mp-spec-meta">
+        <div className="mpp-spec-meta">
           <span>
             Pregunta <b>{Math.min(opp.idx + 1, total)}</b> de {total}
           </span>
           {opp.streak >= 2 && (
-            <span className="mp-plate-streak">
+            <span className="mpp-plate-streak">
               <Fire size={14} weight="fill" />
               {opp.streak}
             </span>
           )}
           {opp.rush && (
-            <span className="mp-rush">
+            <span className="mpp-rush">
               <Lightning size={12} weight="fill" />
               SPRINT · {MP_RUSH_MS / 1000} s
             </span>
@@ -93,21 +100,21 @@ export function QuizSpectate({
             return (
               <span
                 key={id}
-                className="mp-plate-fx"
-                style={{ ["--mp-power" as string]: MP_POWERS[id].color }}
+                className="mpp-plate-fx"
+                style={{ ["--c" as string]: MP_POWERS[id].color }}
               >
                 <Glyph size={13} weight="fill" />
               </span>
             );
           })}
         </div>
-        <div className="mp-spec-log" aria-hidden="true">
+        <div className="mpp-spec-log" aria-hidden="true">
           {dots.map((c, i) => (
             <i key={`${opp.log.length - dots.length + i}`} data-r={c} />
           ))}
         </div>
       </section>
-      <p className="mp-spec-note">
+      <p className="mpp-spec-note">
         {need <= 0
           ? "Ya te superó en aciertos."
           : need > left
@@ -136,37 +143,42 @@ export function ScoreSpectate({
 }) {
   const pct = Math.round(opp.progress * 100);
   return (
-    <div className="mp-spec" aria-live="polite">
+    <div className="mpp-spec" aria-live="polite">
       <Head
         eyebrow={status ?? "EJERCICIO ENTREGADO"}
         title={`${myScore ?? me.score ?? "—"} puntos`}
       />
-      <section className="mp-spec-card">
-        <div className="mp-spec-who">
-          <MpAvatar who={who} size={64} ring />
+      <section className="mpp-spec-card">
+        <div className="mpp-spec-who">
+          <span className="mpp-spec-avatar">
+            <MpAvatar who={who} size={72} ring />
+            <i aria-hidden="true" />
+          </span>
           <span>
-            <small className="mp-eyebrow">{opp.done ? "RIVAL · TERMINÓ" : "RIVAL EN VUELO"}</small>
+            <small className="mpp-spec-tag">
+              {opp.done ? "RIVAL · TERMINÓ" : "RIVAL EN VUELO"}
+            </small>
             <strong>
               <PlayerName who={who} />
             </strong>
             <RankLine rp={who.rp} size={20} placed={who.placed} />
           </span>
-          <span className="mp-spec-score">
+          <span className="mpp-spec-score">
             <b key={pct}>{pct}%</b>
             <small>del ejercicio</small>
           </span>
         </div>
-        <div className="mp-spec-track" role="progressbar" aria-valuenow={pct}>
+        <div className="mpp-spec-track" role="progressbar" aria-valuenow={pct}>
           <i style={{ width: `${pct}%` }} />
         </div>
-        <div className="mp-spec-meta">
+        <div className="mpp-spec-meta">
           <span>{opp.done ? "Entregó su ejercicio" : "Sigue resolviendo el mismo ejercicio"}</span>
           <span>
             Cierra en <b>{clockText(left)}</b>
           </span>
         </div>
       </section>
-      <p className="mp-spec-note">
+      <p className="mpp-spec-note">
         {opp.done
           ? "Calculando el resultado…"
           : "Su puntuación se revela cuando entregue. El avance es por tiempo de vuelo."}

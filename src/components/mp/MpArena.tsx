@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, X } from "@phosphor-icons/react";
+import { X } from "@phosphor-icons/react";
 import { gameAudio } from "@/lib/game-audio";
 import { mpAbandon, mpLeave, mpLobbyCancel, mpQueue } from "@/lib/mp/mp.functions";
 import { queueDef, rankFromRp, rankedQueue, type MpIdentity } from "@/lib/mp/shared";
@@ -8,10 +8,14 @@ import { AonDuel } from "./AonDuel";
 import { MpResult } from "./MpResult";
 import { QuizDuel } from "./QuizDuel";
 import { RankEmblem } from "./RankEmblem";
+import { RoyaleGame, RoyalePodium, RoyaleRoom } from "./Royale";
 import { VsScreen } from "./VsScreen";
-import { MpAvatar, PlayerName, RankLine, clockText, play, useTicker } from "./pieces";
+import { CodeTiles, Loader, Portrait, RankPlate } from "./flow-pieces";
+import { useNarrow } from "./flow-utils";
+import { PlayerName, clockText, play, useTicker } from "./pieces";
 import { useMatch } from "./use-match";
 import "./mp.css";
+import "./mp-flow.css";
 
 const TIPS = [
   "Racha de 3 correctas: ganas Niebla para nublarle la pantalla al rival.",
@@ -60,10 +64,12 @@ export function Matchmaking({
   onLocked: () => void;
 }) {
   const def = queueDef(queue);
+  const narrow = useNarrow();
   const started = useRef(Date.now());
   const now = useTicker(true, 110);
   const elapsed = now - started.current;
   const matched = useRef(false);
+  const found = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const handlers = useRef({ onMatched, onLocked });
   handlers.current = { onMatched, onLocked };
@@ -72,7 +78,7 @@ export function Matchmaking({
     let alive = true;
     let timer = 0;
     let fails = 0;
-    gameAudio.music(null);
+    gameAudio.music("mp_search");
     const tick = async () => {
       if (!alive) return;
       try {
@@ -81,6 +87,8 @@ export function Matchmaking({
         if (!alive) return;
         if (r.state === "matched" && r.matchId) {
           matched.current = true;
+          found.current = true;
+          play("mp_found");
           handlers.current.onMatched(r.matchId);
           return;
         }
@@ -99,29 +107,12 @@ export function Matchmaking({
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      if (!found.current) gameAudio.music(null);
       if (!matched.current) void mpLeave().catch(() => undefined);
     };
   }, [queue]);
 
-  useEffect(() => {
-    let echo = 0;
-    const ping = () => {
-      play("radar_ping", 0.28);
-      echo = window.setTimeout(() => play("dot_light", 0.18, 1.4), 620);
-    };
-    ping();
-    const t = window.setInterval(ping, 2400);
-    return () => {
-      window.clearInterval(t);
-      window.clearTimeout(echo);
-    };
-  }, []);
-
-  const step = elapsed < 20000 ? 0 : elapsed < 60000 ? 1 : 2;
-  useEffect(() => {
-    if (step > 0) play("squelch_on", 0.35);
-  }, [step]);
-
+  const step = elapsed < 12000 ? 0 : elapsed < 30000 ? 1 : 2;
   const phase = [
     "Buscando un rival de tu nivel",
     "Ampliando el rango de búsqueda",
@@ -129,76 +120,98 @@ export function Matchmaking({
   ][step]!;
   const tip = TIPS[Math.floor(elapsed / 5000) % TIPS.length]!;
   const spin = Math.floor(now / 110);
-  const ghost = `${CALL_A[spin % CALL_A.length]} ${CALL_B[(spin * 3 + 1) % CALL_B.length]} #${String((spin * 7919) % 10000).padStart(4, "0")}`;
+  const ghost = `${CALL_A[spin % CALL_A.length]} ${CALL_B[(spin * 3 + 1) % CALL_B.length]}`;
+  const ghostNum = `#${String((spin * 7919) % 10000).padStart(4, "0")}`;
   const ghostRank = rankFromRp((Math.floor(now / 420) % 6) * 300 + 120);
+  const stepStart = [0, 12000, 30000][step]!;
+  const stepLen = [12000, 18000, 0][step]!;
+  const stepFill = stepLen ? Math.min(1, (elapsed - stepStart) / stepLen) : 1;
 
   return (
     <Stage label="Buscando rival">
-      <section className="mp-search">
-        <header>
-          <span className="mp-tag">{rankedQueue(queue) ? "RANKED" : "AMISTOSO"}</span>
-          <strong>{def?.title}</strong>
-          <small>{def?.detail}</small>
+      <section className="mpf-search">
+        <i className="mpf-hatch" aria-hidden="true" />
+        <i className="mpf-search-sweep" aria-hidden="true" />
+        <header className="mpf-search-top">
+          <div className="mpf-search-mode">
+            <span className="mpf-chip">{rankedQueue(queue) ? "Ranked" : "Amistoso"}</span>
+            <strong>{def?.title}</strong>
+            <small>{def?.detail}</small>
+          </div>
+          <div className="mpf-search-clock">
+            <small>En cola</small>
+            <b>{clockText(elapsed)}</b>
+          </div>
         </header>
-        <div className="mp-search-duel">
-          <div className="mp-search-card is-me">
-            <MpAvatar who={me} size={84} ring />
-            <p className="mp-eyebrow">TÚ</p>
-            <strong>
+
+        <div className="mpf-lineup">
+          <div className="mpf-card is-me">
+            <i className="mpf-card-edge" aria-hidden="true" />
+            <Portrait who={me} size={narrow ? 64 : 112} tone="gold" />
+            <p className="mpf-label">Tú</p>
+            <strong className="mpf-card-name">
               <PlayerName who={me} />
             </strong>
-            <RankLine rp={me.rp} size={24} placed={me.placed} />
+            <RankPlate who={me} size={narrow ? 30 : 40} />
           </div>
-          <div className="mp-radar" aria-hidden="true">
-            <i className="mp-radar-ring" />
-            <i className="mp-radar-ring is-2" />
-            <i className="mp-radar-ring is-3" />
-            <i className="mp-radar-cross" />
-            <i className="mp-radar-sweep" />
-            <i className="mp-radar-beam" />
-            {Array.from({ length: 9 }, (_, i) => (
-              <i key={i} className="mp-radar-blip" style={{ ["--i" as string]: i }} />
-            ))}
-            <span className="mp-radar-core">
-              <b>VS</b>
-            </span>
+          <div className="mpf-core" aria-hidden="true">
+            <i className="mpf-core-beam" />
+            <i className="mpf-core-ping" />
+            <i className="mpf-core-ping is-late" />
+            <span>VS</span>
           </div>
-          <div className="mp-search-card is-opp" aria-hidden="true">
-            <span className="mp-search-ghost" style={{ ["--h" as string]: (spin * 37) % 360 }}>
-              <i />
+          <div className="mpf-card is-opp is-scan" aria-hidden="true">
+            <i className="mpf-card-edge" />
+            <i className="mpf-card-scan" />
+            <span
+              className="mpf-ghost-face"
+              style={{ width: (narrow ? 64 : 112) + 6, height: (narrow ? 64 : 112) + 6 }}
+            >
               <b>?</b>
             </span>
-            <p className="mp-eyebrow">RIVAL</p>
-            <strong className="mp-search-scramble">{ghost}</strong>
-            <span className="mp-rankline" style={{ ["--mp-tier" as string]: ghostRank.tier.glow }}>
-              <RankEmblem rank={ghostRank} size={24} animated={false} />
-              <strong>{ghostRank.tier.label}</strong>
-            </span>
+            <p className="mpf-label">Rival</p>
+            <strong className="mpf-card-name is-scramble">
+              {ghost}
+              <em className="mp-callsign-num">{ghostNum}</em>
+            </strong>
+            <div
+              className="mpf-plate is-ghost"
+              style={{ ["--mp-tier" as string]: ghostRank.tier.glow }}
+            >
+              <RankEmblem rank={ghostRank} size={narrow ? 30 : 40} animated={false} />
+              <span>
+                <strong>{ghostRank.tier.label}</strong>
+                <small>Buscando</small>
+              </span>
+            </div>
           </div>
         </div>
-        <ol className="mp-search-steps" aria-hidden="true">
-          {STEPS.map((label, i) => (
-            <li key={label} className={i < step ? "is-done" : i === step ? "is-on" : ""}>
-              <i />
-              {label}
-            </li>
-          ))}
-        </ol>
-        <div className="mp-search-text" aria-live="polite">
-          <p className="mp-eyebrow">{clockText(elapsed)}</p>
+
+        <div className="mpf-search-status" aria-live="polite">
           <h1>
             {phase}
-            <span className="mp-dots" aria-hidden="true">
+            <span className="mpf-dots" aria-hidden="true">
               <i />
               <i />
               <i />
             </span>
           </h1>
-          <p className="mp-search-tip" key={tip}>
+          <ol className="mpf-steps" aria-hidden="true">
+            {STEPS.map((label, i) => (
+              <li key={label} className={i < step ? "is-done" : i === step ? "is-on" : ""}>
+                <span>
+                  <i style={{ transform: `scaleX(${i < step ? 1 : i === step ? stepFill : 0})` }} />
+                </span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <p className={"mpf-tip" + (error ? " is-bad" : "")} key={error ?? tip}>
+            <span>{error ? "Sin señal" : "Consejo"}</span>
             {error ?? tip}
           </p>
         </div>
-        <button type="button" className="mp-ghost" onClick={onCancel}>
+        <button type="button" className="mp-ghost mpf-ghost" onClick={onCancel}>
           <X size={16} weight="bold" />
           Cancelar búsqueda
         </button>
@@ -223,6 +236,9 @@ export function MpArena({
   const [quit, setQuit] = useState<"ask" | "leaving" | null>(null);
   const askQuit = useCallback(() => setQuit("ask"), []);
   const now = api.serverNow();
+  const royale = info?.mode === "royale";
+  const seat = sync?.royale?.seats.find((s) => s.me) ?? null;
+  const grounded = royale && !!seat && !seat.alive;
   const delivered = sync?.duel?.me.done === true || sync?.score?.me.done === true;
   const phase =
     !info || !sync
@@ -233,17 +249,23 @@ export function MpArena({
           ? "cancelled"
           : sync.status === "lobby"
             ? "lobby"
-            : !info.opp || (sync.status === "active" && info.status === "lobby")
-              ? "loading"
-              : now < sync.startsAt
-                ? "vs"
-                : sync.status === "finished"
-                  ? "loading"
-                  : "play";
+            : royale
+              ? info.status === "lobby" || !sync.royale || sync.status === "finished"
+                ? "loading"
+                : "play"
+              : !info.opp || (sync.status === "active" && info.status === "lobby")
+                ? "loading"
+                : now < sync.startsAt
+                  ? "vs"
+                  : sync.status === "finished"
+                    ? "loading"
+                    : "play";
+
+  const live = phase === "play" && (!royale || now >= (sync?.startsAt ?? 0));
 
   useEffect(() => {
-    gameAudio.music(phase === "play" ? "exam" : null);
-  }, [phase]);
+    gameAudio.music(live ? "exam" : null);
+  }, [live]);
 
   const leave = async () => {
     if (quit === "leaving") return;
@@ -263,83 +285,117 @@ export function MpArena({
   let body: ReactNode;
   if (api.error && phase !== "result") {
     body = (
-      <section className="mp-notice">
-        <p className="mp-eyebrow">SIN SEÑAL</p>
+      <section className="mpf-notice is-bad">
+        <i className="mpf-notice-bar" aria-hidden="true" />
+        <p className="mpf-label">Sin señal</p>
         <h1>Perdimos contacto con la partida</h1>
         <p>{api.error}</p>
-        <button type="button" className="mp-ghost" onClick={onExit}>
-          Volver al lobby
-        </button>
-        <button type="button" className="mp-ghost" onClick={askQuit}>
-          Abandonar la partida
-        </button>
+        <div className="mpf-notice-actions">
+          <button type="button" className="mp-ghost mpf-ghost" onClick={onExit}>
+            Volver al lobby
+          </button>
+          <button type="button" className="mp-ghost mpf-ghost is-danger" onClick={askQuit}>
+            Abandonar la partida
+          </button>
+        </div>
       </section>
     );
   } else if (phase === "loading") {
     body = (
-      <section className="mp-notice">
-        <i className="mp-wait-pulse" aria-hidden="true" />
-        <p className="mp-eyebrow">ARENA</p>
+      <section className="mpf-notice">
+        <Loader />
+        <p className="mpf-label">Arena</p>
         <h1>Preparando la partida…</h1>
       </section>
     );
   } else if (phase === "cancelled") {
     body = (
-      <section className="mp-notice">
-        <p className="mp-eyebrow">PARTIDA CANCELADA</p>
-        <h1>Esta partida ya no está disponible</h1>
-        <button type="button" className="mp-ghost" onClick={onExit}>
-          Volver al lobby
-        </button>
+      <section className="mpf-notice is-bad">
+        <i className="mpf-notice-bar" aria-hidden="true" />
+        <p className="mpf-label">Partida cancelada</p>
+        <h1>{royale ? "La sala se cerró" : "Esta partida ya no está disponible"}</h1>
+        {royale && <p>El anfitrión cerró la sala o la partida empezó sin ti.</p>}
+        <div className="mpf-notice-actions">
+          <button type="button" className="mp-ghost mpf-ghost" onClick={onExit}>
+            Volver al lobby
+          </button>
+        </div>
       </section>
     );
+  } else if (phase === "lobby" && royale) {
+    body = sync!.royale ? (
+      <RoyaleRoom info={info!} view={sync!.royale} api={api} matchId={matchId} onExit={onExit} />
+    ) : (
+      <section className="mpf-notice">
+        <Loader />
+        <p className="mpf-label">Battle Royale</p>
+        <h1>Abriendo la sala…</h1>
+      </section>
+    );
+  } else if (phase === "result" && sync!.result!.royale) {
+    body = <RoyalePodium info={info!} result={sync!.result!} onExit={onExit} />;
+  } else if (phase === "play" && royale) {
+    body = <RoyaleGame info={info!} sync={sync!} api={api} onQuit={askQuit} />;
   } else if (phase === "lobby") {
     const def = queueDef(info!.queue);
     const code = info!.code ?? "";
     body = (
-      <section className="mp-room">
-        <p className="mp-eyebrow">SALA PRIVADA · AMISTOSO</p>
-        <h1>Comparte este código</h1>
-        <p>
-          {def?.title} · {def?.detail}. La partida arranca en cuanto tu rival lo escriba en «Unirme
-          con código».
-        </p>
-        <button
-          type="button"
-          className="mp-code"
-          onClick={() => {
+      <section className="mpf-room">
+        <i className="mpf-hatch" aria-hidden="true" />
+        <header className="mpf-room-head">
+          <p className="mpf-label">
+            <span className="mpf-chip">Amistoso</span>Sala privada · Duelo 1 vs 1
+          </p>
+          <h1>Comparte este código</h1>
+          <p>
+            {def?.title} · {def?.detail}. La partida arranca en cuanto tu rival lo escriba en
+            «Unirme con código».
+          </p>
+        </header>
+        <CodeTiles
+          code={code}
+          copied={copied}
+          onCopy={() => {
             void navigator.clipboard?.writeText(code).then(() => {
               setCopied(true);
               play("ui_confirm");
               window.setTimeout(() => setCopied(false), 1800);
             });
           }}
-          aria-label={`Copiar código ${code}`}
-        >
-          {code.split("").map((ch, i) => (
-            <b key={i} style={{ ["--i" as string]: i }}>
-              {ch}
-            </b>
-          ))}
-          <span>
-            {copied ? <Check size={16} weight="bold" /> : <Copy size={16} weight="duotone" />}
-            {copied ? "Copiado" : "Copiar"}
-          </span>
-        </button>
-        <div className="mp-room-wait">
-          <MpAvatar who={info!.me} size={56} ring />
-          <span className="mp-dots" aria-hidden="true">
-            <i />
-            <i />
+        />
+        <div className="mpf-room-pair">
+          <div className="mpf-slot is-me">
+            <Portrait who={info!.me} size={56} tone="gold" />
+            <span>
+              <small>Tú</small>
+              <strong>
+                <PlayerName who={info!.me} />
+              </strong>
+            </span>
+          </div>
+          <span className="mpf-room-link" aria-hidden="true">
             <i />
           </span>
-          <span className="mp-avatar is-empty" style={{ width: 56, height: 56 }}>
-            ?
-          </span>
+          <div className="mpf-slot is-empty">
+            <span className="mpf-ghost-face" style={{ width: 62, height: 62 }}>
+              <b>?</b>
+            </span>
+            <span>
+              <small>Rival</small>
+              <strong>
+                Esperando
+                <span className="mpf-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </strong>
+            </span>
+          </div>
         </div>
         <button
           type="button"
-          className="mp-ghost"
+          className="mp-ghost mpf-ghost"
           onClick={() => {
             void mpLobbyCancel({ data: { matchId } }).catch(() => undefined);
             onExit();
@@ -367,8 +423,9 @@ export function MpArena({
     body = <AonDuel info={info!} sync={sync!} api={api} onQuit={askQuit} />;
   } else {
     body = (
-      <section className="mp-notice">
-        <i className="mp-wait-pulse" aria-hidden="true" />
+      <section className="mpf-notice">
+        <Loader />
+        <p className="mpf-label">Arena</p>
         <h1>Sincronizando…</h1>
       </section>
     );
@@ -379,42 +436,45 @@ export function MpArena({
     <Stage label="Partida multijugador">
       {body}
       {corner && !api.error && (
-        <button type="button" className="mp-stage-exit" onClick={askQuit}>
+        <button type="button" className="mpf-exit" onClick={askQuit}>
           <X size={14} weight="bold" />
           Salir
         </button>
       )}
       {quit && (
         <div
-          className="mp-quit"
+          className="mpf-quit"
           role="alertdialog"
           aria-modal="true"
           aria-label="Salir de la partida"
         >
-          <div className="mp-quit-box">
-            <p className="mp-eyebrow">{delivered ? "SALIR" : "ABANDONAR"}</p>
+          <div className={"mpf-quit-box" + (delivered || grounded ? " is-calm" : "")}>
+            <i className="mpf-quit-bar" aria-hidden="true" />
+            <p className="mpf-label">{delivered || grounded ? "Salir" : "Abandonar"}</p>
             <h2>¿Salir de la partida?</h2>
             <p>
-              {delivered
-                ? "Tu resultado ya está entregado. Puedes salir: el duelo se cierra cuando tu rival termine y lo verás en tus últimas partidas."
-                : info?.ranked
-                  ? "Cuenta como derrota en ranked y la partida termina para los dos."
-                  : "La partida termina para los dos."}
+              {grounded
+                ? "Ya estás fuera de la ronda. Puedes salir: tu lugar queda guardado en tus últimas partidas."
+                : royale
+                  ? "Pierdes tus vidas y quedas fuera. La partida sigue para los demás pilotos."
+                  : delivered
+                    ? "Tu resultado ya está entregado. Puedes salir: el duelo se cierra cuando tu rival termine y lo verás en tus últimas partidas."
+                    : info?.ranked
+                      ? "Cuenta como derrota en ranked y la partida termina para los dos."
+                      : "La partida termina para los dos."}
             </p>
-            <div>
+            <div className="mpf-quit-actions">
               <button
                 type="button"
-                className="mp-cta is-small is-danger"
+                className="mpf-danger"
                 disabled={quit === "leaving"}
                 onClick={() => void leave()}
               >
-                <span>
-                  <strong>{quit === "leaving" ? "Saliendo…" : "Sí, salir"}</strong>
-                </span>
+                {quit === "leaving" ? "Saliendo…" : "Sí, salir"}
               </button>
               <button
                 type="button"
-                className="mp-ghost"
+                className="mp-ghost mpf-ghost"
                 disabled={quit === "leaving"}
                 onClick={() => setQuit(null)}
               >

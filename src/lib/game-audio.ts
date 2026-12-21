@@ -58,9 +58,25 @@ export type SfxName =
   | "result_good"
   | "result_ok"
   | "result_low"
-  | "page_turn";
+  | "page_turn"
+  | "mp_found"
+  | "mp_vs_slam"
+  | "mp_victory"
+  | "mp_defeat"
+  | "mp_send"
+  | "mp_block"
+  | "mp_earn"
+  | "mp_power_niebla"
+  | "mp_power_turbulencia"
+  | "mp_power_escudo"
+  | "mp_power_combustible"
+  | "mp_power_falla"
+  | "mp_power_tormenta"
+  | "mp_power_descompresion"
+  | "mp_power_cizalladura"
+  | "mp_power_derribo";
 
-export type MusicTrack = "hub" | "practice" | "exam";
+export type MusicTrack = "hub" | "practice" | "exam" | "mp_search" | "mp_vs";
 
 export interface AudioPrefs {
   muted: boolean;
@@ -97,7 +113,28 @@ const SFX_GAIN: Partial<Record<SfxName, number>> = {
   collision: 0.85,
   timer_warning: 0.55,
   count_tick: 0.7,
+  mp_found: 0.85,
+  mp_vs_slam: 0.95,
+  mp_victory: 0.9,
+  mp_defeat: 0.85,
+  mp_send: 0.7,
+  mp_block: 0.8,
+  mp_earn: 0.75,
+  mp_power_niebla: 0.7,
+  mp_power_turbulencia: 0.9,
+  mp_power_escudo: 0.8,
+  mp_power_combustible: 0.85,
+  mp_power_falla: 0.9,
+  mp_power_tormenta: 0.9,
+  mp_power_descompresion: 0.8,
+  mp_power_cizalladura: 0.9,
+  mp_power_derribo: 0.9,
 };
+
+const MUSIC_LOOP: Partial<Record<MusicTrack, [number, number]>> = {
+  mp_search: [0.5, 26.6786],
+};
+const MUSIC_ONCE: ReadonlySet<MusicTrack> = new Set<MusicTrack>(["mp_vs"]);
 
 type Listener = () => void;
 
@@ -447,10 +484,15 @@ class GameAudio {
       if (!buf || this.musicWanted !== track || this.musicNow || !this.buses.music) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.loop = true;
+      src.loop = !MUSIC_ONCE.has(track);
+      const points = MUSIC_LOOP[track];
+      if (points && src.loop) {
+        src.loopStart = points[0];
+        src.loopEnd = Math.min(points[1], buf.duration);
+      }
       const g = ctx.createGain();
       g.gain.value = 0;
-      g.gain.setTargetAtTime(1, ctx.currentTime, 1.2);
+      g.gain.setTargetAtTime(1, ctx.currentTime, MUSIC_ONCE.has(track) ? 0.05 : 1.2);
       src.connect(g).connect(this.buses.music);
       src.start();
       this.musicNow = { track, src, gain: g };

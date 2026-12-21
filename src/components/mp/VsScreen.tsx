@@ -1,58 +1,56 @@
 import { useEffect, useState } from "react";
-import { queueDef, rankFromRp, type MpIdentity, type MpMatchInfo } from "@/lib/mp/shared";
-import { RankEmblem } from "./RankEmblem";
-import { MpAvatar, PlayerName, Sparks, Unranked, play, useTicker } from "./pieces";
+import { gameAudio } from "@/lib/game-audio";
+import { queueDef, type MpIdentity, type MpMatchInfo } from "@/lib/mp/shared";
+import { Portrait, RankPlate } from "./flow-pieces";
+import { plainName, useNarrow } from "./flow-utils";
+import { PlayerName, Sparks, play, useTicker } from "./pieces";
 
-function Fighter({ who, side }: { who: MpIdentity; side: "me" | "opp" }) {
-  const rank = rankFromRp(who.rp);
+const FOUND_MS = 900;
+const IMPACT_MS = 340;
+
+function Fighter({ who, side, narrow }: { who: MpIdentity; side: "me" | "opp"; narrow: boolean }) {
+  const ghost = plainName(who).toUpperCase();
   return (
-    <div className={`mp-vs-fighter is-${side}`}>
-      <div className="mp-vs-portrait">
-        <i className="mp-vs-ring" aria-hidden="true" />
-        <i className="mp-vs-ring is-second" aria-hidden="true" />
-        <MpAvatar who={who} size={148} ring />
+    <div className={`mpf-vs-side is-${side}`}>
+      <div className="mpf-vs-panel" aria-hidden="true">
+        <i className="mpf-vs-tint" />
+        <span className="mpf-vs-ghost">
+          <b>
+            {ghost} · {ghost} · {ghost} ·&nbsp;
+          </b>
+          <b>
+            {ghost} · {ghost} · {ghost} ·&nbsp;
+          </b>
+        </span>
+        <i className="mpf-vs-speed" />
       </div>
-      <p className="mp-eyebrow">{side === "me" ? "TÚ" : "RIVAL"}</p>
-      <h2>
-        <PlayerName who={who} />
-      </h2>
-      {who.placed ? (
-        <div className="mp-vs-rank" style={{ ["--mp-tier" as string]: rank.tier.glow }}>
-          <RankEmblem rank={rank} size={74} />
-          <span>
-            <strong>{rank.label}</strong>
-            <small>
-              <b>{rank.rr}</b> RR
-            </small>
-          </span>
+      <div className="mpf-vs-fighter">
+        <Portrait who={who} size={narrow ? 84 : 156} tone={side === "me" ? "gold" : "rival"} />
+        <div className="mpf-vs-id">
+          <p className="mpf-vs-role">{side === "me" ? "Tú" : "Rival"}</p>
+          <h2>
+            <PlayerName who={who} />
+          </h2>
+          <RankPlate who={who} size={narrow ? 46 : 66} />
         </div>
-      ) : (
-        <div className="mp-vs-rank is-unranked">
-          <Unranked size={64} />
-          <span>
-            <strong>Sin rango</strong>
-            <small>En posicionamiento</small>
-          </span>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
 
 export function VsScreen({ info, serverNow }: { info: MpMatchInfo; serverNow: () => number }) {
   useTicker(true, 120);
+  const narrow = useNarrow();
   const [stage, setStage] = useState<"found" | "vs">("found");
   const def = queueDef(info.queue);
   const left = Math.max(0, info.startsAt - serverNow());
   const count = left <= 3300 ? Math.max(0, Math.ceil(left / 1100)) : null;
+  const prep = Math.min(1, Math.max(0, 1 - (left - 3300) / 7000));
 
   useEffect(() => {
-    play("radar_ping", 0.9);
-    const a = window.setTimeout(() => {
-      setStage("vs");
-      play("whoosh", 0.9);
-    }, 900);
-    const b = window.setTimeout(() => play("collision", 0.7, 0.8), 1750);
+    gameAudio.music("mp_vs");
+    const a = window.setTimeout(() => setStage("vs"), FOUND_MS);
+    const b = window.setTimeout(() => play("mp_vs_slam"), FOUND_MS + IMPACT_MS);
     return () => {
       window.clearTimeout(a);
       window.clearTimeout(b);
@@ -66,59 +64,65 @@ export function VsScreen({ info, serverNow }: { info: MpMatchInfo; serverNow: ()
 
   if (!info.opp) return null;
   return (
-    <section className={`mp-vs is-${stage}`} aria-live="assertive">
-      <div className="mp-vs-half is-me" aria-hidden="true" />
-      <div className="mp-vs-half is-opp" aria-hidden="true" />
-      <div className="mp-vs-streaks" aria-hidden="true">
-        {Array.from({ length: 12 }, (_, i) => (
-          <i key={i} style={{ ["--i" as string]: i }} />
-        ))}
-      </div>
+    <section
+      className={`mpf-vs is-${stage}` + (count !== null ? " is-count" : "")}
+      aria-live="assertive"
+    >
       {stage === "found" && (
-        <div className="mp-vs-found">
-          <p className="mp-eyebrow">TRÁFICO EN FRECUENCIA</p>
+        <div className="mpf-vs-found">
+          <i className="mpf-vs-found-band" aria-hidden="true" />
+          <p className="mpf-label">{info.ranked ? "Ranked" : "Amistoso"} · Partida lista</p>
           <h1>Rival encontrado</h1>
         </div>
       )}
       {stage === "vs" && (
         <>
-          <header className="mp-vs-top">
-            <span className="mp-tag">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
+          <div className="mpf-vs-arena">
+            <Fighter who={info.me} side="me" narrow={narrow} />
+            <Fighter who={info.opp} side="opp" narrow={narrow} />
+            <svg
+              className="mpf-vs-seam"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <line className="is-wide is-glow" x1="58" y1="-2" x2="42" y2="102" />
+              <line className="is-wide is-core" x1="58" y1="-2" x2="42" y2="102" />
+              <line className="is-narrow is-glow" x1="-2" y1="56.4" x2="102" y2="43.6" />
+              <line className="is-narrow is-core" x1="-2" y1="56.4" x2="102" y2="43.6" />
+            </svg>
+            <i className="mpf-vs-flash" aria-hidden="true" />
+          </div>
+          <div className="mpf-vs-mark">
+            {count === null ? (
+              <div className="mpf-vs-badge" aria-label="contra">
+                <i className="mpf-vs-shock" aria-hidden="true" />
+                <i className="mpf-vs-shock is-late" aria-hidden="true" />
+                <Sparks count={16} />
+                <span aria-hidden="true">
+                  <b>V</b>
+                  <b>S</b>
+                </span>
+              </div>
+            ) : (
+              <div className={"mpf-vs-count" + (count === 0 ? " is-go" : "")} key={count}>
+                <i className="mpf-vs-shock" aria-hidden="true" />
+                <strong>{count === 0 ? "¡Despegue!" : count}</strong>
+              </div>
+            )}
+          </div>
+          <header className="mpf-vs-top">
+            <span className="mpf-chip">{info.ranked ? "Ranked" : "Amistoso"}</span>
             <strong>{def?.title ?? "Duelo"}</strong>
             <small>
               {def?.kind === "quiz" ? `${info.total} preguntas` : "Mejor puntuación gana"}
             </small>
           </header>
-          <div className="mp-vs-stage">
-            <Fighter who={info.me} side="me" />
-            <div className="mp-vs-badge" aria-label="contra">
-              <Sparks count={18} />
-              <i className="mp-vs-shock" aria-hidden="true" />
-              <i className="mp-vs-shock is-second" aria-hidden="true" />
-              <span>
-                <b>V</b>
-                <b>S</b>
-              </span>
-            </div>
-            <Fighter who={info.opp} side="opp" />
-          </div>
-          <footer className="mp-vs-foot">
-            {count === null ? (
-              <>
-                <p className="mp-eyebrow">PREPARANDO CABINA</p>
-                <span className="mp-vs-bar">
-                  <i
-                    style={{
-                      width: `${Math.min(100, Math.max(0, 100 - ((left - 3300) / 7000) * 100))}%`,
-                    }}
-                  />
-                </span>
-              </>
-            ) : (
-              <div className="mp-vs-count" key={count}>
-                {count === 0 ? "¡Despegue!" : count}
-              </div>
-            )}
+          <footer className="mpf-vs-foot" aria-hidden={count !== null}>
+            <p className="mpf-label">{count === null ? "Preparando cabina" : "Despegue"}</p>
+            <span className="mpf-vs-bar">
+              <i style={{ transform: `scaleX(${count === null ? prep : 1})` }} />
+            </span>
           </footer>
         </>
       )}

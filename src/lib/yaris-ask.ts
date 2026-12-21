@@ -21,7 +21,6 @@ import { canUseAI, cloudEnabled, useSessionUser, type YarisContext } from "@/lib
 import { consumeFree, hasFreeLeft, FREE_LIMITS } from "@/lib/store/free-quota";
 import { supabase } from "@/integrations/supabase/client";
 import { yarisToHtml } from "@/lib/yaris-format";
-import { sfx } from "@/lib/app-sfx";
 import { createEmotionStreamFilter, extractEmotion, type YarisEmotion } from "@/lib/yaris-emotion";
 
 export interface YarisAnswer {
@@ -182,23 +181,7 @@ export function useYarisStream() {
   const paid = canUseAI(user);
 
   return async function stream(turn: YarisStreamTurn): Promise<YarisAnswer> {
-    // Sonido de "llegó la respuesta": una sola vez, con el primer texto (o con
-    // la respuesta completa si no hubo streaming).
-    let sono = false;
-    const avisar = () => {
-      if (sono) return;
-      sono = true;
-      sfx.message();
-    };
-    const answer = await streamInner({
-      ...turn,
-      onDelta: (chunk) => {
-        avisar();
-        turn.onDelta(chunk);
-      },
-    });
-    avisar();
-    return answer;
+    return streamInner(turn);
   };
 
   async function streamInner({

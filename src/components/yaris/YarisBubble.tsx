@@ -12,7 +12,6 @@
  * que no está en el mapa va a la IA en modo `platformHelp`, que conoce el
  * mapa y puede pedir un recorrido con `[[guia:id]]`.
  */
-import { sfx } from "@/lib/app-sfx";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -146,7 +145,6 @@ export function YarisBubble({
 
   const say = (text: string, guide?: Guide | null) => {
     setMessages((m) => [...m, { from: "yaris", text, guide: guide ?? null, local: true }]);
-    sfx.message();
   };
 
   const takeMe = (guide: Guide) => {

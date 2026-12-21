@@ -44,6 +44,7 @@ import {
 } from "../ui";
 import { materiaName } from "../ui-extra-audit";
 import { DossierDrawer } from "./DossierDrawer";
+import { MpPanel } from "./MpPanel";
 import {
   BitacoraPanel,
   DossierSection,
@@ -87,6 +88,7 @@ export const DOSSIER_SECTIONS = [
   { id: "timeline", label: "Línea de tiempo" },
   { id: "ejercicios", label: "Ejercicios" },
   { id: "cuestionarios", label: "Cuestionarios y simuladores" },
+  { id: "multijugador", label: "Multijugador" },
   { id: "yaris", label: "Yaris" },
   { id: "bitacora", label: "Bitácora" },
 ] as const;
@@ -562,6 +564,10 @@ export function DossierView({
 
         <DossierSection id="cuestionarios">
           <QuizzesPanel data={data} entries={inPeriod} onOpen={open} selectedId={selectedId} />
+        </DossierSection>
+
+        <DossierSection id="multijugador">
+          <MpPanel userId={userId} />
         </DossierSection>
 
         <DossierSection id="yaris">
