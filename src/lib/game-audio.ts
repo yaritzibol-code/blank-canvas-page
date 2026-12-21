@@ -58,9 +58,25 @@ export type SfxName =
   | "result_good"
   | "result_ok"
   | "result_low"
-  | "page_turn";
+  | "page_turn"
+  | "mp_found"
+  | "mp_vs_slam"
+  | "mp_victory"
+  | "mp_defeat"
+  | "mp_send"
+  | "mp_block"
+  | "mp_earn"
+  | "mp_power_niebla"
+  | "mp_power_turbulencia"
+  | "mp_power_escudo"
+  | "mp_power_combustible"
+  | "mp_power_falla"
+  | "mp_power_tormenta"
+  | "mp_power_descompresion"
+  | "mp_power_cizalladura"
+  | "mp_power_derribo";
 
-export type MusicTrack = "hub" | "practice" | "exam";
+export type MusicTrack = "hub" | "practice" | "exam" | "mp_search" | "mp_vs";
 
 export interface AudioPrefs {
   muted: boolean;
