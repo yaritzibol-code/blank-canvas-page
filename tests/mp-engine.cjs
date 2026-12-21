@@ -234,6 +234,29 @@ const esbuild = process.env.FP_TEST_ESBUILD
     assert.equal(m.quizQueueKey("ciaac", "full", "navegacion"), "quiz:ciaac:full");
     assert.equal(m.quizQueueKey("linea", "100", null), "quiz:linea:100");
     assert.ok(m.MP_QUEUE_RE.test("quiz:linea:30:ANX10"));
+    for (const n of ["10", "20", "30", "50", "100"]) {
+      assert.equal(m.queueDef(`quiz:ciaac:${n}`).total, Number(n));
+      assert.equal(m.rankedQueue(`quiz:ciaac:${n}`), true);
+      assert.equal(m.queueDef(`royale:linea:${n}`).total, Number(n));
+    }
+    assert.equal(m.queueDef("quiz:ciaac:40"), null);
+    assert.deepEqual(
+      ["10", "20", "30", "50", "100"].map((n) => m.mpStake(`quiz:ciaac:${n}:meteorologia`)),
+      [0.6, 0.8, 1, 1.25, 1.5],
+    );
+    assert.equal(m.mpStake("aon"), 1);
+    assert.equal(m.MP_REAL_SEARCH_MS, 30000);
+    {
+      const base = { mmr: 700, rp: 640 };
+      const w = [0.6, 0.8, 1, 1.25, 1.5].map((k) => m.applyResult(base, 700, 1, 0.5, k).dRr);
+      const l = [0.6, 0.8, 1, 1.25, 1.5].map((k) => m.applyResult(base, 700, 0, 0.5, k).dRr);
+      for (let i = 1; i < w.length; i++) {
+        assert.ok(w[i] > w[i - 1], `más preguntas, más RR al ganar: ${w}`);
+        assert.ok(l[i] <= l[i - 1], `y más en juego al perder: ${l}`);
+      }
+      assert.equal(m.applyResult(base, 700, 1, 0.5).dRr, w[2]);
+      assert.ok(w[0] >= 6 && w[4] <= 60, `rango razonable: ${w}`);
+    }
     assert.ok(!m.MP_QUEUE_RE.test("quiz:linea:30:a b"));
     assert.equal(m.rankedQueue("quiz:ciaac:30:meteorologia"), true);
     assert.equal(m.MP_TOPICS.ciaac.length, 12);

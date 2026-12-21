@@ -112,7 +112,7 @@ export function Matchmaking({
     };
   }, [queue]);
 
-  const step = elapsed < 20000 ? 0 : elapsed < 60000 ? 1 : 2;
+  const step = elapsed < 12000 ? 0 : elapsed < 30000 ? 1 : 2;
   const phase = [
     "Buscando un rival de tu nivel",
     "Ampliando el rango de búsqueda",
@@ -123,8 +123,8 @@ export function Matchmaking({
   const ghost = `${CALL_A[spin % CALL_A.length]} ${CALL_B[(spin * 3 + 1) % CALL_B.length]}`;
   const ghostNum = `#${String((spin * 7919) % 10000).padStart(4, "0")}`;
   const ghostRank = rankFromRp((Math.floor(now / 420) % 6) * 300 + 120);
-  const stepStart = [0, 20000, 60000][step]!;
-  const stepLen = [20000, 40000, 0][step]!;
+  const stepStart = [0, 12000, 30000][step]!;
+  const stepLen = [12000, 18000, 0][step]!;
   const stepFill = stepLen ? Math.min(1, (elapsed - stepStart) / stepLen) : 1;
 
   return (

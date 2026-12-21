@@ -5,6 +5,7 @@ import {
   MP_QUEUE_RE,
   MP_ROYALE_RE,
   queueDef,
+  type MpAdminHistory,
   type MpAnswerReply,
   type MpHome,
   type MpLeaderboard,
@@ -205,6 +206,16 @@ export const mpAbandon = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { abandon } = await import("./mp.server");
     return abandon(context.userId);
+  });
+
+export const mpAdminHistory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ userId: id }).parse(d))
+  .handler(async ({ data, context }): Promise<MpAdminHistory> => {
+    const p = await plan(context);
+    if (!p.admin) throw new Error("Solo administradores");
+    const { adminHistory } = await import("./mp.server");
+    return adminHistory(data.userId);
   });
 
 export const mpLeaderboard = createServerFn({ method: "GET" })

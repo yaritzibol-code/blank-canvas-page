@@ -82,6 +82,10 @@ import {
   type MpScoreView,
   type MpSync,
   MP_PLACEMENT,
+  MP_REAL_SEARCH_MS,
+  type MpAdminHistory,
+  type MpAdminMatch,
+  mpStake,
   type MpRoyaleStanding,
   type MpRoyaleView,
   dailyBonus,
@@ -658,9 +662,22 @@ export async function queueTick(userId: string, key: string, paid: boolean): Pro
   if (r.state === "pair" && r.opponent) {
     const id = await openRanked(def, userId, r.opponent);
     if (id) return { state: "matched", matchId: id, waitedMs };
-  } else if (r.state === "wait" && r.bot) {
-    const id = await openRanked(def, userId, null);
-    if (id) return { state: "matched", matchId: id, waitedMs };
+  } else if (r.state === "wait") {
+    let bot = r.bot === true;
+    if (!bot && waitedMs >= MP_REAL_SEARCH_MS) {
+      const row = await db
+        .from("mp_queue")
+        .select("enqueued_at,bot_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const q = row.data as { enqueued_at?: unknown; bot_at?: unknown } | null;
+      const extra = q ? ms(q.bot_at) - ms(q.enqueued_at) - 60000 : 0;
+      bot = waitedMs >= MP_REAL_SEARCH_MS + Math.max(0, Math.min(10000, extra));
+    }
+    if (bot) {
+      const id = await openRanked(def, userId, null);
+      if (id) return { state: "matched", matchId: id, waitedMs };
+    }
   }
   return { state: "searching", matchId: null, waitedMs };
 }
@@ -944,7 +961,13 @@ async function finalize(
     const outcome = winner === 0 ? 0.5 : winner === slot ? 1 : 0;
     const side = sideOf(ctx.m.kind, states[key]);
     let change = ctx.m.ranked
-      ? applyResult({ mmr: p.ident.mmr, rp: p.ident.rp }, other.ident.mmr, outcome, margin)
+      ? applyResult(
+          { mmr: p.ident.mmr, rp: p.ident.rp },
+          other.ident.mmr,
+          outcome,
+          margin,
+          mpStake(ctx.m.queue),
+        )
       : { mmr: p.ident.mmr, rp: p.ident.rp, dMmr: 0, dRr: 0 };
     let placement = 0;
     if (ctx.m.ranked && p.user_id && p.ident.placed !== true) {
@@ -1798,36 +1821,40 @@ async function activeMatchOf(userId: string): Promise<string | null> {
   return row ? String(row["match_id"]) : null;
 }
 
-async function historyOf(userId: string): Promise<MpHistoryRow[]> {
+async function historyRows(userId: string, limit: number): Promise<MpAdminMatch[]> {
   const mine = await db
     .from("mp_players")
     .select("match_id,slot,mp_matches!inner(id,queue,kind,ranked,status,result,finished_at)")
     .eq("user_id", userId)
     .eq("mp_matches.status", "finished")
     .order("created_at", { ascending: false })
-    .limit(8);
+    .limit(limit);
   const rows = (mine.data ?? []) as Row[];
   if (rows.length === 0) return [];
   const others = await db
     .from("mp_players")
-    .select("match_id,slot,ident")
+    .select("match_id,slot,ident,user_id")
     .in(
       "match_id",
       rows.map((r) => String(r["match_id"])),
     );
-  const rivals = new Map<string, string>();
+  const rivals = new Map<string, { name: string; simulated: boolean }>();
   ((others.data ?? []) as Row[]).forEach((o) => {
     const mineSlot = rows.find((r) => r["match_id"] === o["match_id"])?.["slot"];
     if (o["slot"] !== mineSlot)
-      rivals.set(String(o["match_id"]), String((o["ident"] as Ident).display ?? ""));
+      rivals.set(String(o["match_id"]), {
+        name: String((o["ident"] as Ident).display ?? ""),
+        simulated: o["user_id"] === null,
+      });
   });
-  const out: MpHistoryRow[] = [];
+  const out: MpAdminMatch[] = [];
   for (const r of rows) {
     const m = r["mp_matches"] as unknown as MatchRow & { finished_at: string | null };
     const slot = Number(r["slot"]) as Slot;
     m.ranked = m.ranked && rankedQueue(m.queue);
     const res = resultFor(m, slot);
     if (!res) continue;
+    const title = queueDef(m.queue)?.title ?? m.queue;
     if (res.royale) {
       out.push({
         id: m.id,
@@ -1839,23 +1866,74 @@ async function historyOf(userId: string): Promise<MpHistoryRow[]> {
         at: m.finished_at ?? "",
         mine: `${res.royale.place}.º`,
         theirs: `${res.royale.standings.length}`,
+        simulated: false,
+        reason: res.reason,
+        title,
       });
       continue;
     }
     const fmt = (s: MpResultSide) => (m.kind === "quiz" ? `${s.ok}` : `${s.score ?? 0}`);
+    const rival = rivals.get(m.id);
     out.push({
       id: m.id,
       queue: m.queue,
       ranked: m.ranked,
       outcome: res.outcome,
       dRr: res.dRr,
-      opp: rivals.get(m.id) ?? "",
+      opp: rival?.name ?? "",
       at: m.finished_at ?? "",
       mine: fmt(res.me),
       theirs: fmt(res.opp),
+      simulated: rival?.simulated ?? false,
+      reason: res.reason,
+      title,
     });
   }
   return out;
+}
+
+async function historyOf(userId: string): Promise<MpHistoryRow[]> {
+  const rows = await historyRows(userId, 8);
+  return rows.map((r) => ({
+    id: r.id,
+    queue: r.queue,
+    ranked: r.ranked,
+    outcome: r.outcome,
+    dRr: r.dRr,
+    opp: r.opp,
+    at: r.at,
+    mine: r.mine,
+    theirs: r.theirs,
+  }));
+}
+
+export async function adminHistory(userId: string): Promise<MpAdminHistory> {
+  const [rating, matches, ranked] = await Promise.all([
+    db
+      .from("mp_ratings")
+      .select("rp,peak_rp,games,wins,losses,draws,streak,season")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    historyRows(userId, 80),
+    rankedGames(userId),
+  ]);
+  const r = rating.data as Row | null;
+  return {
+    rating: r
+      ? {
+          rp: Number(r["rp"] ?? 0),
+          peakRp: Number(r["peak_rp"] ?? 0),
+          games: Number(r["games"] ?? 0),
+          wins: Number(r["wins"] ?? 0),
+          losses: Number(r["losses"] ?? 0),
+          draws: Number(r["draws"] ?? 0),
+          streak: Number(r["streak"] ?? 0),
+          placed: ranked.length >= MP_PLACEMENT,
+          season: (r["season"] as string | null) ?? null,
+        }
+      : null,
+    matches,
+  };
 }
 
 export async function abandon(userId: string): Promise<{ ok: boolean }> {
@@ -1918,10 +1996,24 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
   const alive = rating.last_day === day || rating.last_day === dayBefore(day);
   const lastRow = ((past.data ?? []) as Row[])[0];
   const placedN = await placedGames(userId, rating);
-  const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp, placedN >= MP_PLACEMENT);
-  const fotos = await signAvatars([ident.avatar]);
+  const own = ids.get(userId)!;
+  const ident = toIdent(own, rating.mmr, rating.rp, placedN >= MP_PLACEMENT);
+  const [fotos, pref] = await Promise.all([
+    signAvatars([own.avatar]),
+    db
+      .from("fp_community_profiles")
+      .select("privacidad_elegida")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
   const idx = rows.findIndex((r) => r.user_id === userId);
   return {
+    identity: {
+      chosen: (pref.data as Row | null)?.["privacidad_elegida"] === true,
+      nombre: own.nombre,
+      callsign: own.callsign ?? own.folio,
+      avatarUrl: own.avatar ? (fotos.get(own.avatar) ?? null) : null,
+    },
     rp: rating.rp,
     games: rating.games,
     wins: rating.wins,

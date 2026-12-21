@@ -25,6 +25,7 @@ import {
   useCountUp,
 } from "@/components/mp/pieces";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { setCommunityPrefs } from "@/lib/fp/fp.functions";
 import {
   mpAbandon,
   mpHome,
@@ -47,6 +48,7 @@ import {
   MP_TIERS,
   MP_TOPICS,
   queueDef,
+  mpStake,
   quizQueueKey,
   royaleKey,
   rankFromRp,
@@ -112,6 +114,9 @@ function MultijugadorPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState<"nombre" | "folio" | null>(null);
+  const [skipped, setSkipped] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -236,6 +241,24 @@ function MultijugadorPage() {
       setBusy(false);
     }
   };
+
+  const choose = async (privacidad: "nombre" | "folio") => {
+    if (saving) return;
+    setSaving(privacidad);
+    play("ui_confirm");
+    try {
+      await setCommunityPrefs({ data: { privacidad } });
+      await load();
+      setPicking(false);
+    } catch {
+      setNotice("No pudimos guardar cómo apareces. Intenta de nuevo desde «Cambiar».");
+      setPicking(false);
+      setSkipped(true);
+    } finally {
+      setSaving(null);
+    }
+  };
+  const askIdentity = !!home && !pending && (picking || (!home.identity.chosen && !skipped));
 
   const back = () => {
     setScreen({ t: "lobby" });
@@ -418,7 +441,10 @@ function MultijugadorPage() {
                   <strong>
                     <PlayerName who={home.me} />
                   </strong>
-                  . <Link to="/dashboard/comunidad">Cambiar</Link>
+                  .{" "}
+                  <button type="button" className="mpp-rank-swap" onClick={() => setPicking(true)}>
+                    Cambiar
+                  </button>
                 </span>
               </p>
             )}
@@ -596,7 +622,12 @@ function MultijugadorPage() {
             <span className="mpp-go-copy">
               <strong>Buscar rival</strong>
               <small>
-                {rankedQueue(queue) ? "RANKED" : "AMISTOSO · SIN RR"} · {def?.title} ·{" "}
+                {rankedQueue(queue)
+                  ? mode === "quiz"
+                    ? `RANKED · RR ×${mpStake(queue)}`
+                    : "RANKED"
+                  : "AMISTOSO · SIN RR"}{" "}
+                · {def?.title} ·{" "}
                 {def?.kind === "quiz" ? `${def.total} preguntas` : "ejercicio al azar"}
               </small>
             </span>
@@ -773,6 +804,76 @@ function MultijugadorPage() {
             else setScreen({ t: "lobby" });
           }}
         />
+      )}
+      {askIdentity && screen.t === "lobby" && home && (
+        <div
+          className="mp-root mpp-who"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cómo apareces en el multijugador"
+        >
+          <div className="mpp-who-box">
+            <p className="mpp-eyebrow">ANTES DE DESPEGAR</p>
+            <h2>¿Cómo quieres aparecer ante tus rivales?</h2>
+            <p>
+              Tus rivales te verán así en la búsqueda, el VS y el ranking. Puedes cambiarlo cuando
+              quieras.
+            </p>
+            <div className="mpp-who-options">
+              <button
+                type="button"
+                className="mpp-who-option is-real"
+                disabled={saving !== null}
+                onClick={() => void choose("nombre")}
+              >
+                <MpAvatar
+                  who={{
+                    display: home.identity.nombre || home.identity.callsign,
+                    callsign: home.identity.callsign,
+                    anonimo: false,
+                    avatarUrl: home.identity.avatarUrl,
+                  }}
+                  size={64}
+                  ring
+                />
+                <small>RECOMENDADO</small>
+                <strong>{home.identity.nombre || "Tu nombre"}</strong>
+                <span>Con mi nombre y mi foto</span>
+                <em>{saving === "nombre" ? "Guardando…" : "Aparecer así"}</em>
+              </button>
+              <button
+                type="button"
+                className="mpp-who-option"
+                disabled={saving !== null}
+                onClick={() => void choose("folio")}
+              >
+                <MpAvatar
+                  who={{
+                    display: home.identity.callsign,
+                    callsign: home.identity.callsign,
+                    anonimo: true,
+                    avatarUrl: null,
+                  }}
+                  size={64}
+                />
+                <small>ANÓNIMO</small>
+                <strong>{home.identity.callsign}</strong>
+                <span>Con mi gamertag de FlightPath</span>
+                <em>{saving === "folio" ? "Guardando…" : "Aparecer así"}</em>
+              </button>
+            </div>
+            {home.identity.chosen && (
+              <button
+                type="button"
+                className="mp-ghost"
+                disabled={saving !== null}
+                onClick={() => setPicking(false)}
+              >
+                Dejarlo como está
+              </button>
+            )}
+          </div>
+        </div>
       )}
       <UpgradeModal
         open={upgrade}

@@ -50,13 +50,15 @@ export function applyResult(
   oppMmr: number,
   outcome: 1 | 0 | 0.5,
   margin = 0,
+  stake = 1,
 ): MpRatingChange {
+  const k = clamp(stake, 0.25, 2);
   const e = expectedScore(me.mmr, oppMmr);
   let dMmr: number;
   if (outcome === 1) dMmr = K * (1 - e);
   else if (outcome === 0) dMmr = -K * e * lossFactor(me.mmr);
   else dMmr = K * (0.5 - e) * (e > 0.5 ? lossFactor(me.mmr) : 1) + 2;
-  dMmr = Math.round(dMmr);
+  dMmr = Math.round(dMmr * k);
   const mmr = Math.max(0, me.mmr + dMmr);
   const oppAdj = (0.5 - e) * 24;
   const conv = clamp((mmr - me.rp) / 20, -8, 12);
@@ -69,6 +71,10 @@ export function applyResult(
     dRr = -(me.rp < NOVICE_RP ? Math.max(3, Math.round(raw / 2)) : raw);
   } else {
     dRr = clamp(Math.round(oppAdj / 2 + conv / 2 + 2), -6, 8);
+  }
+  if (k !== 1 && dRr !== 0) {
+    const scaled = Math.round(dRr * k);
+    dRr = scaled === 0 ? Math.sign(dRr) : scaled;
   }
   const rp = guard(me.rp, Math.max(0, me.rp + dRr));
   return { mmr, rp, dMmr: mmr - me.mmr, dRr: rp - me.rp };
