@@ -59,6 +59,38 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(m.queueDef("aon").kind, "score");
   assert.equal(m.queueDef("quiz:x:30"), null);
 
+  const promo = m.applyResult({ mmr: 795, rp: 795 }, 795, 1);
+  assert.ok(promo.rp >= 810, `ascenso con colchón ${promo.rp}`);
+  const held = m.applyResult({ mmr: 805, rp: 805 }, 805, 0);
+  assert.equal(held.rp, 800);
+  const dropped = m.applyResult({ mmr: 800, rp: 800 }, 800, 0);
+  assert.ok(dropped.rp <= 775 && dropped.rp >= 760, `descenso ${dropped.rp}`);
+  const rubi = m.applyResult({ mmr: 1700, rp: 1700 }, 1700, 0);
+  assert.ok(rubi.rp < 1700 && rubi.rp > 1660);
+  {
+    const fin = m.newDuelPlayer(0);
+    const run = m.newDuelPlayer(0);
+    for (let i = 0; i < 10; i++) m.answer(fin, i, i < 7, fin.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), false);
+    for (let i = 0; i < 3; i++) m.answer(run, i, false, run.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), false);
+    m.answer(run, 3, false, run.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), true);
+    const ahead = m.newDuelPlayer(0);
+    for (let i = 0; i < 8; i++) m.answer(ahead, i, true, ahead.qs + 1000, 10);
+    assert.equal(m.clinched(fin, ahead, 10), true);
+    assert.equal(m.clinched(ahead, run, 10), false);
+  }
+  {
+    const rival = m.newDuelPlayer(0);
+    const bot = m.newDuelPlayer(0);
+    const brain = m.newBotBrain(7, 0, bot);
+    const slow = brain.pace;
+    for (let i = 0; i < 6; i++) m.answer(rival, i, true, rival.qs + 5000, 30);
+    m.botPace(brain, rival);
+    assert.ok(brain.pace < slow && brain.pace >= 3600 && brain.pace < 8000, `ritmo ${brain.pace}`);
+  }
+
   const start = m.applyResult({ mmr: 0, rp: 0 }, 0, 1);
   assert.ok(start.dRr >= 18 && start.dRr <= 26, `primera victoria ${start.dRr}`);
   assert.ok(start.dMmr > 0);

@@ -207,6 +207,15 @@ export function decideDuel(a: DuelPlayer, b: DuelPlayer, total: number): DuelDec
   return { winner: 0, reason: "score", margin: 0 };
 }
 
+export function clinched(a: DuelPlayer, b: DuelPlayer, total: number): boolean {
+  const aOver = a.done !== null;
+  const bOver = b.done !== null;
+  if (aOver === bOver) return false;
+  const fin = aOver ? a : b;
+  const run = aOver ? b : a;
+  return run.ok > fin.ok || run.ok + Math.max(0, total - run.idx) < fin.ok;
+}
+
 export function cloneDuel(p: DuelPlayer): DuelPlayer {
   return {
     ...p,

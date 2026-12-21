@@ -6,6 +6,8 @@ export interface BotBrain {
   r: number;
   acc: number;
   pace: number;
+  base?: number;
+  k?: number;
   next: number;
   fire: { id: MpPowerId; at: number }[];
 }
@@ -57,9 +59,25 @@ function chance(bot: DuelPlayer, brain: BotBrain): number {
 
 export function newBotBrain(seed: number, mmr: number, bot: DuelPlayer): BotBrain {
   const skill = botSkill(mmr);
-  const brain: BotBrain = { r: seed | 0, acc: skill.acc, pace: skill.pace, next: 0, fire: [] };
+  const brain: BotBrain = {
+    r: seed | 0,
+    acc: skill.acc,
+    pace: skill.pace,
+    base: skill.pace,
+    next: 0,
+    fire: [],
+  };
+  brain.k = 0.8 + draw(brain) * 0.34;
   brain.next = bot.qs + think(bot, brain);
   return brain;
+}
+
+export function botPace(brain: BotBrain, rival: DuelPlayer): void {
+  const played = rival.ok + rival.bad;
+  if (played < 3) return;
+  const base = brain.base ?? brain.pace;
+  const target = (rival.ms / played) * (brain.k ?? 1.05);
+  brain.pace = clamp((0.12 * base + 0.88 * target) / 1.1, 3600, 17000);
 }
 
 export interface BotTurn {

@@ -13,12 +13,17 @@ import { MpAvatar, PlayerName, Sparks, clockText, play, useCountUp } from "./pie
 
 const TITLE = { win: "Victoria", loss: "Derrota", draw: "Empate" } as const;
 
-function reasonText(r: Result): string {
+function reasonText(r: Result, total: number): string {
   if (r.reason === "abandon")
     return r.outcome === "win" ? "Tu rival abandonó la partida." : "Abandonaste la partida.";
   if (r.reason === "forfeit") return r.outcome === "win" ? "Tu rival se rindió." : "Te rendiste.";
   if (r.reason === "time") return "Empate en puntos: decidió el tiempo.";
   if (r.outcome === "draw") return "Mismo puntaje y mismo tiempo.";
+  if (total > 0 && Math.min(r.me.ok + r.me.bad, r.opp.ok + r.opp.bad) < total) {
+    return r.outcome === "win"
+      ? "Victoria asegurada: tu rival ya no podía alcanzarte."
+      : "Duelo decidido: el puntaje de tu rival ya era inalcanzable.";
+  }
   return r.outcome === "win" ? "Mejor puntuación." : "Tu rival puntuó más alto.";
 }
 
@@ -143,7 +148,7 @@ export function MpResult({
             </span>
           ))}
         </h1>
-        <p className="mp-result-reason">{reasonText(result)}</p>
+        <p className="mp-result-reason">{reasonText(result, quiz ? info.total : 0)}</p>
       </header>
 
       <div className="mp-result-board">

@@ -16,6 +16,7 @@ import { SPELLING_BANK } from "@/modules/english/banks/spelling";
 import type { EnglishBank, EnglishExerciseId } from "@/modules/english/types";
 import {
   botAdvance,
+  botPace,
   botProfile,
   botScorePlan,
   newBotBrain,
@@ -25,6 +26,7 @@ import {
 import {
   answer,
   cloneDuel,
+  clinched,
   decideDuel,
   duelView,
   newDuelPlayer,
@@ -792,7 +794,7 @@ async function stepQuiz(
   const them = opp.state as DuelPlayer;
   const botOpp = opp.user_id === null;
   const before = JSON.stringify({ ...me, seen: 0 });
-  const botBefore = botOpp ? JSON.stringify(them) : "";
+  const botBefore = botOpp ? JSON.stringify([them, opp.brain]) : "";
   const prevSeen = me.seen;
 
   const events = await eventsOf(ctx.m.id);
@@ -826,6 +828,7 @@ async function stepQuiz(
     const key = Number(keys[action.idx] ?? -1);
     const correct = action.choice < 0 ? null : action.choice === key;
     const out = answer(me, action.idx, correct, now, total);
+    if (botOpp && out.accepted) botPace(opp.brain as BotBrain, me);
     reply = {
       accepted: out.accepted,
       correct: out.accepted && correct === true,
@@ -866,7 +869,7 @@ async function stepQuiz(
   if (changed || now - prevSeen > 8000) {
     if (!(await saveState(ctx.me, me))) return null;
   }
-  if (botOpp && JSON.stringify(them) !== botBefore) {
+  if (botOpp && JSON.stringify([them, opp.brain]) !== botBefore) {
     await saveState(opp, them, opp.brain);
   }
   for (const s of settled) {
@@ -880,9 +883,9 @@ async function stepQuiz(
 
   const meOver = me.done !== null || me.quit;
   const themOver = theirs.done !== null || theirs.quit;
-  if (me.quit || theirs.quit || (meOver && themOver)) {
-    const a = mySlot === 1 ? me : theirs;
-    const b = mySlot === 1 ? theirs : me;
+  const a = mySlot === 1 ? me : theirs;
+  const b = mySlot === 1 ? theirs : me;
+  if (me.quit || theirs.quit || (meOver && themOver) || clinched(a, b, total)) {
     const d = decideDuel(a, b, total);
     await finalize(ctx, { "1": a, "2": b }, d.winner, abandoned ? "abandon" : d.reason, d.margin);
   }

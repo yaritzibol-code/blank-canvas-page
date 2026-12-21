@@ -1,4 +1,4 @@
-import { MP_RR_PER_DIVISION, MP_DIVISIONS } from "./shared";
+import { MP_RR_PER_DIVISION, MP_DIVISIONS, MP_RUBI_RP } from "./shared";
 
 export interface MpRatingState {
   mmr: number;
@@ -15,6 +15,23 @@ export interface MpRatingChange {
 const K = 48;
 const SCALE = 400;
 const NOVICE_RP = MP_RR_PER_DIVISION * MP_DIVISIONS;
+const PROMO_RR = 10;
+const DEMOTE_RR = 25;
+
+function floorOf(rp: number): number {
+  return rp >= MP_RUBI_RP ? MP_RUBI_RP : Math.floor(rp / MP_RR_PER_DIVISION) * MP_RR_PER_DIVISION;
+}
+
+function guard(before: number, after: number): number {
+  const floor = floorOf(before);
+  if (after < floor) {
+    if (before > floor) return floor;
+    return Math.max(0, Math.min(after, floor - DEMOTE_RR));
+  }
+  const next = floorOf(after);
+  if (next > floor) return Math.max(after, next + PROMO_RR);
+  return after;
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -53,6 +70,6 @@ export function applyResult(
   } else {
     dRr = clamp(Math.round(oppAdj / 2 + conv / 2 + 2), -6, 8);
   }
-  const rp = Math.max(0, me.rp + dRr);
+  const rp = guard(me.rp, Math.max(0, me.rp + dRr));
   return { mmr, rp, dMmr: mmr - me.mmr, dRr: rp - me.rp };
 }
