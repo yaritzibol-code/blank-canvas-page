@@ -17,6 +17,7 @@ import type { EnglishBank, EnglishExerciseId } from "@/modules/english/types";
 import {
   botAdvance,
   botPace,
+  botReplan,
   botProfile,
   botScorePlan,
   newBotBrain,
@@ -27,6 +28,7 @@ import {
   answer,
   cloneDuel,
   clinched,
+  rush,
   decideDuel,
   duelView,
   newDuelPlayer,
@@ -60,6 +62,12 @@ import {
   type MpResultSide,
   type MpScoreView,
   type MpSync,
+  dailyBonus,
+  dayBefore,
+  nextDays,
+  rankedQueue,
+  seasonLabel,
+  seasonOf,
 } from "./shared";
 
 interface DbError {
@@ -147,6 +155,7 @@ interface StoredSide extends MpResultSide {
   rpBefore: number;
   rpAfter: number;
   dRr: number;
+  bonus?: number;
 }
 interface StoredResult {
   winner: 0 | 1 | 2;
@@ -289,16 +298,41 @@ interface RatingRow {
   losses: number;
   draws: number;
   streak: number;
+  season: string | null;
+  last_day: string | null;
+  day_streak: number;
+  bonus_day: string | null;
+}
+
+const RATING_COLS =
+  "mmr,rp,peak_rp,games,wins,losses,draws,streak,season,last_day,day_streak,bonus_day";
+
+function dayStr(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
+}
+
+function today(): string {
+  return diaMx(new Date(Date.now()));
 }
 
 async function ratingOf(userId: string): Promise<RatingRow> {
-  const res = await db
-    .from("mp_ratings")
-    .select("mmr,rp,peak_rp,games,wins,losses,draws,streak")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const read = () => db.from("mp_ratings").select(RATING_COLS).eq("user_id", userId).maybeSingle();
+  let res = await read();
+  if (res.error) fail("El multijugador no está disponible por ahora");
+  const season = seasonOf(today()).id;
+  const found = res.data as Partial<RatingRow> | null;
+  if (found && found.season !== season) {
+    await db.rpc("mp_roll_season", { p_user: userId, p_season: season });
+    res = await read();
+  }
   const r = (res.data ?? {}) as Partial<RatingRow>;
   return {
+    season: r.season ?? null,
+    last_day: dayStr(r.last_day),
+    day_streak: Number(r.day_streak ?? 0),
+    bonus_day: dayStr(r.bonus_day),
     mmr: Number(r.mmr ?? 0),
     rp: Number(r.rp ?? 0),
     peak_rp: Number(r.peak_rp ?? 0),
@@ -647,6 +681,7 @@ async function load(matchId: string, userId: string): Promise<Loaded> {
   const players = (pRes.data ?? []) as PlayerRow[];
   const me = players.find((p) => p.user_id === userId);
   if (!m || !me) fail("Partida no encontrada");
+  m.ranked = m.ranked && rankedQueue(m.queue);
   return { m, me, opp: players.find((p) => p.slot !== me.slot) ?? null };
 }
 
@@ -671,6 +706,7 @@ function resultFor(m: MatchRow, slot: Slot): MpResult | null {
     rpBefore: mine.rpBefore,
     rpAfter: mine.rpAfter,
     dRr: mine.dRr,
+    bonus: mine.bonus ?? 0,
   };
 }
 
@@ -746,6 +782,23 @@ async function finalize(
     ctx.me.slot === 1 ? { "1": ctx.me, "2": ctx.opp! } : { "1": ctx.opp!, "2": ctx.me };
   const ratings: Row[] = [];
   const sides = {} as Record<"1" | "2", StoredSide>;
+  const day = today();
+  const season = seasonOf(day).id;
+  const daily = new Map<string, { last: string | null; days: number; bonus: string | null }>();
+  const humans = [players["1"].user_id, players["2"].user_id].filter((u): u is string => !!u);
+  if (ctx.m.ranked && humans.length) {
+    const res = await db
+      .from("mp_ratings")
+      .select("user_id,last_day,day_streak,bonus_day")
+      .in("user_id", humans);
+    for (const r of (res.data ?? []) as Row[]) {
+      daily.set(String(r["user_id"]), {
+        last: dayStr(r["last_day"]),
+        days: Number(r["day_streak"] ?? 0),
+        bonus: dayStr(r["bonus_day"]),
+      });
+    }
+  }
   for (const key of ["1", "2"] as const) {
     const p = players[key];
     const other = players[key === "1" ? "2" : "1"];
@@ -754,15 +807,24 @@ async function finalize(
     const change = ctx.m.ranked
       ? applyResult({ mmr: p.ident.mmr, rp: p.ident.rp }, other.ident.mmr, outcome, margin)
       : { mmr: p.ident.mmr, rp: p.ident.rp, dMmr: 0, dRr: 0 };
+    const d = p.user_id ? daily.get(p.user_id) : undefined;
+    const bonus =
+      ctx.m.ranked && p.user_id && outcome === 1 && d?.bonus !== day
+        ? dailyBonus(nextDays(d?.last ?? null, d?.days ?? 0, day))
+        : 0;
     sides[key] = {
       ...sideOf(ctx.m.kind, states[key]),
       rpBefore: p.ident.rp,
-      rpAfter: change.rp,
-      dRr: change.dRr,
+      rpAfter: change.rp + bonus,
+      dRr: change.dRr + bonus,
+      bonus,
     };
     if (ctx.m.ranked && p.user_id) {
       ratings.push({
         user: p.user_id,
+        day,
+        season,
+        bonus,
         d_mmr: change.dMmr,
         d_rp: change.dRr,
         outcome: outcome === 1 ? "win" : outcome === 0 ? "loss" : "draw",
@@ -802,7 +864,7 @@ async function stepQuiz(
   const settled: { id: number; outcome: "hit" | "blocked" }[] = [];
   for (const e of events) {
     if (e.to === mySlot && e.from !== mySlot && e.outcome === "pending") {
-      const outcome = receive(me, e.power, now);
+      const outcome = receive(me, e.power, now, total);
       e.outcome = outcome;
       settled.push({ id: e.id, outcome });
     }
@@ -813,7 +875,12 @@ async function stepQuiz(
     if (turn.shielded)
       fresh.push({ from_slot: oppSlot, to_slot: oppSlot, power: "escudo", outcome: "hit" });
     for (const id of turn.fired) {
-      fresh.push({ from_slot: oppSlot, to_slot: mySlot, power: id, outcome: receive(me, id, now) });
+      fresh.push({
+        from_slot: oppSlot,
+        to_slot: mySlot,
+        power: id,
+        outcome: receive(me, id, now, total),
+      });
     }
   }
 
@@ -839,12 +906,10 @@ async function stepQuiz(
     if (action.power === "escudo") {
       fresh.push({ from_slot: mySlot, to_slot: mySlot, power: "escudo", outcome: "hit" });
     } else if (botOpp) {
-      fresh.push({
-        from_slot: mySlot,
-        to_slot: oppSlot,
-        power: action.power,
-        outcome: receive(them, action.power, now),
-      });
+      const idxBefore = them.idx;
+      const outcome = receive(them, action.power, now, total);
+      if (them.idx !== idxBefore) botReplan(them, opp.brain as BotBrain, true);
+      fresh.push({ from_slot: mySlot, to_slot: oppSlot, power: action.power, outcome });
     } else {
       fresh.push({ from_slot: mySlot, to_slot: oppSlot, power: action.power, outcome: "pending" });
     }
@@ -862,6 +927,10 @@ async function stepQuiz(
       theirs.quit = true;
       abandoned = true;
     }
+  }
+  if (theirs.done !== null && !theirs.quit) rush(me, now);
+  if (botOpp && me.done !== null && !me.quit && rush(them, now)) {
+    botReplan(them, opp.brain as BotBrain, false);
   }
   me.seen = now;
 
@@ -1087,6 +1156,7 @@ async function ladder(): Promise<Ranked[]> {
     db
       .from("mp_ratings")
       .select("user_id,rp,mmr,games,wins,streak")
+      .eq("season", seasonOf(today()).id)
       .gt("games", 0)
       .order("rp", { ascending: false })
       .order("mmr", { ascending: false })
@@ -1143,6 +1213,7 @@ export async function leaderboard(
     total: rows.length,
     miPosicion: idx >= 0 ? idx + 1 : null,
     esAdmin: isAdmin,
+    season: seasonOf(today()),
   };
 }
 
@@ -1185,6 +1256,7 @@ async function historyOf(userId: string): Promise<MpHistoryRow[]> {
   for (const r of rows) {
     const m = r["mp_matches"] as unknown as MatchRow & { finished_at: string | null };
     const slot = Number(r["slot"]) as Slot;
+    m.ranked = m.ranked && rankedQueue(m.queue);
     const res = resultFor(m, slot);
     if (!res) continue;
     const fmt = (s: MpResultSide) => (m.kind === "quiz" ? `${s.ok}` : `${s.score ?? 0}`);
@@ -1214,13 +1286,22 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
       active = null;
     }
   }
-  const [rating, ids, rows, today, history] = await Promise.all([
-    ratingOf(userId),
+  const rating = await ratingOf(userId);
+  const [ids, rows, played, history, past] = await Promise.all([
     identitiesOf([userId]),
     ladder(),
     paid ? Promise.resolve(0) : duelsToday(userId),
     historyOf(userId),
+    db
+      .from("mp_seasons")
+      .select("season,peak_rp")
+      .eq("user_id", userId)
+      .order("season", { ascending: false })
+      .limit(1),
   ]);
+  const day = today();
+  const alive = rating.last_day === day || rating.last_day === dayBefore(day);
+  const lastRow = ((past.data ?? []) as Row[])[0];
   const ident = toIdent(ids.get(userId)!, rating.mmr, rating.rp);
   const fotos = await signAvatars([ident.avatar]);
   const idx = rows.findIndex((r) => r.user_id === userId);
@@ -1236,9 +1317,19 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
     players: rows.length,
     activeMatch: active,
     paid,
-    duelsToday: today,
+    duelsToday: played,
     dailyLimit: paid ? null : MP_BASICA_DUELS_PER_DAY,
     me: publicIdent(ident, fotos),
     history,
+    season: seasonOf(day),
+    daily: {
+      available: rating.bonus_day !== day,
+      bonus: dailyBonus(nextDays(rating.last_day, rating.day_streak, day)),
+      days: alive ? rating.day_streak : 0,
+      resetAt: Date.parse(`${day}T00:00:00-06:00`) + 86400000,
+    },
+    last: lastRow
+      ? { label: seasonLabel(String(lastRow["season"])), rp: Number(lastRow["peak_rp"] ?? 0) }
+      : null,
   };
 }

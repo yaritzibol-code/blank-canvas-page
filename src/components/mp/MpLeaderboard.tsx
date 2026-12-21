@@ -84,14 +84,17 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
           <RankEmblem rp={1500} size={compact ? 64 : 96} />
         </span>
         <div>
-          <p className="mp-eyebrow">CLASIFICACIÓN · MULTIJUGADOR</p>
+          <p className="mp-eyebrow">
+            CLASIFICACIÓN · MULTIJUGADOR
+            {data ? ` · TEMPORADA ${data.season.label.toUpperCase()}` : ""}
+          </p>
           <h2>{compact ? "Top de la arena" : "Los mejores de la arena"}</h2>
           {!compact && (
             <p>
               Ranked 1 contra 1. Cada victoria suma RR; cada rango pide 100 RR por división, de
               Hierro a Rubí.
               {data
-                ? ` ${data.total} ${data.total === 1 ? "piloto clasificado" : "pilotos clasificados"}.`
+                ? ` ${data.total} ${data.total === 1 ? "piloto clasificado" : "pilotos clasificados"} esta temporada, que cierra en ${Math.max(0, Math.ceil((data.season.endsAt - Date.now()) / 86400000))} días.`
                 : ""}
             </p>
           )}

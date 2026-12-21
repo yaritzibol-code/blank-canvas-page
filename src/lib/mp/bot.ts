@@ -43,17 +43,24 @@ function think(bot: DuelPlayer, brain: BotBrain): number {
     if (draw(brain) < 0.22) return bot.lim + 1000;
     return 1900 + draw(brain) * (bot.lim - 2300);
   }
+  if (bot.lim <= 9000) {
+    if (draw(brain) < 0.1) return bot.lim + 1000;
+    return 2300 + draw(brain) * (bot.lim - 3000);
+  }
   if (draw(brain) < 0.025) return bot.lim + 1000;
   let base = brain.pace * Math.exp(normal(brain) * 0.45);
   if (bot.vis.some((v) => v.until > bot.qs)) base *= 1.25;
+  if (bot.vis.some((v) => v.id === "tormenta" && v.until > bot.qs)) base *= 1.15;
   return clamp(base, 2400, bot.lim - 600);
 }
 
 function chance(bot: DuelPlayer, brain: BotBrain): number {
   let p = brain.acc;
   if (bot.fx === "falla") p *= 0.62;
+  else if (bot.fx === "descompresion") p *= 0.78;
   else if (bot.fx === "combustible") p *= 0.9;
-  if (bot.vis.some((v) => v.until > bot.qs)) p *= 0.9;
+  if (bot.vis.some((v) => v.id === "tormenta" && v.until > bot.qs)) p *= 0.82;
+  else if (bot.vis.some((v) => v.until > bot.qs)) p *= 0.9;
   return p;
 }
 
@@ -70,6 +77,12 @@ export function newBotBrain(seed: number, mmr: number, bot: DuelPlayer): BotBrai
   brain.k = 0.8 + draw(brain) * 0.34;
   brain.next = bot.qs + think(bot, brain);
   return brain;
+}
+
+export function botReplan(bot: DuelPlayer, brain: BotBrain, fresh: boolean): void {
+  if (bot.done !== null || bot.quit) return;
+  if (fresh) brain.next = bot.qs + think(bot, brain);
+  else brain.next = Math.min(brain.next, bot.qs + bot.lim - 500 - draw(brain) * 1500);
 }
 
 export function botPace(brain: BotBrain, rival: DuelPlayer): void {

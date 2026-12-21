@@ -5,7 +5,17 @@ import type { MpAnswerReply, MpHome, MpLeaderboard, MpMatchInfo, MpSync } from "
 
 const id = z.string().uuid();
 const queue = z.string().regex(/^(aon|quiz:(ciaac|linea|ingles):(30|100|full))$/);
-const power = z.enum(["niebla", "turbulencia", "escudo", "combustible", "falla"]);
+const power = z.enum([
+  "niebla",
+  "turbulencia",
+  "escudo",
+  "combustible",
+  "falla",
+  "tormenta",
+  "descompresion",
+  "cizalladura",
+  "derribo",
+]);
 
 interface Ctx {
   supabase: unknown;

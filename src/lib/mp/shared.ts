@@ -122,13 +122,17 @@ export const MP_BANKS: { id: MpBank; label: string; detail: string; full: number
 export const MP_SIZES: { id: MpSize; label: string; detail: string }[] = [
   { id: "30", label: "30", detail: "Duelo rápido" },
   { id: "100", label: "100", detail: "Resistencia" },
-  { id: "full", label: "Completo", detail: "Examen entero" },
+  { id: "full", label: "Completo", detail: "Amistoso · sin RR" },
 ];
 
 export const MP_AON_QUEUE = "aon";
 
 export function quizQueueKey(bank: MpBank, size: MpSize): string {
   return `quiz:${bank}:${size}`;
+}
+
+export function rankedQueue(key: string): boolean {
+  return !key.endsWith(":full");
 }
 
 export function queueDef(key: string): MpQueueDef | null {
@@ -158,7 +162,16 @@ export function queueDef(key: string): MpQueueDef | null {
   };
 }
 
-export type MpPowerId = "niebla" | "turbulencia" | "escudo" | "combustible" | "falla";
+export type MpPowerId =
+  | "niebla"
+  | "turbulencia"
+  | "escudo"
+  | "combustible"
+  | "falla"
+  | "tormenta"
+  | "descompresion"
+  | "cizalladura"
+  | "derribo";
 
 export interface MpPowerDef {
   id: MpPowerId;
@@ -166,7 +179,8 @@ export interface MpPowerDef {
   call: string;
   detail: string;
   streak: number;
-  type: "visual" | "timer" | "shield";
+  type: "visual" | "timer" | "shield" | "strike" | "down";
+  big: boolean;
   durationMs: number;
   questions: number;
   limitMs: number;
@@ -176,6 +190,7 @@ export interface MpPowerDef {
 export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
   niebla: {
     id: "niebla",
+    big: false,
     label: "Niebla",
     call: "IMC",
     detail: "Cubre la pantalla del rival con niebla durante 8 s.",
@@ -188,6 +203,7 @@ export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
   },
   turbulencia: {
     id: "turbulencia",
+    big: false,
     label: "Turbulencia",
     call: "SEVERA",
     detail: "Sacude la pantalla del rival y le baraja las opciones durante 8 s.",
@@ -200,6 +216,7 @@ export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
   },
   escudo: {
     id: "escudo",
+    big: false,
     label: "Escudo",
     call: "ANTI-ICE",
     detail: "Bloquea el siguiente powerup que te envíen.",
@@ -212,6 +229,7 @@ export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
   },
   combustible: {
     id: "combustible",
+    big: false,
     label: "Combustible mínimo",
     call: "BINGO FUEL",
     detail: "Las siguientes 2 preguntas del rival corren con la mitad del tiempo.",
@@ -224,6 +242,7 @@ export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
   },
   falla: {
     id: "falla",
+    big: false,
     label: "Falla de motor",
     call: "MAYDAY",
     detail: "El rival tiene 5 s para su siguiente pregunta o cuenta como incorrecta.",
@@ -234,6 +253,59 @@ export const MP_POWERS: Record<MpPowerId, MpPowerDef> = {
     limitMs: 5000,
     color: "#ff5d7e",
   },
+  tormenta: {
+    id: "tormenta",
+    big: true,
+    label: "Tormenta eléctrica",
+    call: "CUMULONIMBUS",
+    detail: "Niebla, sacudidas, opciones barajadas y relámpagos sobre el rival durante 12 s.",
+    streak: 12,
+    type: "visual",
+    durationMs: 12000,
+    questions: 0,
+    limitMs: 0,
+    color: "#b79bff",
+  },
+  descompresion: {
+    id: "descompresion",
+    big: true,
+    label: "Descompresión",
+    call: "MÁSCARAS",
+    detail: "Las siguientes 3 preguntas del rival corren con solo 8 s.",
+    streak: 15,
+    type: "timer",
+    durationMs: 0,
+    questions: 3,
+    limitMs: 8000,
+    color: "#ff9d4d",
+  },
+  cizalladura: {
+    id: "cizalladura",
+    big: true,
+    label: "Cizalladura",
+    call: "WINDSHEAR",
+    detail:
+      "Le tira al rival la pregunta que tiene en pantalla: cuenta como incorrecta y pierde su racha.",
+    streak: 20,
+    type: "strike",
+    durationMs: 0,
+    questions: 0,
+    limitMs: 0,
+    color: "#4fe3ff",
+  },
+  derribo: {
+    id: "derribo",
+    big: true,
+    label: "Derribo",
+    call: "DERRIBADO",
+    detail: "Saca al rival del duelo: se queda con sus aciertos y tú sigues sumando.",
+    streak: 25,
+    type: "down",
+    durationMs: 0,
+    questions: 0,
+    limitMs: 0,
+    color: "#f5c451",
+  },
 };
 
 export const MP_POWER_LADDER: MpPowerId[] = [
@@ -242,8 +314,67 @@ export const MP_POWER_LADDER: MpPowerId[] = [
   "escudo",
   "combustible",
   "falla",
+  "tormenta",
+  "descompresion",
+  "cizalladura",
+  "derribo",
 ];
-export const MP_LADDER_TOP = 10;
+export const MP_LADDER_TOP = 25;
+export const MP_RUSH_MS = 15000;
+export const MP_DAILY_BONUS = 10;
+export const MP_DAILY_STEP = 2;
+export const MP_DAILY_CAP = 5;
+
+export function dailyBonus(days: number): number {
+  return MP_DAILY_BONUS + MP_DAILY_STEP * Math.min(MP_DAILY_CAP, Math.max(0, days - 1));
+}
+
+export function dayBefore(day: string): string {
+  return new Date(Date.parse(`${day}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+}
+
+export function nextDays(lastDay: string | null, days: number, today: string): number {
+  if (lastDay === today) return Math.max(1, days);
+  if (lastDay === dayBefore(today)) return days + 1;
+  return 1;
+}
+
+const MONTHS = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+export interface MpSeason {
+  id: string;
+  label: string;
+  endsAt: number;
+}
+
+export function seasonOf(day: string): MpSeason {
+  const y = Number(day.slice(0, 4));
+  const m = Number(day.slice(5, 7));
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  return {
+    id: day.slice(0, 7),
+    label: `${MONTHS[m - 1] ?? ""} ${y}`,
+    endsAt: Date.parse(`${ny}-${String(nm).padStart(2, "0")}-01T00:00:00-06:00`),
+  };
+}
+
+export function seasonLabel(id: string): string {
+  return seasonOf(`${id}-01`).label;
+}
 export const MP_INVENTORY = 3;
 export const MP_QUESTION_MS = 30000;
 export const MP_GRACE_MS = 2500;
@@ -302,6 +433,8 @@ export interface MpDuelView {
   vis: { id: MpPowerId; until: number }[];
   pending: MpPowerId[];
   done: boolean;
+  rush: boolean;
+  ko: boolean;
   log: string;
 }
 
@@ -336,6 +469,7 @@ export interface MpResult {
   rpBefore: number;
   rpAfter: number;
   dRr: number;
+  bonus: number;
 }
 
 export interface MpSync {
@@ -385,6 +519,9 @@ export interface MpHome {
   dailyLimit: number | null;
   me: MpIdentity;
   history: MpHistoryRow[];
+  season: MpSeason;
+  daily: { available: boolean; bonus: number; days: number; resetAt: number };
+  last: { label: string; rp: number } | null;
 }
 
 export interface MpLeaderRow {
@@ -407,6 +544,7 @@ export interface MpLeaderboard {
   total: number;
   miPosicion: number | null;
   esAdmin: boolean;
+  season: MpSeason;
 }
 
 export function winRate(wins: number, games: number): number {

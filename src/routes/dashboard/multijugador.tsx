@@ -2,8 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
+  CalendarCheck,
   Exam,
   Fire,
+  Gift,
   Key,
   LockSimple,
   PuzzlePiece,
@@ -20,6 +22,9 @@ import {
   MP_AON_QUEUE,
   MP_BANKS,
   MP_BASICA_DUELS_PER_DAY,
+  MP_DAILY_CAP,
+  dailyBonus,
+  rankedQueue,
   MP_POWER_LADDER,
   MP_POWERS,
   MP_RR_PER_DIVISION,
@@ -61,6 +66,18 @@ function ago(iso: string): string {
   const h = Math.floor(min / 60);
   if (h < 24) return `hace ${h} h`;
   return `hace ${Math.floor(h / 24)} d`;
+}
+
+function untilText(ms: number): string {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return `${h} h ${min % 60} min`;
+}
+
+function daysLeft(endsAt: number): string {
+  const d = Math.max(0, Math.ceil((endsAt - Date.now()) / 86400000));
+  return d <= 1 ? "termina hoy" : `termina en ${d} días`;
 }
 
 function MultijugadorPage() {
@@ -218,6 +235,59 @@ function MultijugadorPage() {
           )}
         </section>
 
+        {home && (
+          <section className="mp-daily" data-state={home.daily.available ? "ready" : "done"}>
+            <span className="mp-daily-icon">
+              <Gift size={26} weight="duotone" />
+            </span>
+            <div>
+              <p className="mp-eyebrow">PRIMERA VICTORIA DEL DÍA</p>
+              <strong>
+                {home.daily.available ? `+${home.daily.bonus} RR extra` : "Bono de hoy cobrado"}
+              </strong>
+              <small>
+                {home.daily.available
+                  ? home.daily.days > 0
+                    ? `Llevas ${home.daily.days} ${home.daily.days === 1 ? "día" : "días"} seguidos. Gana hoy una ranked y no pierdas la racha.`
+                    : "Gana una ranked hoy. Si juegas días seguidos, el bono sube hasta +20 RR."
+                  : `Vuelve en ${untilText(home.daily.resetAt - Date.now())}: mañana vale +${dailyBonus(home.daily.days + 1)} RR.`}
+              </small>
+              <ol className="mp-daily-days" aria-label={`Racha de ${home.daily.days} días`}>
+                {Array.from({ length: MP_DAILY_CAP + 1 }, (_, i) => (
+                  <li
+                    key={i}
+                    className={
+                      i < home.daily.days
+                        ? "is-on"
+                        : home.daily.available && i === Math.min(home.daily.days, MP_DAILY_CAP)
+                          ? "is-next"
+                          : ""
+                    }
+                  >
+                    +{dailyBonus(i + 1)}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
+
+        {home && (
+          <p className="mp-season">
+            <CalendarCheck size={16} weight="duotone" />
+            <span>
+              <strong>Temporada {home.season.label}</strong> · {daysLeft(home.season.endsAt)}. Al
+              cerrar, tu RR baja 35% y arrancas de nuevo.
+              {home.last && (
+                <>
+                  {" "}
+                  La pasada cerraste con pico en <b>{rankFromRp(home.last.rp).label}</b>.
+                </>
+              )}
+            </span>
+          </p>
+        )}
+
         <ol className="mp-tiers" aria-label="Rangos">
           {MP_TIERS.map((t, i) => (
             <li
@@ -334,7 +404,7 @@ function MultijugadorPage() {
               <span>
                 <strong>Buscar rival</strong>
                 <small>
-                  RANKED · {def?.title} ·{" "}
+                  {rankedQueue(queue) ? "RANKED" : "AMISTOSO · SIN RR"} · {def?.title} ·{" "}
                   {def?.kind === "quiz" ? `${def.total} preguntas` : "ejercicio al azar"}
                 </small>
               </span>
@@ -401,13 +471,19 @@ function MultijugadorPage() {
         </section>
 
         <section className="mp-panel mp-powers">
-          <p className="mp-eyebrow">POWERUPS · SE GANAN POR RACHA EN CUESTIONARIOS</p>
+          <p className="mp-eyebrow">
+            RACHAS · MIENTRAS NO FALLES, SUBES. SI FALLAS, VUELVES A CERO
+          </p>
           <ul>
             {MP_POWER_LADDER.map((id, i) => {
               const p = MP_POWERS[id];
               const Glyph = POWER_ICON[id];
               return (
-                <li key={id} style={{ ["--mp-power" as string]: p.color, ["--i" as string]: i }}>
+                <li
+                  key={id}
+                  className={p.big ? "is-big" : undefined}
+                  style={{ ["--mp-power" as string]: p.color, ["--i" as string]: i }}
+                >
                   <span>
                     <Glyph size={26} weight="duotone" />
                   </span>
