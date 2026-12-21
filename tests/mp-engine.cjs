@@ -1,0 +1,274 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { createRequire } = require("node:module");
+const root = path.resolve(__dirname, "..");
+const esbuild = process.env.FP_TEST_ESBUILD
+  ? require(process.env.FP_TEST_ESBUILD)
+  : createRequire(require.resolve("vite/package.json"))("esbuild");
+
+(async () => {
+  const bundled = await esbuild.build({
+    stdin: {
+      contents: `
+        export * from "@/lib/mp/shared";
+        export * from "@/lib/mp/rating";
+        export * from "@/lib/mp/duel";
+        export * from "@/lib/mp/bot";
+      `,
+      resolveDir: root,
+      loader: "ts",
+    },
+    tsconfig: path.join(root, "tsconfig.json"),
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "cjs",
+    plugins: [
+      {
+        name: "solo-puro",
+        setup(b) {
+          b.onResolve(
+            { filter: /client\.server|auth-middleware|@tanstack|^react$|supabase-js/ },
+            (a) => {
+              throw new Error(`Import no puro: ${a.path} (desde ${a.importer})`);
+            },
+          );
+        },
+      },
+    ],
+  });
+  const mod = { exports: {} };
+  new Function("module", "exports", "require", bundled.outputFiles[0].text)(
+    mod,
+    mod.exports,
+    require,
+  );
+  const m = mod.exports;
+
+  assert.equal(m.MP_RUBI_RP, 1500);
+  assert.equal(m.rankFromRp(0).label, "Hierro 1");
+  assert.equal(m.rankFromRp(99).rr, 99);
+  assert.equal(m.rankFromRp(100).label, "Hierro 2");
+  assert.equal(m.rankFromRp(300).label, "Bronce 1");
+  assert.equal(m.rankFromRp(1499).label, "Diamante 3");
+  assert.equal(m.rankFromRp(1500).label, "Rubí");
+  assert.equal(m.rankFromRp(1742).rr, 242);
+  assert.equal(m.queueDef("quiz:ciaac:full").total, 310);
+  assert.equal(m.queueDef("quiz:ingles:full"), null);
+  assert.equal(m.queueDef("quiz:linea:30").total, 30);
+  assert.equal(m.queueDef("aon").kind, "score");
+  assert.equal(m.queueDef("quiz:x:30"), null);
+
+  const promo = m.applyResult({ mmr: 795, rp: 795 }, 795, 1);
+  assert.ok(promo.rp >= 810, `ascenso con colchón ${promo.rp}`);
+  const held = m.applyResult({ mmr: 805, rp: 805 }, 805, 0);
+  assert.equal(held.rp, 800);
+  const dropped = m.applyResult({ mmr: 800, rp: 800 }, 800, 0);
+  assert.ok(dropped.rp <= 775 && dropped.rp >= 760, `descenso ${dropped.rp}`);
+  const rubi = m.applyResult({ mmr: 1700, rp: 1700 }, 1700, 0);
+  assert.ok(rubi.rp < 1700 && rubi.rp > 1660);
+  {
+    const fin = m.newDuelPlayer(0);
+    const run = m.newDuelPlayer(0);
+    for (let i = 0; i < 10; i++) m.answer(fin, i, i < 7, fin.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), false);
+    for (let i = 0; i < 3; i++) m.answer(run, i, false, run.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), false);
+    m.answer(run, 3, false, run.qs + 1000, 10);
+    assert.equal(m.clinched(fin, run, 10), true);
+    const ahead = m.newDuelPlayer(0);
+    for (let i = 0; i < 8; i++) m.answer(ahead, i, true, ahead.qs + 1000, 10);
+    assert.equal(m.clinched(fin, ahead, 10), true);
+    assert.equal(m.clinched(ahead, run, 10), false);
+  }
+  {
+    const rival = m.newDuelPlayer(0);
+    const bot = m.newDuelPlayer(0);
+    const brain = m.newBotBrain(7, 0, bot);
+    const slow = brain.pace;
+    for (let i = 0; i < 6; i++) m.answer(rival, i, true, rival.qs + 5000, 30);
+    m.botPace(brain, rival);
+    assert.ok(brain.pace < slow && brain.pace >= 3600 && brain.pace < 8000, `ritmo ${brain.pace}`);
+  }
+
+  const start = m.applyResult({ mmr: 0, rp: 0 }, 0, 1);
+  assert.ok(start.dRr >= 18 && start.dRr <= 26, `primera victoria ${start.dRr}`);
+  assert.ok(start.dMmr > 0);
+  const lost = m.applyResult({ mmr: 0, rp: 0 }, 0, 0);
+  assert.equal(lost.rp, 0);
+  assert.equal(lost.mmr, 0);
+  const upset = m.applyResult({ mmr: 600, rp: 600 }, 1000, 1);
+  const routine = m.applyResult({ mmr: 600, rp: 600 }, 300, 1);
+  assert.ok(upset.dRr > routine.dRr);
+  assert.ok(upset.dMmr > routine.dMmr);
+  const fall = m.applyResult({ mmr: 900, rp: 900 }, 500, 0);
+  const expectedLoss = m.applyResult({ mmr: 900, rp: 900 }, 1300, 0);
+  assert.ok(fall.dRr < expectedLoss.dRr);
+  for (const mmr of [0, 200, 800, 1500, 2200]) {
+    for (const opp of [0, 400, 1200, 2000]) {
+      for (const o of [1, 0, 0.5]) {
+        const r = m.applyResult({ mmr, rp: mmr }, opp, o, 0.5);
+        assert.ok(r.mmr >= 0 && r.rp >= 0);
+        if (o === 1) assert.ok(r.dRr >= 10 && r.dRr <= 40);
+        if (o === 0) assert.ok(r.dRr <= 0 && r.dRr >= -32);
+      }
+    }
+  }
+
+  function climb(winRate, games, seed) {
+    let s = seed;
+    const rnd = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    let me = { mmr: 0, rp: 0 };
+    for (let i = 0; i < games; i++) {
+      const r = m.applyResult(me, me.mmr, rnd() < winRate ? 1 : 0, 0.2);
+      me = { mmr: r.mmr, rp: r.rp };
+    }
+    return me;
+  }
+  const casual = climb(0.5, 200, 7);
+  const strong = climb(0.65, 200, 7);
+  const weak = climb(0.35, 200, 7);
+  assert.ok(strong.rp > casual.rp && casual.rp > weak.rp, "el ranking ordena por habilidad");
+  assert.ok(strong.rp >= m.MP_RUBI_RP * 0.6, `fuerte llega alto: ${strong.rp}`);
+  assert.ok(casual.rp < m.MP_RUBI_RP, `50% no llega a Rubí: ${casual.rp}`);
+  assert.ok(Math.abs(casual.rp - casual.mmr) < 200, "RR converge al MMR");
+
+  const T0 = 1_000_000;
+  const total = 12;
+  const p = m.newDuelPlayer(T0);
+  let t = T0;
+  const earned = [];
+  for (let i = 0; i < 10; i++) {
+    t += 4000;
+    const r = m.answer(p, i, true, t, total);
+    assert.ok(r.accepted);
+    if (r.earned) earned.push([i + 1, r.earned]);
+  }
+  assert.deepEqual(earned, [
+    [3, "niebla"],
+    [5, "turbulencia"],
+    [6, "escudo"],
+    [8, "combustible"],
+    [10, "falla"],
+  ]);
+  assert.equal(p.inv.length, 3);
+  assert.deepEqual(p.inv, ["escudo", "combustible", "falla"]);
+  assert.equal(p.ladder, 0);
+  assert.equal(p.streak, 10);
+  assert.equal(m.answer(p, 3, true, t + 100, total).accepted, false);
+
+  const q = m.newDuelPlayer(T0);
+  assert.equal(m.receive(q, "falla", T0 + 1000), "hit");
+  assert.equal(q.lim, m.MP_QUESTION_MS);
+  m.answer(q, 0, true, T0 + 2000, total);
+  assert.equal(q.lim, 5000);
+  assert.equal(q.fx, "falla");
+  m.settle(q, T0 + 2000 + 5000 + 1000, total);
+  assert.equal(q.idx, 1, "dentro de la gracia no se agota");
+  m.settle(q, T0 + 2000 + 5000 + m.MP_GRACE_MS + 1, total);
+  assert.equal(q.idx, 2);
+  assert.equal(q.bad, 1);
+  assert.equal(q.log, "1t");
+  assert.equal(q.lim, m.MP_QUESTION_MS);
+  assert.equal(q.qs, T0 + 2000 + 5000);
+
+  const c = m.newDuelPlayer(T0);
+  m.receive(c, "combustible", T0);
+  m.answer(c, 0, false, T0 + 1000, total);
+  assert.equal(c.lim, 15000);
+  m.answer(c, 1, true, T0 + 3000, total);
+  assert.equal(c.lim, 15000);
+  m.answer(c, 2, true, T0 + 5000, total);
+  assert.equal(c.lim, m.MP_QUESTION_MS);
+
+  const s = m.newDuelPlayer(T0);
+  s.inv.push("escudo");
+  assert.ok(m.spend(s, "escudo"));
+  assert.equal(m.spend(s, "escudo"), false);
+  assert.equal(m.receive(s, "falla", T0), "blocked");
+  assert.equal(s.queue.length, 0);
+  assert.equal(m.receive(s, "niebla", T0), "hit");
+  assert.equal(m.duelView(s, T0 + 100).vis.length, 1);
+  assert.equal(m.duelView(s, T0 + 9000).vis.length, 0);
+
+  const gone = m.newDuelPlayer(T0);
+  m.settle(gone, T0 + 3 * (m.MP_QUESTION_MS + 10) + m.MP_GRACE_MS, 3);
+  assert.ok(gone.done !== null);
+  assert.equal(gone.bad, 3);
+
+  const a = m.newDuelPlayer(T0);
+  const b = m.newDuelPlayer(T0);
+  a.ok = 8;
+  b.ok = 6;
+  assert.equal(m.decideDuel(a, b, 10).winner, 1);
+  b.ok = 8;
+  a.ms = 5000;
+  b.ms = 4000;
+  assert.deepEqual(m.decideDuel(a, b, 10), { winner: 2, reason: "time", margin: 0 });
+  b.ms = 5000;
+  assert.equal(m.decideDuel(a, b, 10).winner, 0);
+  b.quit = true;
+  assert.equal(m.decideDuel(a, b, 10).reason, "forfeit");
+
+  function runBot(mmr, seed, n, stepMs) {
+    const bot = m.newDuelPlayer(T0);
+    const brain = m.newBotBrain(seed, mmr, bot);
+    let now = T0;
+    let fired = 0;
+    let guard = 100000;
+    while (bot.done === null && guard-- > 0) {
+      now += stepMs;
+      fired += m.botAdvance(bot, brain, now, n).fired.length;
+    }
+    return { bot, fired, elapsed: now - T0 };
+  }
+  const low = runBot(0, 11, 300, 1000);
+  const high = runBot(1500, 11, 300, 1000);
+  assert.equal(low.bot.ok + low.bot.bad, 300);
+  const lowAcc = low.bot.ok / 300;
+  const highAcc = high.bot.ok / 300;
+  assert.ok(lowAcc > 0.3 && lowAcc < 0.52, `bot bajo ${lowAcc}`);
+  assert.ok(highAcc > 0.78 && highAcc < 0.95, `bot alto ${highAcc}`);
+  assert.ok(high.elapsed < low.elapsed);
+  assert.ok(high.fired > 0, "el bot usa powerups");
+  const perQ = low.elapsed / 300;
+  assert.ok(perQ > 6000 && perQ < 24000, `ritmo humano ${perQ}`);
+
+  const oneShot = runBot(700, 99, 30, 1000);
+  const coarse = runBot(700, 99, 30, 7000);
+  assert.equal(oneShot.bot.log, coarse.bot.log, "la simulación no depende del ritmo de sondeo");
+
+  let fails = 0;
+  for (let i = 0; i < 400; i++) {
+    const fresh = m.newDuelPlayer(T0);
+    const br = m.newBotBrain(1000 + i, 800, fresh);
+    m.receive(fresh, "falla", T0);
+    m.botAdvance(fresh, br, T0 + 200000, 2);
+    if (fresh.log[1] !== "1") fails++;
+  }
+  assert.ok(fails > 150 && fails < 330, `la falla de motor afecta al bot: ${fails}/400`);
+
+  const plan = m.botScorePlan(3, 600, T0, 90);
+  assert.ok(plan.score >= 8 && plan.score <= 99);
+  assert.ok(plan.finishAt > T0 + 80000);
+  let lowSum = 0;
+  let highSum = 0;
+  for (let i = 0; i < 200; i++) {
+    lowSum += m.botScorePlan(i, 0, T0, 90).score;
+    highSum += m.botScorePlan(i, 1500, T0, 90).score;
+  }
+  assert.ok(highSum / 200 > lowSum / 200 + 25);
+
+  const prof = m.botProfile(42, 500, 480);
+  assert.match(prof.callsign, /^\S+ \S+ #\d{4}$/u);
+  assert.ok(Math.abs(prof.rp - 480) <= 70);
+  assert.notEqual(m.botProfile(42, 500, 480, 1).callsign, prof.callsign);
+
+  console.log("mp-engine: OK");
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

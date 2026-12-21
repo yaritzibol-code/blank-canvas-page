@@ -421,7 +421,18 @@ export function Globe({
             <span>
               <small>{d.code}</small>
               <strong>{d.name}</strong>
-              <em>{["◆ 68% / 100%", "◆ 76 / 80", "◆ 68 / 75", "◆ 40% / 107", "◆ #12 / 148"][i]}</em>
+              <em>
+                {
+                  [
+                    "◆ 68% / 100%",
+                    "◆ 76 / 80",
+                    "◆ 68 / 75",
+                    "◆ 40% / 107",
+                    "◆ #12 / 148",
+                    "◆ RANKED 1v1",
+                  ][i]
+                }
+              </em>
             </span>
           </button>
         ))}

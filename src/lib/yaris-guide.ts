@@ -665,7 +665,7 @@ export const GUIDES: Guide[] = [
     label: "El Director (inicio)",
     area: "Inicio",
     answer:
-      "El <b>Director</b> es tu pantalla de inicio: un globo con 5 destinos (Aprendizaje, Cuestionarios, Aptitudes, Biblioteca y Comunidad). Eliges un destino, ves sus secciones y entras. Para regresar desde cualquier lado, toca <b>HUB</b> arriba a la izquierda o la tecla <b>ESC</b>.",
+      "El <b>Director</b> es tu pantalla de inicio: un globo con 6 destinos (Aprendizaje, Cuestionarios, Aptitudes, Biblioteca, Comunidad y Multijugador). Eliges un destino, ves sus secciones y entras. Para regresar desde cualquier lado, toca <b>HUB</b> arriba a la izquierda o la tecla <b>ESC</b>.",
     keywords: [
       "inicio",
       "director",
@@ -682,7 +682,7 @@ export const GUIDES: Guide[] = [
       {
         path: "/dashboard",
         target: [".fd-destinations"],
-        title: "Tus 5 destinos",
+        title: "Tus 6 destinos",
         text: "Cada boleto es un módulo. Toca uno y el globo vuela hacia allá.",
       },
       {

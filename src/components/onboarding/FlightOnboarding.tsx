@@ -40,6 +40,7 @@ import {
   SealCheck,
   Sparkle,
   Target,
+  Sword,
   Trophy,
   XCircle,
 } from "@phosphor-icons/react";
@@ -61,14 +62,14 @@ const STEPS = [
   { id: "pase", label: "Tu pase" },
   { id: "destino", label: "Tu meta" },
   { id: "como-funciona", label: "Cómo funciona" },
-  { id: "destinos", label: "Los 5 destinos" },
+  { id: "destinos", label: "Los 6 destinos" },
   { id: "pruebalo", label: "Pruébalo" },
   { id: "estilo", label: "Tu estilo" },
   { id: "avisos", label: "Avisos" },
   { id: "listo", label: "¡Listo!" },
 ] as const;
 
-const DEST_ICONS = [GraduationCap, Target, Brain, Books, Trophy];
+const DEST_ICONS = [GraduationCap, Target, Brain, Books, Trophy, Sword];
 /** Lo que hay en cada destino, dicho como se lo dirías a un amigo. */
 const DEST_PLAIN: Record<string, string> = {
   LAX: "Aquí ESTUDIAS. Lecciones paso a paso, tarjetas de repaso y clases en video.",
@@ -76,6 +77,7 @@ const DEST_PLAIN: Record<string, string> = {
   BOG: "Aquí ENTRENAS. Inglés por voz (RTARI) y las pruebas de aptitud: COMPASS y AON.",
   MIA: "Aquí CONSULTAS. Todos los manuales y documentos oficiales.",
   GRU: "Aquí COMPITES. El ranking con otros pilotos. Estudiar te sube.",
+  JFK: "Aquí RETAS. Duelos 1 contra 1 con otros pilotos para subir de rango.",
 };
 
 const HOW = [
@@ -706,19 +708,19 @@ function DestinationsStep({
       <motion.p className="ob-eyebrow" variants={RISE}>
         TU MAPA
       </motion.p>
-      <motion.h2 variants={RISE}>Todo vive en 5 destinos.</motion.h2>
+      <motion.h2 variants={RISE}>Todo vive en 6 destinos.</motion.h2>
       <motion.p className="ob-sub" variants={RISE}>
         En tu inicio verás un globo. <b>Toca cada destino</b> para ver qué hay adentro.
       </motion.p>
 
       <motion.div className="ob-map" variants={RISE}>
         <svg
-          viewBox="0 0 500 120"
+          viewBox="0 0 600 120"
           className="ob-map-arcs"
           aria-hidden="true"
           preserveAspectRatio="none"
         >
-          {[0, 1, 2, 3].map((i) => (
+          {[0, 1, 2, 3, 4].map((i) => (
             <path
               key={i}
               d={`M${50 + i * 100} 70 Q ${100 + i * 100} ${i % 2 ? 10 : 20} ${150 + i * 100} 70`}

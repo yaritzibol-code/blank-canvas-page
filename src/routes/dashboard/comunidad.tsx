@@ -25,6 +25,7 @@ import { sincronizarFP } from "@/lib/fp/client";
 import { ComunidadView, type PosicionRanking } from "@/components/comunidad/ComunidadView";
 import { Tutorial } from "@/components/comunidad/Tutorial";
 import { ExerciseRankingSection } from "@/components/comunidad/ExerciseRankingSection";
+import { MpLeaderboard } from "@/components/mp/MpLeaderboard";
 import type { FpPeriodo, FpRankingId, FpRankingRow, FpResumen } from "@/lib/fp/shared";
 
 export const Route = createFileRoute("/dashboard/comunidad")({
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/dashboard/comunidad")({
       {
         name: "description",
         content:
-          "Rankings abiertos de FlightPath: Top General, Top CIAAC, Top Línea Aérea, racha más larga, más logros y ranking por ejercicio de AON, Inglés y COMPASS. Cada punto sale de actividad real.",
+          "Rankings abiertos de FlightPath: Top General, Top CIAAC, Top Línea Aérea, racha más larga, más logros, clasificación Multijugador y ranking por ejercicio de AON, Inglés y COMPASS. Cada punto sale de actividad real.",
       },
       { property: "og:title", content: "Comunidad FlightPath" },
       {
@@ -153,6 +154,7 @@ function ComunidadPage() {
         onPrivacidad={cambiarPrivacidad}
         onAbrirTutorial={() => setTutorial(true)}
       >
+        <MpLeaderboard />
         <ExerciseRankingSection />
       </ComunidadView>
 
