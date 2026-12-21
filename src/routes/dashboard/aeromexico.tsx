@@ -1,14 +1,17 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/fp-icon";
 import { useBankCounts } from "@/hooks/use-bank-counts";
-import { useRequireAuth } from "@/lib/store";
+import { isPaid, useRequireAuth, useSessionUser } from "@/lib/store";
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
+import { AeromexicoMixPicker } from "@/components/banco/AeromexicoMixPicker";
 import { LINEA_AEREA_OFICIAL_TOTAL, LA_OFICIAL_FUENTE } from "@/lib/store/linea-aerea-meta";
 import {
   ASPA_E190_ENERO_2027,
   E190_ENERO_2027,
   E190_ENERO_2027_TOTAL,
 } from "@/lib/store/aeromexico-meta";
-import { QuizCard, quizCardsCss } from "./linea-aerea";
+import { ChapterPicker, QuizCard, quizCardsCss } from "./linea-aerea";
 import { b737Available, B737_DIC_2026, B737_TITLE, B737_TOTAL } from "@/lib/store/b737-meta";
 
 export const Route = createFileRoute("/dashboard/aeromexico")({
@@ -25,8 +28,11 @@ export const Route = createFileRoute("/dashboard/aeromexico")({
 
 function AeromexicoPage() {
   const { ready } = useRequireAuth();
-  const navigate = useNavigate();
+  const user = useSessionUser();
   const counts = useBankCounts();
+  /** Selector abierto: cada guía elige su cantidad igual que en Línea aérea. */
+  const [picker, setPicker] = useState<"enero" | "noviembre" | "b737" | "mix" | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   if (!ready) return <div style={{ minHeight: "60vh" }} />;
 
   const publicados = (counts ?? [])
@@ -74,19 +80,15 @@ function AeromexicoPage() {
           descripcion="Práctica independiente para el temario E190 del primer trimestre de 2027."
           features={[
             `${E190_ENERO_2027_TOTAL} reactivos de opción múltiple`,
+            "Elige cuántas preguntas quieres contestar",
             "Explicaciones y referencias a los materiales FAA",
             "Figuras de apoyo después de contestar",
           ]}
           onStart={() => {
-            if (eneroDisponible) {
-              void navigate({
-                to: "/cuestionario",
-                search: { fuente: E190_ENERO_2027, origen: "aeromexico", qty: 50 },
-              });
-            }
+            if (eneroDisponible) setPicker("enero");
           }}
           disabled={!eneroDisponible}
-          ctaLabel={eneroDisponible ? "Practicar Enero 2027 →" : "Práctica aún no disponible"}
+          ctaLabel={eneroDisponible ? "Elegir preguntas →" : "Práctica aún no disponible"}
         />
         <QuizCard
           badge="Edición anterior"
@@ -95,11 +97,11 @@ function AeromexicoPage() {
           descripcion="Repasa el banco histórico del Embraer 190 sin reiniciar tu avance."
           features={[
             `${noviembre} reactivos en el banco histórico`,
+            "Elige cuántas preguntas quieres contestar",
             "Misma práctica y progreso de la edición anterior",
           ]}
-          to="/cuestionario"
-          search={{ banco: "la", modo: "oficial", origen: "aeromexico" }}
-          ctaLabel="Practicar Noviembre 2026 →"
+          onStart={() => setPicker("noviembre")}
+          ctaLabel="Elegir preguntas →"
         />
         <QuizCard
           dark
@@ -110,20 +112,77 @@ function AeromexicoPage() {
           descripcion="Prepárate para el temario del B737 NG/MAX. No es una clave oficial de ASPA."
           features={[
             `${B737_TOTAL} reactivos revisados con explicaciones y referencias`,
+            "Elige cuántas preguntas quieres contestar",
             "El avance se guarda aparte de las demás guías",
           ]}
           onStart={() => {
-            if (b737Available(counts)) {
-              void navigate({
-                to: "/cuestionario",
-                search: { fuente: B737_DIC_2026, origen: "aeromexico", qty: 50 },
-              });
-            }
+            if (b737Available(counts)) setPicker("b737");
           }}
           disabled={!b737Available(counts)}
-          ctaLabel={b737Available(counts) ? "Practicar Boeing 737 →" : "Práctica aún no disponible"}
+          ctaLabel={b737Available(counts) ? "Elegir preguntas →" : "Práctica aún no disponible"}
+        />
+        <QuizCard
+          badge="Sesión combinada"
+          icon="target"
+          titulo="Mezclar guías E190"
+          descripcion="Arma una sesión con preguntas de la guía nueva y de la anterior."
+          features={[
+            "Elige cuántas preguntas quieres contestar",
+            "Reparte cuántas salen de Enero 2027 y cuántas de Noviembre 2026",
+          ]}
+          onStart={() => {
+            if (!eneroDisponible) return;
+            if (user && isPaid(user)) setPicker("mix");
+            else setUpgradeOpen(true);
+          }}
+          disabled={!eneroDisponible}
+          ctaLabel={eneroDisponible ? "Repartir preguntas →" : "Práctica aún no disponible"}
         />
       </section>
+      {picker === "enero" && (
+        <ChapterPicker
+          code="OFICIAL"
+          nombre="Aeroméxico · Enero 2027"
+          chapters={[]}
+          totalBanco={E190_ENERO_2027_TOTAL}
+          searchBase={{ fuente: E190_ENERO_2027, origen: "aeromexico" }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === "noviembre" && (
+        <ChapterPicker
+          code="OFICIAL"
+          nombre="Aeroméxico · Noviembre 2026"
+          chapters={[]}
+          totalBanco={noviembre}
+          searchBase={{ banco: "la", modo: "oficial", origen: "aeromexico" }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === "b737" && (
+        <ChapterPicker
+          code="OFICIAL"
+          nombre={B737_TITLE}
+          chapters={[]}
+          totalBanco={B737_TOTAL}
+          searchBase={{ fuente: B737_DIC_2026, origen: "aeromexico" }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === "mix" && (
+        <AeromexicoMixPicker
+          eneroDisponibles={E190_ENERO_2027_TOTAL}
+          noviembreDisponibles={noviembre}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      <UpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        feature="Sesión combinada de Aeroméxico"
+        benefit="Con Pro eliges cuántas preguntas contestar y cómo repartirlas entre la guía nueva y la anterior."
+        {...(user ? { userId: user.id } : {})}
+      />
       <p className="mt-5 text-sm leading-relaxed" style={{ color: "var(--fd-muted, #4A5872)" }}>
         FlightPath es una plataforma independiente. Estas guías son para estudiar; no son un
         solucionario oficial ni indican que el registro esté abierto.

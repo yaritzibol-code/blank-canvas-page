@@ -36,6 +36,7 @@ import { yarisToHtml, sanitizeHtml } from "@/lib/yaris-format";
 import { PathyMark } from "@/components/shared/PathyMark";
 import { ReportProblemModal } from "@/components/shared/ReportProblemModal";
 import { E190_ENERO_2027, E190_ENERO_2027_TITULO } from "@/lib/store/aeromexico-meta";
+import { parseMix, pickMix } from "@/lib/store/aeromexico-mix";
 import { E190Feedback } from "@/components/banco/E190Feedback";
 import { QuestionImages } from "@/components/banco/QuestionImages";
 import { QuizQuestionNavigator } from "@/components/banco/QuizQuestionNavigator";
@@ -57,14 +58,16 @@ export const Route = createFileRoute("/cuestionario")({
   component: QuizEntry,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico" } => {
-    const out: { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico" } = {};
+  ): { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico"; mix?: string } => {
+    const out: { materias?: string; qty?: number; fuente?: string; banco?: "la"; fuentes?: string; modo?: "oficial" | "potenciado"; caps?: string; parts?: string; sinHeli?: boolean; origen?: "aeromexico"; mix?: string } = {};
     if (typeof search.materias === "string" && search.materias) out.materias = search.materias;
     // `fuente` acota el pool a un manual del curso de Línea Aérea (ATP, PHAK…).
     if (typeof search.fuente === "string" && search.fuente) out.fuente = search.fuente.toUpperCase();
     // `banco=la` usa el banco de Línea Aérea; `fuentes` lo acota a varios manuales.
     if (search.banco === "la") out.banco = "la";
     if (search.origen === "aeromexico") out.origen = "aeromexico";
+    // `mix` reparte la sesión entre las guías E190 ("FP_E190_2027:30,LAOF:20").
+    if (typeof search.mix === "string" && search.mix) out.mix = search.mix;
     if (typeof search.fuentes === "string" && search.fuentes) out.fuentes = search.fuentes.toUpperCase();
     // `caps` acota el banco ATP a ciertos capítulos ("1,3,8"); vacío = todos.
     // Puede llegar como número ("caps=1") si el navegador lo interpreta así.
@@ -308,6 +311,9 @@ function CuestionarioPage() {
    * Lote del banco que necesita esta sesión. El banco completo nunca se baja
    * al navegador: se piden solo las preguntas del ámbito abierto.
    */
+  /** Reparto entre guías E190 (solo Pro; Básica sigue con su pool fijo). */
+  const mixParts =
+    user && isPaid(user) && !search.fuente && search.banco === "la" ? parseMix(search.mix) : [];
   const bankScope: BankScope = (() => {
     const paidUser = user ? isPaid(user) : false;
     const capsList = search.caps
@@ -325,6 +331,17 @@ function CuestionarioPage() {
         perFuente: true,
         limit: BASICA_QUESTIONS_PER_MATERIA,
         ordered: true,
+      };
+    }
+    if (mixParts.length > 0) {
+      // Sesión mixta de Aeroméxico: un lote completo por guía para poder
+      // cumplir la cuota exacta de cada una.
+      return {
+        scope: "la" as const,
+        fuentes: mixParts.map((part) => part.fuente),
+        perFuente: true,
+        limit: 600,
+        ordered: false,
       };
     }
     if (search.fuente) {
@@ -371,6 +388,8 @@ function CuestionarioPage() {
     search.caps ?? "",
     search.qty ?? "",
     search.sinHeli ? "sinHeli" : "",
+    // Solo se añade en sesiones mixtas: las claves ya guardadas no cambian.
+    ...(mixParts.length > 0 ? [search.mix ?? ""] : []),
   ].join("|");
   const storeKey = user ? sessionKey("aprendiendo", user.id, sessionVariant) : "";
   /**
@@ -386,6 +405,8 @@ function CuestionarioPage() {
     ? E190_ENERO_2027_TITULO
     : search.fuente
     ? LINEA_AEREA_QUIZZES.find((q) => q.code === search.fuente)?.titulo
+    : mixParts.length > 1
+      ? "Aeroméxico · Enero 2027 + Noviembre 2026"
     : search.banco === "la" && search.modo === "oficial"
       ? LINEA_AEREA_OFICIAL.titulo
       : undefined;
@@ -456,6 +477,7 @@ function CuestionarioPage() {
   function pickSession(fromPool: BankQuestion[], paid: boolean): BankQuestion[] {
     // Con `fuente` la sesión es el manual completo (50 preguntas) salvo que se
     // pida otra cantidad explícita.
+    if (mixParts.length > 0) return pickMix(fromPool, mixParts, shuffle);
     if (search.fuente)
       return shuffle(fromPool).slice(0, Math.min(search.qty ?? fromPool.length, fromPool.length));
     if (search.banco === "la")
@@ -501,6 +523,9 @@ function CuestionarioPage() {
         getPublishedQuestions(undefined, search.fuente).filter((q) => !!q.fuente && allowed.has(q.fuente)),
         basicaPoolGroup,
       );
+    } else if (mixParts.length > 0) {
+      const mixFuentes = mixParts.map((part) => part.fuente);
+      fullPool = getPublishedQuestions().filter((q) => !!q.fuente && mixFuentes.includes(q.fuente));
     } else if (search.fuente) {
       // Cuestionario de un manual completo (curso de Línea Aérea): se toma el
       // lote publicado sin recortar por materia para no perder preguntas.
@@ -611,7 +636,7 @@ function CuestionarioPage() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, bankReady, loaded, user, search.materias, search.qty, search.fuente, search.banco, search.fuentes, search.modo, search.caps, search.sinHeli]);
+  }, [ready, bankReady, loaded, user, search.materias, search.qty, search.fuente, search.banco, search.fuentes, search.modo, search.caps, search.sinHeli, search.mix]);
 
   const total = questions.length;
   const answeredCount = results.filter((r) => r !== null).length;
