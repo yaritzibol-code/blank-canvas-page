@@ -260,7 +260,10 @@ async function identitiesOf(ids: string[]): Promise<Map<string, IdentidadComunid
       .from("profiles")
       .select("id,email,nombre:data->>nombre,avatar:data->>avatarPath")
       .in("id", ids),
-    db.from("fp_community_profiles").select("user_id,folio,callsign,privacidad").in("user_id", ids),
+    db
+      .from("fp_community_profiles")
+      .select("user_id,folio,callsign,privacidad,privacidad_elegida")
+      .in("user_id", ids),
   ]);
   const perfil = new Map<string, Row>();
   ((comunidad.data ?? []) as Row[]).forEach((p) => perfil.set(String(p["user_id"]), p));
@@ -269,13 +272,15 @@ async function identitiesOf(ids: string[]): Promise<Map<string, IdentidadComunid
   for (const id of ids) {
     const c = cuenta.get(id);
     const p = perfil.get(id);
-    const nombre = String(c?.["nombre"] ?? "") || String(c?.["email"] ?? "").split("@")[0] || "";
+    const real = String(c?.["nombre"] ?? "").trim();
+    const nombre = real || String(c?.["email"] ?? "").split("@")[0] || "";
     const base = identidadPorDefecto(id, nombre);
+    const hidden = p?.["privacidad"] === "folio" && p?.["privacidad_elegida"] === true;
     map.set(id, {
       ...base,
       folio: String(p?.["folio"] ?? "") || base.folio,
       callsign: (p?.["callsign"] as string | null) || base.callsign,
-      privacidad: p?.["privacidad"] === "nombre" ? "nombre" : "folio",
+      privacidad: p?.["privacidad"] === "nombre" || (!hidden && real) ? "nombre" : "folio",
       avatar: (c?.["avatar"] as string | null) || null,
     });
   }
