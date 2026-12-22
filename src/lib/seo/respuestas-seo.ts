@@ -1015,7 +1015,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
     keywords:
       "que es el examen rtari, rtari significado, radiotelefonista aeronautico restringido internacional, examen rtari afac",
     respuestaCorta:
-      "El RTARI es el certificado de capacidad de Radiotelefonista Aeronáutico Restringido Internacional: acredita ante la autoridad aeronáutica mexicana tu competencia lingüística en inglés con la escala OACI. El mínimo para operar internacionalmente es el nivel 4 de 6, y la parte decisiva de la evaluación es una entrevista oral en inglés.",
+      "El RTARI es el certificado de capacidad de Radiotelefonista Aeronáutico Restringido Internacional: acredita ante la autoridad aeronáutica mexicana tu competencia lingüística en inglés con la escala OACI. El mínimo para operar internacionalmente es el nivel 4 de 6, y la evaluación se contesta hablando en inglés.",
     secciones: [
       {
         h2: "¿Para qué sirve el RTARI?",
@@ -1028,6 +1028,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
         h2: "¿Cómo se evalúa?",
         parrafos: [
           "Con la escala de competencia lingüística de la OACI: seis áreas (pronunciación, estructura, vocabulario, fluidez, comprensión e interacción) calificadas por separado, y una regla que sorprende: tu nivel global es el más bajo de las seis, no el promedio.",
+          "La circular CO DC-1.01/25 de la AFAC describe un examen semidirecto: contestas en una plataforma, con 20 ítems en 3 secciones y la comprensión auditiva separada de la expresión oral, y lo califican inspectores.",
           "El trámite y los centros donde se presenta los define la autoridad — verifica los requisitos vigentes con la AFAC antes de agendar.",
         ],
       },
@@ -1038,8 +1039,8 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
         a: "No: es un certificado de capacidad, complementario a tus licencias de piloto. Acredita una habilidad específica — comunicarte en inglés aeronáutico — y tiene su propia vigencia y renovación.",
       },
       {
-        q: "¿Cómo se practica la entrevista del RTARI?",
-        a: "Hablando: es una evaluación oral. En FlightPath la practicas con un sinodal de IA por voz que te entrevista en inglés, te repregunta y te entrega un debrief por las seis áreas OACI — las veces que quieras, sin agendar.",
+        q: "¿Cómo se practica el RTARI?",
+        a: "Hablando: es una evaluación oral. En FlightPath haces un examen de práctica de 20 ítems o platicas con un sinodal de IA por voz, y recibes un debrief por las seis áreas OACI, a cualquier hora y sin agendar.",
       },
     ],
     relacionadas: ["que-nivel-de-ingles-necesito-para-ser-piloto", "que-es-el-ingles-oaci"],
@@ -1058,7 +1059,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
       {
         h2: "La escala OACI en corto",
         parrafos: [
-          "Del 1 (pre-elemental) al 6 (experto). El 4 es el mínimo operacional aceptado; el 5 (extendido) da vigencias más largas y el 6 no vence. La evaluación no es un examen de gramática escolar: mide si puedes escuchar, entender y responder en contexto aeronáutico, incluida una entrevista oral.",
+          "Del 1 (pre-elemental) al 6 (experto). El 4 es el mínimo operacional aceptado; el 5 (extendido) da vigencias más largas y el 6 no vence. La evaluación no es un examen de gramática escolar: mide si puedes escuchar, entender y responder en contexto aeronáutico, y se demuestra hablando.",
         ],
       },
       {
@@ -1089,7 +1090,7 @@ export const RESPUESTAS_SEO: RespuestaSeo[] = [
     keywords:
       "cada cuanto se renueva el rtari, vigencia rtari, renovacion rtari nivel 4, cuanto dura el rtari",
     respuestaCorta:
-      "La vigencia del RTARI depende del nivel OACI que certifiques: el esquema clásico renueva el nivel 4 periódicamente (tradicionalmente cada 3 años), da plazos más largos al nivel 5 y no vence con el nivel 6. La autoridad ha anunciado ajustes al esquema de certificación lingüística, así que confirma el plazo vigente con la AFAC antes de programar tu renovación.",
+      "La vigencia del RTARI depende del nivel OACI que certifiques: el 4 dura 3 años, el 5 dura 6 y el 6 no vence, según la circular CO DC-1.01/25 de la AFAC. Confirma el plazo vigente con la autoridad antes de programar tu renovación.",
     secciones: [
       {
         h2: "Por qué renovar no debería asustarte",

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { proMensualConInscripcion } from "@/lib/pricing";
 import { ICAO_SKILLS } from "@/modules/rtari/icao";
 import { RTARI_BLOQUES, RTARI_TOTAL } from "@/modules/rtari/questions";
+import { EXAMEN_SECCIONES, EXAMEN_TOTAL } from "@/modules/rtari/examen-formato";
 import {
   RTARI_MAX_MINUTOS,
   RTARI_MINUTOS_INCLUIDOS_PRO,
@@ -36,7 +37,7 @@ import {
 const CANONICAL = "https://flightpath.mx/examen-rtari";
 const PUBLICADO = "2026-08-09";
 
-const RESPUESTA_CORTA = `El RTARI (Radiotelefonista Aeronáutico Restringido Internacional) es el certificado de capacidad con el que la autoridad aeronáutica mexicana acredita tu competencia lingüística en inglés según la escala OACI. El mínimo para operar internacionalmente es el nivel 4 de 6 y la parte decisiva es una entrevista oral en inglés. En FlightPath practicas esa entrevista en línea: un sinodal de IA te entrevista por voz en inglés, te repregunta como en el examen real y al terminar te entrega un debrief por las seis áreas OACI, con banco propio de ${RTARI_TOTAL} preguntas y historial de tu progreso.`;
+const RESPUESTA_CORTA = `El RTARI (Radiotelefonista Aeronáutico Restringido Internacional) es el certificado de capacidad con el que la autoridad aeronáutica mexicana acredita tu competencia lingüística en inglés según la escala OACI. El mínimo para operar internacionalmente es el nivel 4 de 6 y se demuestra hablando. La AFAC describe hoy un examen en plataforma, con ${EXAMEN_TOTAL} ítems en ${EXAMEN_SECCIONES.length} secciones y comprensión auditiva aparte, que califican sus inspectores. En FlightPath haces un examen de práctica con esa estructura, contestando en voz alta, y también entrevistas con un sinodal de IA. Al terminar recibes un debrief por las seis áreas OACI basado en tu audio.`;
 
 const DATOS_EXAMEN: { icon: IconName; titulo: string; detalle: string }[] = [
   {
@@ -53,28 +54,33 @@ const DATOS_EXAMEN: { icon: IconName; titulo: string; detalle: string }[] = [
   },
   {
     icon: "chat",
-    titulo: "La entrevista es conversación real",
+    titulo: "Se contesta hablando",
     detalle:
-      "No es opción múltiple: es hablar. Un sinodal te pregunta en inglés por tu experiencia, tu operación y situaciones aeronáuticas, y evalúa cómo suenas, cómo estructuras y qué tan rápido respondes. Se entrena hablando — leer vocabulario no alcanza.",
+      "No basta con marcar opciones: escuchas mensajes, describes, explicas y resuelves situaciones aeronáuticas en voz alta, y se evalúa cómo suenas, cómo estructuras y qué tanto entiendes. Leer vocabulario no alcanza.",
   },
 ];
 
 const PASOS: { icon: IconName; titulo: string; detalle: string }[] = [
   {
+    icon: "check",
+    titulo: "Haz el examen de práctica",
+    detalle: `${EXAMEN_TOTAL} ítems en ${EXAMEN_SECCIONES.length} secciones: ${EXAMEN_SECCIONES.map((s) => `${s.nombre.toLowerCase()} (${s.items})`).join(", ")}. Oyes el estímulo, tienes unos segundos para pensar y tu respuesta se graba. La AFAC no publica qué trae cada sección, así que ese reparto es nuestro.`,
+  },
+  {
     icon: "user",
-    titulo: "Elige sinodal y exigencia",
-    detalle: `Tres sinodales de voz distintos y dos modos: ${RTARI_NIVEL_DEFS.map((n) => n.nombre).join(" y ")}. El estándar te repite la pregunta y te da aire; el exigente lleva ritmo real de examen y repregunta sobre lo que acabas de decir.`,
+    titulo: "O platica con un sinodal",
+    detalle: `Tres sinodales de voz distintos y dos modos: ${RTARI_NIVEL_DEFS.map((n) => n.nombre).join(" y ")}. El estándar te repite la pregunta y te da aire; el exigente casi no repite, no te muestra subtítulos y repregunta sobre lo que acabas de decir.`,
   },
   {
     icon: "audio",
     titulo: "Habla, no teclees",
-    detalle: `La entrevista es por voz y en inglés, de 4 a 15 preguntas por sesión (hasta ${RTARI_MAX_MINUTOS} minutos). Tú contestas hablando, el sinodal escucha, entiende lo que dijiste y contesta en consecuencia — como en la mesa del examen.`,
+    detalle: `La entrevista es por voz y en inglés, de 4 a 15 preguntas por sesión (hasta ${RTARI_MAX_MINUTOS} minutos). Tú contestas hablando, el sinodal escucha, entiende lo que dijiste y contesta en consecuencia.`,
   },
   {
     icon: "chart",
     titulo: "Recibe tu debrief por área",
     detalle:
-      "Al terminar: evaluación de las seis áreas OACI con nivel estimado por cada una, correcciones concretas sobre frases que dijiste y tu transcripción completa. Es referencia de entrenamiento para dirigir tu práctica — la certificación solo la da la autoridad.",
+      "Al terminar: nivel estimado en cada una de las seis áreas OACI con citas de lo que dijiste, y correcciones concretas. Si no hay evidencia para calificar un área, te lo decimos en lugar de inventar un número. Es referencia de entrenamiento para dirigir tu práctica — la certificación solo la da la autoridad.",
   },
   {
     icon: "flame",
@@ -89,7 +95,7 @@ const CRITERIOS: { icon: IconName; titulo: string; detalle: string }[] = [
     icon: "audio",
     titulo: "Se practica hablando, que es lo que evalúan",
     detalle:
-      "Cursos y PDFs entrenan lectura; el examen evalúa conversación. Aquí cada sesión es oral de principio a fin, con un sinodal que repregunta — el formato exacto que te vas a encontrar.",
+      "Cursos y PDFs entrenan lectura; el examen se contesta hablando. Aquí cada sesión es oral de principio a fin: el examen de práctica sigue la estructura que publica la AFAC y la entrevista te obliga a improvisar.",
   },
   {
     icon: "clock",
@@ -101,7 +107,7 @@ const CRITERIOS: { icon: IconName; titulo: string; detalle: string }[] = [
     icon: "chart",
     titulo: "Medición por las seis áreas OACI",
     detalle:
-      'No un "vas bien" genérico: nivel estimado por pronunciación, estructura, vocabulario, fluidez, comprensión e interacción, la misma rúbrica del examen. Sabes exactamente qué área te está fijando el nivel global.',
+      'No un "vas bien" genérico: nivel estimado por pronunciación, estructura, vocabulario, fluidez, comprensión e interacción, con los descriptores de la escala OACI. Sabes exactamente qué área te está fijando el nivel global.',
   },
   {
     icon: "shield",
@@ -117,8 +123,8 @@ const FAQS: { q: string; a: string }[] = [
     a: "Es la evaluación para el certificado de capacidad de Radiotelefonista Aeronáutico Restringido Internacional, que acredita tu competencia lingüística en inglés con la escala OACI. Lo presentan pilotos (y otro personal técnico) que operan comunicaciones en inglés — en la práctica, cualquiera que aspire a rutas internacionales o a una aerolínea. El trámite y los requisitos vigentes se consultan con la AFAC.",
   },
   {
-    q: "¿Cómo es la entrevista del RTARI?",
-    a: "Es una conversación en inglés con un sinodal: preguntas sobre tu trayectoria, tu experiencia de vuelo, tu operación y situaciones aeronáuticas, con repreguntas sobre lo que respondes. Se evalúan seis áreas — pronunciación, estructura, vocabulario, fluidez, comprensión e interacción — y tu nivel global es el más bajo de las seis.",
+    q: "¿Cómo es el examen RTARI?",
+    a: "La circular CO DC-1.01/25 de la AFAC describe un examen semidirecto: contestas en una plataforma, no frente a un sinodal, con 20 ítems en 3 secciones y actividades de comprensión auditiva separadas de las de expresión oral. Lo califican inspectores. La circular no detalla qué trae cada sección, así que confirma el formato vigente con la AFAC antes de tu fecha. Se evalúan seis áreas — pronunciación, estructura, vocabulario, fluidez, comprensión e interacción — y tu nivel global es el más bajo de las seis.",
   },
   {
     q: "¿Qué significa nivel 4 OACI?",
@@ -126,10 +132,10 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Cada cuánto se renueva el RTARI?",
-    a: "El esquema clásico liga la vigencia al nivel: el 4 se renueva periódicamente (tradicionalmente cada 3 años), el 5 con plazos más largos y el 6 sin vencimiento. La autoridad ha anunciado ajustes al esquema de certificación lingüística, así que confirma el plazo vigente directamente con la AFAC antes de programar tu examen.",
+    a: "La vigencia depende del nivel: el 4 dura 3 años, el 5 dura 6 y el 6 no vence, según la circular CO DC-1.01/25 de la AFAC. Confirma el plazo vigente directamente con la autoridad antes de programar tu examen.",
   },
   {
-    q: "¿Cómo practico la entrevista si no tengo con quién hablar inglés?",
+    q: "¿Cómo practico si no tengo con quién hablar inglés?",
     a: `Ese es exactamente el problema que resuelve este módulo: un sinodal de IA disponible a cualquier hora que te entrevista por voz en inglés, con ${RTARI_TOTAL} preguntas propias organizadas en ${RTARI_BLOQUES.length} bloques temáticos (${RTARI_BLOQUES.map((b) => b.nombre.toLowerCase()).join(", ")}). Cada pregunta trae su traducción y tips de qué debe contener una buena respuesta.`,
   },
   {
@@ -140,12 +146,12 @@ const FAQS: { q: string; a: string }[] = [
     q: "¿Cuánto cuesta practicar la entrevista RTARI en FlightPath?",
     // Getter: refleja la promoción de inscripción vigente al leerse.
     get a() {
-      return `Con la cuenta gratuita exploras el módulo y el banco de ${RTARI_TOTAL} preguntas con su guía de respuesta, sin tarjeta. Las entrevistas por voz vienen con Pro (${proMensualConInscripcion()}), que incluye ${RTARI_MINUTOS_INCLUIDOS_PRO} minutos de voz al mes — unas seis entrevistas de 10 minutos — con opción de paquetes adicionales.`;
+      return `Con la cuenta gratuita exploras el módulo y el banco de ${RTARI_TOTAL} preguntas con su guía de respuesta, sin tarjeta. El examen de práctica y las entrevistas por voz vienen con Pro (${proMensualConInscripcion()}), que incluye ${RTARI_MINUTOS_INCLUIDOS_PRO} minutos de voz al mes, unas seis entrevistas de 10 minutos, con opción de paquetes adicionales.`;
     },
   },
   {
     q: "¿FlightPath aplica el examen RTARI oficial?",
-    a: "No. El examen y el certificado los emite únicamente la autoridad aeronáutica y sus centros autorizados. FlightPath es práctica independiente: el banco, la entrevista simulada y el debrief son nuestros y no provienen de ninguna autoridad. El nivel que estima el debrief es una referencia de entrenamiento, no una certificación.",
+    a: "No. El examen y el certificado los emite únicamente la autoridad aeronáutica y sus centros autorizados. FlightPath es práctica independiente: el banco, el examen de práctica, la entrevista simulada y el debrief son nuestros y no provienen de ninguna autoridad. El nivel que estima el debrief es una referencia de entrenamiento, no una certificación.",
   },
 ];
 
@@ -153,25 +159,25 @@ export const Route = createFileRoute("/examen-rtari")({
   component: ExamenRtariPage,
   head: () => ({
     meta: [
-      { title: "Examen RTARI: cómo es la entrevista en inglés y cómo practicarla | FlightPath" },
+      { title: "Examen RTARI: cómo es y cómo practicarlo hablando | FlightPath" },
       { name: "description", content: RESPUESTA_CORTA },
       {
         name: "keywords",
         content:
           "examen rtari, que es el rtari, entrevista rtari en ingles, preguntas examen rtari, nivel 4 oaci, curso rtari, practicar ingles aeronautico, radiotelefonista aeronautico restringido internacional, ingles para pilotos mexico",
       },
-      { property: "og:title", content: "Examen RTARI — practica la entrevista en inglés en línea" },
+      { property: "og:title", content: "Examen RTARI: practícalo hablando, en línea" },
       { property: "og:description", content: RESPUESTA_CORTA },
       { property: "og:url", content: CANONICAL },
       { property: "og:type", content: "article" },
       { property: "og:site_name", content: "FlightPath" },
       { property: "og:locale", content: "es_MX" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Examen RTARI — practica la entrevista en inglés" },
+      { name: "twitter:title", content: "Examen RTARI: practícalo hablando" },
       {
         name: "twitter:description",
         content:
-          "Qué es el RTARI, cómo es la entrevista, qué es nivel 4 OACI y cómo practicar por voz con un sinodal de IA.",
+          "Qué es el RTARI, cómo es el examen, qué es nivel 4 OACI y cómo practicar por voz.",
       },
     ],
     links: [{ rel: "canonical", href: CANONICAL }],
@@ -191,7 +197,7 @@ export const Route = createFileRoute("/examen-rtari")({
             },
             {
               "@type": "Article",
-              headline: "Examen RTARI: cómo es la entrevista en inglés y cómo practicarla",
+              headline: "Examen RTARI: cómo es y cómo practicarlo hablando",
               description: RESPUESTA_CORTA,
               inLanguage: "es-MX",
               datePublished: PUBLICADO,
@@ -206,7 +212,7 @@ export const Route = createFileRoute("/examen-rtari")({
             },
             {
               "@type": "ItemList",
-              name: "Las seis áreas OACI que evalúa la entrevista RTARI",
+              name: "Las seis áreas OACI que evalúa el examen RTARI",
               itemListElement: ICAO_SKILLS.map((s, i) => ({
                 "@type": "ListItem",
                 position: i + 1,
@@ -267,7 +273,7 @@ function ExamenRtariPage() {
             </div>
             <h1 className="font-display mt-4 text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.02] tracking-tight text-ink">
               Examen RTARI:
-              <span className="block text-coral-600 mt-1">practica la entrevista en inglés.</span>
+              <span className="block text-coral-600 mt-1">practícalo hablando.</span>
             </h1>
             <div className="mt-7 rounded-3xl bg-ink text-white shadow-navy p-6 lg:p-8 relative overflow-hidden">
               <div
@@ -379,11 +385,11 @@ function ExamenRtariPage() {
               eyebrow="La práctica en FlightPath"
               title={
                 <>
-                  Una entrevista real,{" "}
+                  Examen y entrevista,{" "}
                   <span className="text-coral-600">las veces que quieras.</span>
                 </>
               }
-              sub={`Banco propio de ${RTARI_TOTAL} preguntas de entrevista en ${RTARI_BLOQUES.length} bloques — de tu trayectoria a tu operación — con sinodal de voz que escucha y repregunta.`}
+              sub={`Un examen de práctica de ${EXAMEN_TOTAL} ítems y un banco propio de ${RTARI_TOTAL} preguntas de entrevista en ${RTARI_BLOQUES.length} bloques.`}
             />
             <div className="mt-12 space-y-4">
               {PASOS.map((c, i) => (
@@ -521,7 +527,7 @@ function ExamenRtariPage() {
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Btn kind="primary" size="lg" icon="arrow" to="/register">
-                Practicar mi entrevista RTARI
+                Practicar mi RTARI
               </Btn>
               <Btn kind="light" size="lg" href="/examen-compass">
                 ¿Vas a selección? Entrena aptitudes tipo COMPASS

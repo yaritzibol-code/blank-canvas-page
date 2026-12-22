@@ -27,10 +27,13 @@ import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
 import { PlanLockNote } from "@/components/shared/PlanLockNote";
 import { InterviewStage, type InterviewResult } from "@/components/rtari/InterviewStage";
+import { ExamenStage, type ResultadoExamen } from "@/components/rtari/ExamenStage";
 import { EnglishExercises } from "@/components/ingles/EnglishExercises";
 import { DebriefPanel } from "@/components/rtari/DebriefPanel";
+import "@/components/rtari/rtari.css";
 import { SaldoPanel } from "@/components/rtari/SaldoPanel";
 import {
+  esExamenRtari,
   getRtariSessions,
   isPaid,
   logActivity,
@@ -52,6 +55,8 @@ import {
   type RtariSaldoInfo,
 } from "@/lib/rtari-client";
 import { actualizarNivelGrabacion, registrarGrabacion } from "@/lib/rtari-grabaciones";
+import { evaluarExamen, iniciarExamen, type FalloExamen } from "@/lib/rtari-examen-cliente";
+import { soportaGrabacion } from "@/lib/rtari-examen-grabador";
 import { pausarLiveData } from "@/hooks/use-live-data";
 import { soportaEntrevista, type RtariError } from "@/lib/rtari-realtime";
 import {
@@ -60,11 +65,21 @@ import {
   RTARI_NIVEL_DEFS,
   RTARI_PRESETS_PREGUNTAS,
   RTARI_VOICE_DEFS,
+  type RtariModo,
   type RtariNivel,
   type RtariPaqueteDef,
   type RtariVoice,
 } from "@/modules/rtari/config";
 import { ICAO_NIVEL_OPERACIONAL, icaoLevel } from "@/modules/rtari/icao";
+import { evaluarMuestra } from "@/modules/rtari/calidad";
+import { nivelGlobalDe, rubricaAnterior, type RtariDebrief } from "@/modules/rtari/debrief";
+import {
+  bloqueDe,
+  EXAMEN_RESERVA_SEG,
+  EXAMEN_SECCIONES,
+  EXAMEN_TOTAL,
+  type ExamenPublico,
+} from "@/modules/rtari/examen-formato";
 import {
   RTARI_BLOQUES,
   RTARI_TOTAL,
@@ -104,8 +119,8 @@ function InglesPage() {
             aria-pressed={seccion === "interview"}
             onClick={() => go("interview")}
           >
-            <strong>Interview</strong>
-            <small>Entrevista por voz</small>
+            <strong>RTARI</strong>
+            <small>Examen y entrevista por voz</small>
           </button>
           <button
             type="button"
@@ -135,7 +150,21 @@ const SALMON = "#EEE1C5";
 const SERIF = "'Instrument Serif', serif";
 const MONO = "'JetBrains Mono', monospace";
 
-type Fase = "setup" | "entrevista" | "evaluando" | "debrief";
+type Fase = "setup" | "entrevista" | "examen" | "evaluando" | "debrief";
+
+const EXAMENES_SIN_REPETIR = 4;
+const CLIPS_PERDIDOS_MAX = 5;
+
+const AVISO_EXAMEN: Record<FalloExamen, string> = {
+  sin_sesion: "Tu sesión expiró. Vuelve a entrar para hacer el examen.",
+  requiere_pro: "El examen de práctica es parte de FlightPath Pro.",
+  sin_minutos: `El examen necesita ${Math.ceil(EXAMEN_RESERVA_SEG / 60)} minutos disponibles. Sólo se descuentan los que hables.`,
+  sin_banco:
+    "El examen no está disponible por ahora. Mientras tanto puedes practicar la entrevista.",
+  limite: "Alcanzaste tu límite de evaluaciones por hoy. Tus respuestas quedaron guardadas.",
+  red: "No hay conexión. Revisa tu internet y vuelve a intentarlo.",
+  servidor: "No pude completar la solicitud. Vuelve a intentarlo en un momento.",
+};
 
 /* ── Piezas de UI ── */
 
@@ -263,81 +292,100 @@ function Opciones<T extends string | number>({
   );
 }
 
-/** Fila del historial de entrevistas. */
-function HistorialRow({ s, onVer }: { s: RtariSessionRecord; onVer: () => void }) {
-  const def = s.nivelGlobal ? icaoLevel(s.nivelGlobal) : null;
+function HistorialRow({
+  s,
+  calificando,
+  bloqueado,
+  onVer,
+  onCalificar,
+}: {
+  s: RtariSessionRecord;
+  calificando: boolean;
+  bloqueado: boolean;
+  onVer: () => void;
+  onCalificar: () => void;
+}) {
+  const anterior = rubricaAnterior(s.debrief);
+  const def = s.nivelGlobal && !anterior ? icaoLevel(s.nivelGlobal) : null;
+  const examen = esExamenRtari(s);
   const fecha = new Date(s.date).toLocaleDateString("es-MX", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
   const dur = `${Math.floor(s.durationSec / 60)}:${String(s.durationSec % 60).padStart(2, "0")}`;
+  const estado = !s.debrief
+    ? "Sin calificar"
+    : s.debrief.noEvaluable
+      ? "No evaluable"
+      : anterior
+        ? "Rúbrica anterior"
+        : def
+          ? `Nivel ${s.nivelGlobal} · ${def.nombre}`
+          : "Sin nivel global";
+  const calificable = !!s.serverSessionId && (!s.debrief || anterior);
 
   return (
-    <button
-      onClick={onVer}
-      disabled={!s.debrief}
-      style={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        gap: 14,
-        padding: "12px 4px",
-        borderTop: `1px solid ${NAVY}12`,
-        background: "none",
-        border: "none",
-        borderTopStyle: "solid",
-        cursor: s.debrief ? "pointer" : "default",
-        font: "inherit",
-        textAlign: "left",
-      }}
-    >
-      <span
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: "var(--fd-radius, 10px)",
-          background: def ? `${def.color}18` : "var(--fd-panel, #F5F5F7)",
-          color: def?.color ?? `${NAVY}55`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: MONO,
-          fontWeight: 800,
-          fontSize: "0.95rem",
-          flexShrink: 0,
-        }}
-      >
-        {s.nivelGlobal ?? "—"}
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
+    <div className="rt-fila">
+      <button type="button" className="rt-fila-ver" onClick={onVer} disabled={!s.debrief}>
         <span
-          style={{
-            display: "block",
-            fontSize: "0.88rem",
-            fontWeight: 600,
-            color: "var(--fd-text, #081A35)",
-          }}
+          className="rt-fila-nivel"
+          data-pasa={def ? s.nivelGlobal! >= ICAO_NIVEL_OPERACIONAL : undefined}
         >
-          {def ? `Nivel ${s.nivelGlobal} · ${def.nombre}` : "Entrevista sin evaluar"}
+          {def ? s.nivelGlobal : "—"}
         </span>
-        <span
-          style={{
-            display: "block",
-            fontSize: "0.76rem",
-            color: "var(--fd-muted, #4A5872)",
-            marginTop: 1,
-          }}
+        <span className="rt-fila-texto">
+          <strong>
+            {examen ? "Examen" : "Entrevista"} · {estado}
+          </strong>
+          <small>
+            {fecha} · {dur} hablados ·{" "}
+            {examen
+              ? `${s.questionIds.length} ítems`
+              : `${s.questionIds.length} preguntas · sinodal ${s.nivel === "exigente" ? "exigente" : "estándar"}`}
+          </small>
+        </span>
+      </button>
+      {calificable && (
+        <button
+          type="button"
+          className="rt-fila-accion"
+          onClick={onCalificar}
+          disabled={calificando || bloqueado}
         >
-          {fecha} · {dur} · {s.questionIds.length} preguntas · sinodal {s.nivel}
-        </span>
-      </span>
+          {calificando ? "Calificando" : s.debrief ? "Recalificar" : "Calificar"}
+        </button>
+      )}
       {s.debrief && (
-        <span style={{ color: "var(--fd-muted, #081A3544)", display: "flex" }}>
+        <span className="rt-fila-flecha" aria-hidden="true">
           <Icon n="chevR" size={16} />
         </span>
       )}
-    </button>
+    </div>
+  );
+}
+
+function ModoSwitch({ modo, onChange }: { modo: RtariModo; onChange: (m: RtariModo) => void }) {
+  return (
+    <div className="rt-modos" role="radiogroup" aria-label="Qué quieres practicar">
+      {(
+        [
+          ["examen", "Examen de práctica", "20 ítems, 3 secciones, sin sinodal en vivo"],
+          ["entrevista", "Entrevista", "Conversación con un sinodal por voz"],
+        ] as const
+      ).map(([id, nombre, sub]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={modo === id}
+          onClick={() => onChange(id)}
+        >
+          <strong>{nombre}</strong>
+          <small>{sub}</small>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -347,25 +395,36 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
   const user = useSessionUser();
   const navigate = useNavigate();
   const pro = isPaid(user);
-  const soportado = useMemo(() => soportaEntrevista(), []);
+  const [modo, setModo] = useState<RtariModo>("examen");
+  const soportado = useMemo(
+    () => (modo === "examen" ? soportaGrabacion() : soportaEntrevista()),
+    [modo],
+  );
 
   const sesiones = useStore(() => (user ? getRtariSessions(user.id) : []));
   const stats = useStore(() =>
     user
       ? rtariStats(user.id)
-      : { sesiones: 0, minutos: 0, mejorNivel: null, ultimoNivel: null, preguntasVistas: 0 },
+      : {
+          sesiones: 0,
+          examenes: 0,
+          minutos: 0,
+          mejorNivel: null,
+          ultimoNivel: null,
+          preguntasVistas: 0,
+        },
   );
   const [fase, setFase] = useState<Fase>("setup");
 
   // Mientras la entrevista corre (o se evalúa) se congela el refresco de la
   // nube: cada relectura re-renderizaba la pantalla y parecía recarga sola.
   useEffect(() => {
-    if (fase !== "entrevista" && fase !== "evaluando") return;
+    if (fase !== "entrevista" && fase !== "examen" && fase !== "evaluando") return;
     return pausarLiveData();
   }, [fase]);
   // Durante la entrevista se oculta el selector de secciones (no se puede salir a medias).
   useEffect(() => {
-    onBusyChange?.(fase === "entrevista" || fase === "evaluando");
+    onBusyChange?.(fase === "entrevista" || fase === "examen" || fase === "evaluando");
     return () => onBusyChange?.(false);
   }, [fase, onBusyChange]);
   // Salir de la ruta a media entrevista la cuelga y tira la transcripción. Los
@@ -373,7 +432,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
   // tecla suelta; aquí se apagan mientras se habla, y cualquier otra salida
   // (pestañas, hub, cerrar la pestaña) pide confirmación.
   useEffect(() => {
-    if (fase !== "entrevista") return;
+    if (fase !== "entrevista" && fase !== "examen") return;
     const guard = (event: KeyboardEvent) => {
       const k = event.key.toLowerCase();
       if (k === "escape" || k === "q" || k === "e") event.preventDefault();
@@ -381,21 +440,30 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     window.addEventListener("keydown", guard, true);
     return () => window.removeEventListener("keydown", guard, true);
   }, [fase]);
+  const enVivo = fase === "entrevista" || fase === "examen";
   useBlocker({
     shouldBlockFn: () =>
-      fase === "entrevista" &&
+      enVivo &&
       !window.confirm(
-        "Tu entrevista sigue en curso. Si sales ahora se cuelga y no se evalúa. ¿Salir de todos modos?",
+        fase === "examen"
+          ? "Tu examen sigue en curso. Si sales ahora no se califica. ¿Salir de todos modos?"
+          : "Tu entrevista sigue en curso. Si sales ahora se cuelga y no se evalúa. ¿Salir de todos modos?",
       ),
-    enableBeforeUnload: () => fase === "entrevista",
-    disabled: fase !== "entrevista",
+    enableBeforeUnload: () => enVivo,
+    disabled: !enVivo,
   });
+  useEffect(() => {
+    if (fase === "examen" || fase === "debrief") window.scrollTo({ top: 0 });
+  }, [fase]);
   const [numPreguntas, setNumPreguntas] = useState<number>(RTARI_PRESETS_PREGUNTAS[1]);
   const [bloque, setBloque] = useState<RtariBloque | "todos">("todos");
   const [voice, setVoice] = useState<RtariVoice>("marin");
   const [nivel, setNivel] = useState<RtariNivel>("estandar");
 
   const [guion, setGuion] = useState<RtariQuestion[]>([]);
+  const [examen, setExamen] = useState<{ sessionId: string; examen: ExamenPublico } | null>(null);
+  const [iniciando, setIniciando] = useState(false);
+  const [calificando, setCalificando] = useState<string | null>(null);
   const [resultado, setResultado] = useState<RtariSessionRecord | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState(false);
@@ -471,6 +539,32 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     };
   }, [compra, userId, navigate]);
 
+  const comenzarExamen = async () => {
+    if (!user || iniciando) return;
+    setIniciando(true);
+    const evitar = [
+      ...new Set(
+        sesiones
+          .filter(esExamenRtari)
+          .slice(0, EXAMENES_SIN_REPETIR)
+          .flatMap((s) => s.questionIds.map(bloqueDe)),
+      ),
+    ];
+    const r = await iniciarExamen(evitar);
+    setIniciando(false);
+    if (r.ok) {
+      setExamen(r.body);
+      setFase("examen");
+      return;
+    }
+    if (r.fallo === "requiere_pro") {
+      setUpgrade(true);
+      return;
+    }
+    if (r.fallo === "sin_minutos") setSinMinutos(true);
+    setAviso(AVISO_EXAMEN[r.fallo]);
+  };
+
   const comenzar = () => {
     if (!user) return;
     if (!pro) {
@@ -480,6 +574,10 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     setAviso(null);
     setSinMinutos(false);
     setResultado(null);
+    if (modo === "examen") {
+      void comenzarExamen();
+      return;
+    }
     setGuion(pickQuestions(numPreguntas, bloque));
     setFase("entrevista");
   };
@@ -536,9 +634,22 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
     [recargarSaldo],
   );
 
+  const mostrarDebrief = useCallback((registro: RtariSessionRecord, debrief: RtariDebrief) => {
+    setRtariDebrief(registro.id, debrief);
+    const nivelGlobal = nivelGlobalDe(debrief);
+    setResultado({ ...registro, debrief, nivelGlobal });
+    if (nivelGlobal !== null)
+      void actualizarNivelGrabacion(
+        registro.userId,
+        registro.serverSessionId || registro.id,
+        nivelGlobal,
+      ).catch(() => {});
+    setFase("debrief");
+  }, []);
+
   /** Cierra la entrevista: liquida los minutos, la guarda y pide la evaluación. */
   const onFinish = useCallback(
-    async ({ turns, durationSec, cierre, audio, motivo }: InterviewResult) => {
+    async ({ turns, durationSec, cierre, audio, audioAlumno, ecos, motivo }: InterviewResult) => {
       if (!user) return;
       setFase("evaluando");
       const porQue =
@@ -550,7 +661,10 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
 
       // Lo primero es devolverle sus minutos: no depende de que la evaluación
       // salga bien, y es lo que el alumno paga.
-      const { saldo: saldoNuevo, costoUsd } = await settleSessionDetallado(cierre);
+      const fallaTecnica = evaluarMuestra(turns, ecos).motivo === "tecnico";
+      const { saldo: saldoNuevo, costoUsd } = await settleSessionDetallado(
+        fallaTecnica ? { ...cierre, durationSec: 0 } : cierre,
+      );
       if (saldoNuevo) setSaldo(saldoNuevo);
 
       const questionIds = guion.map((q) => q.id);
@@ -583,7 +697,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         setFase("setup");
         return;
       }
-      if (porQue) setAviso(`${porQue}Evaluamos lo que alcanzaste a contestar.`);
+      if (fallaTecnica) setAviso("Hubo una falla de audio: no se te descontaron estos minutos.");
+      else if (porQue) setAviso(`${porQue}Evaluamos lo que alcanzaste a contestar.`);
 
       const registro = saveRtariSession({
         serverSessionId: cierre.sessionId || undefined,
@@ -593,6 +708,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         voice,
         questionIds,
         turns,
+        modo: "entrevista",
+        ecos,
       });
       logActivity({
         userId: user.id,
@@ -615,6 +732,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         costUsd: costoUsd,
         preguntas: questionIds.length,
         audio,
+        audioAlumno,
       }).catch(() => false);
 
       const res = await requestDebrief({
@@ -622,26 +740,14 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         questionIds,
         turns: turns.map((t) => ({ role: t.role, text: t.text })),
         durationSec,
+        ecos,
       });
       // Independently verified practice, regardless of OACI score or evaluation service availability.
       if (recordingSaved && cierre.sessionId)
         void rewardRtari(cierre.sessionId, durationSec, turns);
 
       if (res.ok && res.debrief) {
-        setRtariDebrief(registro.id, res.debrief);
-        setResultado({ ...registro, debrief: res.debrief });
-        // El nivel OACI es el más bajo de las seis áreas, no el promedio.
-        const nivelesEval = Object.values(res.debrief.niveles).filter(
-          (n): n is number => typeof n === "number",
-        );
-        if (nivelesEval.length > 0) {
-          void actualizarNivelGrabacion(
-            user.id,
-            cierre.sessionId || registro.id,
-            Math.min(...nivelesEval),
-          ).catch(() => {});
-        }
-        setFase("debrief");
+        mostrarDebrief(registro, res.debrief);
         return;
       }
 
@@ -650,18 +756,113 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
           (res.fallo === "requiere_pro"
             ? "La evaluación es parte de FlightPath Pro."
             : res.fallo === "limite"
-              ? "Alcanzaste tu límite de consultas a la IA por ahora, así que esta entrevista no se pudo evaluar. Quedó guardada en tu historial."
-              : "No pude generar tu evaluación en este momento. Tu entrevista quedó guardada en el historial."),
+              ? "Alcanzaste tu límite de evaluaciones por hoy. Tu entrevista quedó guardada: calíficala después desde el historial."
+              : "No pude generar tu evaluación en este momento. Tu entrevista quedó guardada: vuelve a intentarlo con el botón Calificar del historial."),
       );
       setFase("setup");
     },
-    [user, guion, nivel, voice],
+    [user, guion, nivel, voice, mostrarDebrief],
   );
+
+  const onFinishExamen = useCallback(
+    async ({ clips, perdidos, durationSec, audio }: ResultadoExamen) => {
+      if (!user || !examen) return;
+      setFase("evaluando");
+      const { sessionId, examen: hoja } = examen;
+      const itemIds = hoja.items.map((x) => x.id);
+      const fallaTecnica = perdidos > CLIPS_PERDIDOS_MAX;
+      if (fallaTecnica) setAviso("Hubo una falla de audio: no se te descontaron estos minutos.");
+      const { saldo: saldoNuevo } = await settleSessionDetallado({
+        sessionId,
+        model: "examen",
+        durationSec: fallaTecnica ? 0 : durationSec,
+        usage: { audioIn: 0, audioCached: 0, audioOut: 0, textIn: 0, textCached: 0, textOut: 0 },
+      });
+      if (saldoNuevo) setSaldo(saldoNuevo);
+      const registro = saveRtariSession({
+        serverSessionId: sessionId,
+        userId: user.id,
+        durationSec,
+        nivel: "exigente",
+        voice: "marin",
+        questionIds: itemIds,
+        turns: [],
+        modo: "examen",
+        clips,
+      });
+      logActivity({
+        userId: user.id,
+        kind: "rtari",
+        label: "Examen RTARI de práctica",
+        durationMin: Math.max(1, Math.round(durationSec / 60)),
+      });
+      void registrarGrabacion({
+        userId: user.id,
+        sessionId,
+        localSessionId: registro.id,
+        durationSec,
+        model: "examen",
+        nivel: "examen",
+        voice: "",
+        nivelGlobal: null,
+        costUsd: null,
+        preguntas: itemIds.length,
+        audio,
+      }).catch(() => false);
+      const r = await evaluarExamen({ sessionId, itemIds, clips });
+      setExamen(null);
+      if (r.ok) {
+        mostrarDebrief(registro, r.debrief);
+        return;
+      }
+      setAviso(
+        r.fallo === "limite"
+          ? AVISO_EXAMEN.limite
+          : "No pude calificar tu examen en este momento. Tus respuestas quedaron guardadas: vuelve a intentarlo con el botón Calificar del historial.",
+      );
+      setFase("setup");
+    },
+    [user, examen, mostrarDebrief],
+  );
+
+  const calificar = async (s: RtariSessionRecord) => {
+    if (!user || !s.serverSessionId || calificando) return;
+    setCalificando(s.id);
+    setAviso(null);
+    const r = esExamenRtari(s)
+      ? await evaluarExamen({
+          sessionId: s.serverSessionId,
+          itemIds: s.questionIds,
+          clips: s.clips ?? [],
+        })
+      : await requestDebrief({
+          sessionId: s.serverSessionId,
+          questionIds: s.questionIds,
+          turns: s.turns.map((t) => ({ role: t.role, text: t.text })),
+          durationSec: s.durationSec,
+          ecos: s.ecos ?? 0,
+        });
+    setCalificando(null);
+    if (r.ok && r.debrief) {
+      mostrarDebrief(s, r.debrief);
+      return;
+    }
+    const fallo = r.ok ? "servidor" : (r.fallo ?? "servidor");
+    setAviso(
+      fallo === "limite" || fallo === "requiere_pro" || fallo === "red"
+        ? AVISO_EXAMEN[fallo]
+        : "No pude calificarla en este momento. Vuelve a intentarlo en unos minutos.",
+    );
+  };
 
   const bloqueSel = RTARI_BLOQUES.find((b) => b.id === bloque);
   const ilimitado = saldo?.ilimitado === true;
   const minutosDisponibles = !saldo || ilimitado ? null : Math.floor(saldo.disponible / 60);
-  const puedeArrancar = soportado && (!pro || minutosDisponibles !== 0);
+  const minutosExamen = Math.ceil(EXAMEN_RESERVA_SEG / 60);
+  const minutosNecesarios = modo === "examen" ? minutosExamen : 1;
+  const faltanMinutos =
+    pro && minutosDisponibles !== null && minutosDisponibles < minutosNecesarios;
+  const puedeArrancar = soportado && !iniciando && !faltanMinutos;
 
   // Pagar un paquete ocupa la pantalla completa: el checkout de Stripe pide
   // dirección y tarjeta, y meterlo en una esquina del módulo se lee como
@@ -693,42 +894,44 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
 
   return (
     <div style={{ maxWidth: 1180, margin: "0 auto", fontFamily: "'Manrope', sans-serif" }}>
-      <ModuleHeader
-        eyebrow="Inglés · Entrevista RTARI"
-        title="Tu entrevista"
-        accent="personal"
-        tail=", en voz alta"
-        subtitle={
-          <>
-            Un sinodal por voz te hace las preguntas en inglés, tú contestas hablando y al final
-            recibes tu nivel en las seis áreas de la escala OACI con las correcciones de lo que
-            dijiste. Práctica independiente de FlightPath: ni el banco ni la calificación provienen
-            de una autoridad.
-          </>
-        }
-        aside={
-          fase === "setup" ? (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                background: "var(--fd-panel, #EEE1C5)",
-                color: "var(--fd-gold, #7A5C1E)",
-                padding: "6px 14px",
-                borderRadius: 999,
-                fontFamily: MONO,
-                fontSize: "0.6rem",
-                fontWeight: 800,
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-              }}
-            >
-              <Icon n="audio" size={13} /> {RTARI_TOTAL} preguntas
-            </span>
-          ) : undefined
-        }
-      />
+      {fase !== "examen" && (
+        <ModuleHeader
+          eyebrow="Inglés · RTARI"
+          title="Tu RTARI"
+          accent="de práctica"
+          tail=", en voz alta"
+          subtitle={
+            <>
+              Haz un examen de 20 ítems o platica con un sinodal por voz. Contestas hablando en
+              inglés y al final recibes tu nivel en las seis áreas de la escala OACI, con citas de
+              lo que dijiste. Práctica independiente de FlightPath: ni el banco ni la calificación
+              provienen de una autoridad.
+            </>
+          }
+          aside={
+            fase === "setup" && modo === "entrevista" ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  background: "var(--fd-panel, #EEE1C5)",
+                  color: "var(--fd-gold, #7A5C1E)",
+                  padding: "6px 14px",
+                  borderRadius: 999,
+                  fontFamily: MONO,
+                  fontSize: "0.6rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                }}
+              >
+                <Icon n="audio" size={13} /> {RTARI_TOTAL} preguntas
+              </span>
+            ) : undefined
+          }
+        />
+      )}
 
       {aviso && (
         <div
@@ -779,6 +982,20 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
         />
       )}
 
+      {fase === "examen" && pro && examen && user && (
+        <ExamenStage
+          examen={examen.examen}
+          sessionId={examen.sessionId}
+          userId={user.id}
+          onFinish={(r) => void onFinishExamen(r)}
+          onCancel={() => {
+            setExamen(null);
+            setFase("setup");
+            window.setTimeout(() => void recargarSaldo(), 1500);
+          }}
+        />
+      )}
+
       {fase === "evaluando" && (
         <Card style={{ textAlign: "center", padding: "64px 24px" }}>
           <div
@@ -800,10 +1017,11 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
               color: "var(--fd-text, #081A35)",
             }}
           >
-            Calificando tu entrevista…
+            {examen ? "Calificando tu examen" : "Calificando tu entrevista"}
           </div>
           <div style={{ color: "var(--fd-muted, #4A5872)", fontSize: "0.9rem", marginTop: 6 }}>
-            Se está revisando lo que dijiste contra las seis áreas de la escala OACI.
+            Se está escuchando tu audio contra las seis áreas de la escala OACI. Puede tardar un par
+            de minutos.
           </div>
           <style>{`@keyframes fp-rtari-spin { to { transform: rotate(360deg); } }`}</style>
         </Card>
@@ -812,8 +1030,13 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
       {fase === "debrief" && resultado?.debrief && (
         <DebriefPanel
           debrief={resultado.debrief}
-          durationSec={resultado.durationSec}
-          turns={resultado.turns}
+          sesion={resultado}
+          calificando={calificando === resultado.id}
+          onRecalificar={
+            rubricaAnterior(resultado.debrief) && resultado.serverSessionId
+              ? () => void calificar(resultado)
+              : undefined
+          }
           onRepetir={() => {
             setResultado(null);
             setFase("setup");
@@ -824,13 +1047,15 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
       {fase === "setup" && (
         <div className="fd-rtari-setup" style={{ display: "grid", gap: 20 }}>
           <section className="fd-voice-stage" aria-label="Preparación de entrevista">
-            <p className="fd-eyebrow">ENTREVISTA POR VOZ · INGLÉS</p>
+            <ModoSwitch modo={modo} onChange={setModo} />
             <div className="fd-voice-orbit">
               <div>
                 <small>LISTO PARA PRACTICAR</small>
                 <Microphone size={72} weight="duotone" />
                 <span>
-                  {numPreguntas} preguntas · {RTARI_MAX_MINUTOS} min máx.
+                  {modo === "examen"
+                    ? `${EXAMEN_TOTAL} ítems · unos 30 min`
+                    : `${numPreguntas} preguntas · ${RTARI_MAX_MINUTOS} min máx.`}
                 </span>
               </div>
             </div>
@@ -838,8 +1063,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
               <PlanLockNote
                 feature="rtari_entrevista"
                 userId={user?.id}
-                title="La entrevista por voz es parte de Pro"
-                text="Con FlightPath Pro practicas la entrevista en inglés con un sinodal por voz y recibes tu nivel OACI con correcciones concretas. Mientras tanto, en Exercises tienes la Práctica en Level 1 de los cinco ejercicios."
+                title="El RTARI por voz es parte de Pro"
+                text="Con FlightPath Pro haces el examen de práctica y la entrevista en inglés, y recibes tu nivel OACI con correcciones concretas. Mientras tanto, en Exercises tienes la Práctica en Level 1 de los cinco ejercicios."
               />
             )}
             <LaunchButton
@@ -847,12 +1072,34 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
               disabled={!puedeArrancar}
               subtitle="MICRÓFONO REQUERIDO · RESPONDE EN INGLÉS"
             >
-              {!pro
-                ? "Iniciar contacto (Pro)"
-                : minutosDisponibles === 0
-                  ? "Sin minutos disponibles"
-                  : "Iniciar contacto"}
+              {faltanMinutos
+                ? modo === "examen"
+                  ? `Necesitas ${minutosExamen} minutos`
+                  : "Sin minutos disponibles"
+                : iniciando
+                  ? "Preparando examen"
+                  : `${modo === "examen" ? "Iniciar examen" : "Iniciar contacto"}${pro ? "" : " (Pro)"}`}
             </LaunchButton>
+            {modo === "examen" && (
+              <>
+                <ol className="rt-secciones">
+                  {EXAMEN_SECCIONES.map((x) => (
+                    <li key={x.n}>
+                      <b>{x.items}</b>
+                      <span>
+                        <strong>{x.nombre}</strong>
+                        <small>{x.descripcion}</small>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="rt-nota">
+                  La AFAC publica que su examen es en plataforma, con 20 ítems en 3 secciones y
+                  comprensión auditiva aparte. No publica qué trae cada sección: este reparto es de
+                  FlightPath.
+                </p>
+              </>
+            )}
           </section>
           {/* KPIs */}
           <div
@@ -864,9 +1111,13 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
             }}
           >
             <Kpi
-              label="Entrevistas"
+              label="Prácticas"
               value={String(stats.sesiones)}
-              sub={stats.sesiones === 0 ? "Aún no practicas" : `${stats.minutos} min hablando`}
+              sub={
+                stats.sesiones === 0
+                  ? "Aún no practicas"
+                  : `${stats.examenes} ${stats.examenes === 1 ? "examen" : "exámenes"} · ${stats.minutos} min`
+              }
             />
             <Kpi
               label="Último nivel"
@@ -874,7 +1125,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
               sub={
                 stats.ultimoNivel
                   ? `${icaoLevel(stats.ultimoNivel).nombre}${stats.ultimoNivel >= ICAO_NIVEL_OPERACIONAL ? " · alcanza el 4" : " · falta para el 4"}`
-                  : "Se calcula al terminar tu primera"
+                  : "Se calcula al terminar tu primera práctica"
               }
             />
             <Kpi
@@ -885,7 +1136,7 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
             <Kpi
               label="Banco cubierto"
               value={`${stats.preguntasVistas}/${RTARI_TOTAL}`}
-              sub="Preguntas que ya te tocaron"
+              sub="Preguntas de entrevista que ya te tocaron"
             />
           </div>
 
@@ -906,212 +1157,217 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
           )}
 
           {/* Arranque */}
-          <details className="fd-rtari-options">
-            <summary>Personalizar sesión · {numPreguntas} preguntas</summary>
-            <Card>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 16,
-                  flexWrap: "wrap",
-                  marginBottom: 20,
-                }}
-              >
-                <div>
-                  <Eyebrow>Nueva entrevista</Eyebrow>
-                  <h2
-                    style={{
-                      fontFamily: SERIF,
-                      fontStyle: "italic",
-                      fontSize: "1.8rem",
-                      color: "var(--fd-text, #081A35)",
-                      margin: 0,
-                    }}
-                  >
-                    Arma tu sesión de hoy
-                  </h2>
-                </div>
+          {modo === "entrevista" && (
+            <details className="fd-rtari-options">
+              <summary>Personalizar sesión · {numPreguntas} preguntas</summary>
+              <Card>
                 <div
                   style={{
-                    fontFamily: MONO,
-                    fontSize: "0.62rem",
-                    letterSpacing: "0.1em",
-                    textTransform: "uppercase",
-                    color: "var(--fd-muted, #4A5872)",
-                    textAlign: "right",
-                    lineHeight: 1.6,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 16,
+                    flexWrap: "wrap",
+                    marginBottom: 20,
                   }}
                 >
-                  Máx. {RTARI_MAX_MINUTOS} min por sesión
-                  <br />
-                  {RTARI_MINUTOS_INCLUIDOS_PRO} min incluidos al mes
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gap: 20 }}>
-                <Opciones
-                  titulo="Cuántas preguntas"
-                  valor={numPreguntas}
-                  onChange={setNumPreguntas}
-                  opciones={RTARI_PRESETS_PREGUNTAS.map((n) => ({
-                    key: n as number,
-                    label: `${n} preguntas`,
-                    sub: n <= 5 ? "≈ 5 min" : n <= 8 ? "≈ 10 min" : "≈ 15 min",
-                  }))}
-                />
-
-                <div>
-                  <Eyebrow>Sobre qué te van a preguntar</Eyebrow>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {[
-                      { id: "todos" as const, nombre: "Todo el banco", icon: "list" },
-                      ...RTARI_BLOQUES,
-                    ].map((b) => {
-                      const activo = bloque === b.id;
-                      return (
-                        <button
-                          key={b.id}
-                          onClick={() => setBloque(b.id as RtariBloque | "todos")}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            padding: "7px 14px",
-                            borderRadius: 999,
-                            border: `1px solid ${activo ? "transparent" : `${NAVY}18`}`,
-                            background: activo ? NAVY : "transparent",
-                            color: activo ? "white" : "var(--fd-text, #081A35)",
-                            fontSize: "0.8rem",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            fontFamily: "inherit",
-                          }}
-                        >
-                          <Icon n={b.icon as FPIconName} size={13} />
-                          {b.nombre}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {bloqueSel && (
-                    <div
+                  <div>
+                    <Eyebrow>Nueva entrevista</Eyebrow>
+                    <h2
                       style={{
-                        fontSize: "0.8rem",
-                        color: "var(--fd-muted, #4A5872)",
-                        marginTop: 8,
+                        fontFamily: SERIF,
+                        fontStyle: "italic",
+                        fontSize: "1.8rem",
+                        color: "var(--fd-text, #081A35)",
+                        margin: 0,
                       }}
                     >
-                      {bloqueSel.descripcion}
-                    </div>
-                  )}
+                      Arma tu sesión de hoy
+                    </h2>
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: MONO,
+                      fontSize: "0.62rem",
+                      letterSpacing: "0.1em",
+                      textTransform: "uppercase",
+                      color: "var(--fd-muted, #4A5872)",
+                      textAlign: "right",
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    Máx. {RTARI_MAX_MINUTOS} min por sesión
+                    <br />
+                    {RTARI_MINUTOS_INCLUIDOS_PRO} min incluidos al mes
+                  </div>
                 </div>
 
-                <Opciones
-                  titulo="Tu sinodal"
-                  valor={voice}
-                  onChange={setVoice}
-                  opciones={RTARI_VOICE_DEFS.map((v) => ({
-                    key: v.id,
-                    label: v.nombre,
-                    sub: v.descripcion,
-                  }))}
-                />
+                <div style={{ display: "grid", gap: 20 }}>
+                  <Opciones
+                    titulo="Cuántas preguntas"
+                    valor={numPreguntas}
+                    onChange={setNumPreguntas}
+                    opciones={RTARI_PRESETS_PREGUNTAS.map((n) => ({
+                      key: n as number,
+                      label: `${n} preguntas`,
+                      sub: n <= 5 ? "≈ 5 min" : n <= 8 ? "≈ 10 min" : "≈ 15 min",
+                    }))}
+                  />
 
-                <Opciones
-                  titulo="Qué tan duro"
-                  valor={nivel}
-                  onChange={setNivel}
-                  opciones={RTARI_NIVEL_DEFS.map((n) => ({
-                    key: n.id,
-                    label: n.nombre,
-                    sub: n.descripcion,
-                  }))}
-                />
-              </div>
+                  <div>
+                    <Eyebrow>Sobre qué te van a preguntar</Eyebrow>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {[
+                        { id: "todos" as const, nombre: "Todo el banco", icon: "list" },
+                        ...RTARI_BLOQUES,
+                      ].map((b) => {
+                        const activo = bloque === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            onClick={() => setBloque(b.id as RtariBloque | "todos")}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              padding: "7px 14px",
+                              borderRadius: 999,
+                              border: `1px solid ${activo ? "transparent" : `${NAVY}18`}`,
+                              background: activo ? NAVY : "transparent",
+                              color: activo ? "white" : "var(--fd-text, #081A35)",
+                              fontSize: "0.8rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              fontFamily: "inherit",
+                            }}
+                          >
+                            <Icon n={b.icon as FPIconName} size={13} />
+                            {b.nombre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {bloqueSel && (
+                      <div
+                        style={{
+                          fontSize: "0.8rem",
+                          color: "var(--fd-muted, #4A5872)",
+                          marginTop: 8,
+                        }}
+                      >
+                        {bloqueSel.descripcion}
+                      </div>
+                    )}
+                  </div>
 
-              <div
-                style={{
-                  marginTop: 22,
-                  paddingTop: 18,
-                  borderTop: `1px solid ${NAVY}12`,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 16,
-                  flexWrap: "wrap",
-                }}
-              >
-                <button
-                  onClick={comenzar}
-                  disabled={!soportado || (pro && minutosDisponibles === 0)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "14px 26px",
-                    borderRadius: "var(--fd-radius, 12px)",
-                    border: "none",
-                    background: puedeArrancar ? CORAL : `${NAVY}22`,
-                    color: puedeArrancar ? "white" : "var(--fd-muted, #081A3588)",
-                    fontWeight: 700,
-                    fontSize: "0.95rem",
-                    cursor: puedeArrancar ? "pointer" : "not-allowed",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  <Icon n="audio" size={18} />
-                  {!pro
-                    ? "Comenzar entrevista (Pro)"
-                    : minutosDisponibles === 0
-                      ? "Sin minutos disponibles"
-                      : "Comenzar entrevista"}
-                </button>
+                  <Opciones
+                    titulo="Tu sinodal"
+                    valor={voice}
+                    onChange={setVoice}
+                    opciones={RTARI_VOICE_DEFS.map((v) => ({
+                      key: v.id,
+                      label: v.nombre,
+                      sub: v.descripcion,
+                    }))}
+                  />
+
+                  <Opciones
+                    titulo="Qué tan duro"
+                    valor={nivel}
+                    onChange={setNivel}
+                    opciones={RTARI_NIVEL_DEFS.map((n) => ({
+                      key: n.id,
+                      label: n.nombre,
+                      sub: n.descripcion,
+                    }))}
+                  />
+                </div>
+
                 <div
                   style={{
-                    fontSize: "0.8rem",
-                    color: "var(--fd-muted, #4A5872)",
-                    lineHeight: 1.5,
-                    flex: 1,
-                    minWidth: 220,
+                    marginTop: 22,
+                    paddingTop: 18,
+                    borderTop: `1px solid ${NAVY}12`,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 16,
+                    flexWrap: "wrap",
                   }}
                 >
-                  {!soportado ? (
-                    <>
-                      Este navegador no soporta la entrevista por voz. Ábrela desde Chrome, Edge o
-                      Safari actualizados.
-                    </>
-                  ) : pro && minutosDisponibles === 0 ? (
-                    <>
-                      Se te acabaron los minutos de este ciclo. Compra un paquete aquí arriba para
-                      seguir hoy.
-                    </>
-                  ) : (
-                    <>
-                      Te va a pedir permiso del micrófono. Usa audífonos si puedes y contesta{" "}
-                      <strong style={{ color: "var(--fd-text, #081A35)" }}>
-                        siempre en inglés
-                      </strong>
-                      : el sinodal no habla español.
-                      {minutosDisponibles !== null && pro && (
-                        <> Te quedan {minutosDisponibles} min de entrevista.</>
-                      )}
-                    </>
-                  )}
+                  <button
+                    onClick={comenzar}
+                    disabled={!soportado || (pro && minutosDisponibles === 0)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "14px 26px",
+                      borderRadius: "var(--fd-radius, 12px)",
+                      border: "none",
+                      background: puedeArrancar ? CORAL : `${NAVY}22`,
+                      color: puedeArrancar ? "white" : "var(--fd-muted, #081A3588)",
+                      fontWeight: 700,
+                      fontSize: "0.95rem",
+                      cursor: puedeArrancar ? "pointer" : "not-allowed",
+                      fontFamily: "inherit",
+                    }}
+                  >
+                    <Icon n="audio" size={18} />
+                    {!pro
+                      ? "Comenzar entrevista (Pro)"
+                      : minutosDisponibles === 0
+                        ? "Sin minutos disponibles"
+                        : "Comenzar entrevista"}
+                  </button>
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--fd-muted, #4A5872)",
+                      lineHeight: 1.5,
+                      flex: 1,
+                      minWidth: 220,
+                    }}
+                  >
+                    {!soportado ? (
+                      <>
+                        Este navegador no soporta la entrevista por voz. Ábrela desde Chrome, Edge o
+                        Safari actualizados.
+                      </>
+                    ) : pro && minutosDisponibles === 0 ? (
+                      <>
+                        Se te acabaron los minutos de este ciclo. Compra un paquete aquí arriba para
+                        seguir hoy.
+                      </>
+                    ) : (
+                      <>
+                        Te va a pedir permiso del micrófono. Usa audífonos si puedes y contesta{" "}
+                        <strong style={{ color: "var(--fd-text, #081A35)" }}>
+                          siempre en inglés
+                        </strong>
+                        : el sinodal no habla español.
+                        {minutosDisponibles !== null && pro && (
+                          <> Te quedan {minutosDisponibles} min de entrevista.</>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </Card>
-          </details>
+              </Card>
+            </details>
+          )}
 
           {/* Historial */}
           {sesiones.length > 0 && (
             <Card>
-              <Eyebrow>Tus entrevistas</Eyebrow>
+              <Eyebrow>Tus prácticas</Eyebrow>
               <div style={{ marginTop: -4 }}>
                 {sesiones.slice(0, 8).map((s) => (
                   <HistorialRow
                     key={s.id}
                     s={s}
+                    calificando={calificando === s.id}
+                    bloqueado={calificando !== null || !pro}
+                    onCalificar={() => void calificar(s)}
                     onVer={() => {
                       if (!s.debrief) return;
                       setResultado(s);
@@ -1150,7 +1406,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
             >
               Esta calificación es una estimación de práctica generada por IA para orientar tu
               estudio. No tiene validez oficial ni sustituye la evaluación de la autoridad
-              aeronáutica.
+              aeronáutica. Si no hablaste lo suficiente o el audio falló, no se inventa un nivel: te
+              lo decimos.
             </p>
           </Card>
         </div>
@@ -1159,8 +1416,8 @@ function RtariPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void })
       <UpgradeModal
         open={upgrade}
         onClose={() => setUpgrade(false)}
-        feature="Entrevista RTARI por voz"
-        benefit="Practica la entrevista en inglés con un sinodal por voz y recibe tu nivel OACI con correcciones concretas."
+        feature="RTARI por voz"
+        benefit="Haz el examen de práctica o la entrevista en inglés y recibe tu nivel OACI con correcciones concretas."
         userId={user?.id}
       />
     </div>

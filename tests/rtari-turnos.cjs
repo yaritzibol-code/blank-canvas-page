@@ -128,6 +128,60 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     s.stop();
   }
 
+  // 4b) Eco: lo que el micrófono capta del sinodal no es respuesta del alumno.
+  {
+    const { s, ev, tipos, turns } = nueva();
+    const sinodal = (texto) => {
+      ev({ type: "response.created" });
+      ev({ type: "output_audio_buffer.started" });
+      ev({ type: "response.output_audio_transcript.done", item_id: `q${Math.random()}`, transcript: texto });
+      ev({ type: "response.done", response: {} });
+    };
+    const alumno = (id, texto, ms = 2000) => {
+      ev({ type: "input_audio_buffer.speech_started", item_id: id, audio_start_ms: 0 });
+      ev({ type: "input_audio_buffer.speech_stopped", item_id: id, audio_end_ms: ms });
+      ev({ type: "input_audio_buffer.committed", item_id: id });
+      ev({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: id,
+        transcript: texto,
+      });
+    };
+    sinodal("Do you prefer short haul or long haul?");
+    ev({ type: "output_audio_buffer.stopped" });
+    alumno("eco", "or long haul");
+    const antes = tipos().filter((t) => t === "response.create").length;
+    assert.equal(s.ecosDescartados(), 1, "el eco se descarta");
+    await sleep(900);
+    alumno("corta", "Long haul.");
+    assert.equal(s.ecosDescartados(), 1, "una respuesta corta con palabras de la pregunta sí cuenta");
+    assert.equal(tipos().filter((t) => t === "response.create").length, antes + 1);
+    assert.equal(turns.filter((t) => t.role === "candidate").length, 1);
+    ev({ type: "response.created" });
+    ev({ type: "response.done", response: {} });
+    alumno("ruido", "this is a very long sentence that nobody can say", 400);
+    assert.equal(s.ecosDescartados(), 2, "el texto imposible se descarta");
+    s.stop();
+  }
+
+  // 4c) Frase a medias: se le da aire y, si no sigue, contesta.
+  {
+    const { s, ev, tipos } = nueva();
+    ev({ type: "input_audio_buffer.speech_started", item_id: "p" });
+    ev({ type: "input_audio_buffer.speech_stopped", item_id: "p" });
+    ev({ type: "input_audio_buffer.committed", item_id: "p" });
+    ev({
+      type: "conversation.item.input_audio_transcription.completed",
+      item_id: "p",
+      transcript: "I decided to divert because",
+    });
+    await sleep(500);
+    assert.ok(!tipos().includes("response.create"), "no lo interrumpe a media frase");
+    await sleep(4300);
+    assert.equal(tipos().filter((t) => t === "response.create").length, 1, "pero no se queda mudo");
+    s.stop();
+  }
+
   // 5) La transcripción no llega: contesta tras la espera, y no dos veces.
   {
     const { s, ev, tipos } = nueva();

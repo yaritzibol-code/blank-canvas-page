@@ -14,6 +14,7 @@
  * guarda igual y simplemente no habrá qué reproducir.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { extensionDe, rutaAlumno, rutaMezcla } from "@/modules/rtari/rutas";
 
 export const RTARI_BUCKET = "rtari-audio";
 
@@ -31,18 +32,30 @@ export interface RtariGrabacionInput {
   costUsd: number | null;
   preguntas: number;
   audio: Blob | null;
+  /** Sólo el micrófono del alumno: es lo que oye el evaluador. */
+  audioAlumno?: Blob | null;
+}
+
+export async function subirAudio(ruta: string, audio: Blob, tipo: string): Promise<boolean> {
+  const { error } = await supabase.storage
+    .from(RTARI_BUCKET)
+    .upload(ruta, audio, { contentType: tipo, upsert: true });
+  return !error || /exists|duplicate/i.test(error.message);
 }
 
 export async function registrarGrabacion(input: RtariGrabacionInput): Promise<boolean> {
   let storagePath: string | null = null;
 
   if (input.audio && input.audio.size > 0) {
-    const ext = input.audio.type.includes("mp4") ? "mp4" : "webm";
-    const path = `${input.userId}/${input.sessionId}.${ext}`;
-    const { error } = await supabase.storage
-      .from(RTARI_BUCKET)
-      .upload(path, input.audio, { contentType: input.audio.type || "audio/webm", upsert: true });
-    if (!error) storagePath = path;
+    const path = rutaMezcla(input.userId, input.sessionId, extensionDe(input.audio.type));
+    if (await subirAudio(path, input.audio, input.audio.type || "audio/webm")) storagePath = path;
+  }
+  if (input.audioAlumno && input.audioAlumno.size > 0) {
+    await subirAudio(
+      rutaAlumno(input.userId, input.sessionId, extensionDe(input.audioAlumno.type)),
+      input.audioAlumno,
+      input.audioAlumno.type || "audio/webm",
+    ).catch(() => false);
   }
 
   const { error } = await supabase.from("rtari_grabaciones").upsert(

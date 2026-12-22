@@ -265,7 +265,7 @@ export const GUIDES: Guide[] = [
     city: "Bogotá",
     path: "/dashboard/rtari",
     answer:
-      "El <b>RTARI</b> es la entrevista de inglés aeronáutico. Aquí la practicas <b>hablando de verdad</b> con un sinodal por voz y al final recibes tu nivel OACI estimado y en qué mejorar. También hay ejercicios de comprensión, gramática y vocabulario.",
+      "El <b>RTARI</b> es el examen de inglés aeronáutico. Aquí lo practicas <b>hablando de verdad</b>: un examen de 20 ítems o una entrevista con un sinodal por voz. Al final recibes tu nivel OACI estimado y en qué mejorar. También hay ejercicios de comprensión, gramática y vocabulario.",
     keywords: [
       "rtari",
       "ratari",
@@ -284,7 +284,7 @@ export const GUIDES: Guide[] = [
     ],
     hubText: "El RTARI está en Aptitudes (Bogotá), en el botón INGLÉS. Tócalo y entras.",
     insideText:
-      "Aquí inicias tu entrevista por voz o los ejercicios de inglés. Usa audífonos y busca un lugar sin ruido.",
+      "Aquí inicias tu examen de práctica, tu entrevista por voz o los ejercicios de inglés. Usa audífonos y busca un lugar sin ruido.",
   }),
   moduleGuide({
     id: "compass",

@@ -18,6 +18,8 @@ import {
   type ScoreTone,
 } from "@/lib/admin/dossier";
 import { ICAO_SKILLS } from "@/modules/rtari/icao";
+import { rubricaAnterior } from "@/modules/rtari/debrief";
+import { esExamenRtari } from "@/lib/store/rtari";
 import { ENGLISH_EXERCISE_MAP } from "@/modules/english/config";
 import { Button, Meter, Pill } from "../ui";
 import { AttemptDetail, materiaName, YarisThread } from "../ui-extra-audit";
@@ -456,6 +458,7 @@ export function EntryDetail({
       const r = detail.rec;
       const d = r.debrief;
       const turns = r.turns ?? [];
+      const examen = esExamenRtari(r);
       return (
         <>
           <Facts
@@ -467,16 +470,38 @@ export function EntryDetail({
                 hint: "El más bajo de las seis áreas; 4 = operacional.",
               },
               {
-                label: "Exigencia",
-                value: <small>{r.nivel === "exigente" ? "Exigente" : "Estándar"}</small>,
+                label: examen ? "Modo" : "Exigencia",
+                value: (
+                  <small>
+                    {examen
+                      ? "Examen de práctica"
+                      : r.nivel === "exigente"
+                        ? "Exigente"
+                        : "Estándar"}
+                  </small>
+                ),
               },
-              { label: "Duración", value: <small>{fmtSecs(r.durationSec)}</small> },
               {
-                label: "Intervenciones",
-                value: `${turns.filter((t) => t.role === "candidate").length}`,
+                label: examen ? "Tiempo hablado" : "Duración",
+                value: <small>{fmtSecs(r.durationSec)}</small>,
+              },
+              {
+                label: examen ? "Respuestas con voz" : "Intervenciones",
+                value: examen
+                  ? `${(r.clips ?? []).filter((c) => c.voz).length}`
+                  : `${turns.filter((t) => t.role === "candidate").length}`,
                 hint: "Veces que habló el estudiante.",
               },
-              { label: "Preguntas", value: r.questionIds?.length ?? 0 },
+              { label: examen ? "Ítems" : "Preguntas", value: r.questionIds?.length ?? 0 },
+              ...(d?.confianza
+                ? [
+                    {
+                      label: "Confianza",
+                      value: <small>{d.confianza}</small>,
+                      hint: `${d.evaluadores ?? 1} evaluaciones, ${d.conAudio ? "con audio" : "sólo con texto"}.`,
+                    },
+                  ]
+                : []),
             ]}
           />
           {detail.recording?.audioUrl ? (
@@ -504,9 +529,18 @@ export function EntryDetail({
               {turns.length > 0 && <TranscriptLink count={turns.length} />}
             </>
           )}
-          {d ? (
+          {d?.noEvaluable ? (
+            <Section title="No evaluable">
+              <p className="adm-dx-advice">{d.noEvaluable.mensaje}</p>
+            </Section>
+          ) : d ? (
             <>
               <Section title="Evaluación por área (escala OACI 1–6)">
+                {rubricaAnterior(d) && (
+                  <p className="adm-hint">
+                    Rúbrica anterior: se calificó sin audio y no es comparable con las nuevas.
+                  </p>
+                )}
                 <div className="adm-dx-icao">
                   {ICAO_SKILLS.map((s) => {
                     const lvl = d.niveles?.[s.id];
@@ -556,6 +590,21 @@ export function EntryDetail({
                   </div>
                 </Section>
               )}
+              {examen && (d.items?.length ?? 0) > 0 && (
+                <Section title="Ítem por ítem">
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {d.items!.map((it) => (
+                      <div key={it.n} className="adm-dx-fix">
+                        <strong style={{ color: "var(--adm-text)" }}>
+                          {it.n}. {it.consigna ?? "Ítem"} · {it.cumplio.replace("_", " ")}
+                        </strong>
+                        {it.transcripcion && <span>“{it.transcripcion}”</span>}
+                        {it.falto.length > 0 && <span>Faltó: {it.falto.join("; ")}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
               {d.fortalezas?.length > 0 && (
                 <Section title="Fortalezas">
                   <ul className="adm-dx-list">
@@ -599,7 +648,11 @@ export function EntryDetail({
           )}
           <Section id="dx-transcript" title={`Transcripción (${turns.length} turnos)`}>
             {turns.length === 0 ? (
-              <p className="adm-hint">Sin transcripción sincronizada.</p>
+              <p className="adm-hint">
+                {examen
+                  ? "En el examen no hay conversación: cada respuesta está en Ítem por ítem."
+                  : "Sin transcripción sincronizada."}
+              </p>
             ) : (
               <div className="adm-dx-chat">
                 {turns.map((t, i) => (

@@ -1,17 +1,8 @@
-/**
- * Evaluación de una entrevista RTARI.
- *
- * Recibe la transcripción que el navegador fue armando durante la sesión de
- * voz y devuelve la calificación por las seis áreas de la escala OACI más las
- * correcciones concretas. Es texto, no voz: usa el modelo de chat del proyecto.
- *
- * La transcripción es contenido del propio alumno (y del reconocimiento
- * automático): entra al prompt marcada como datos, nunca como instrucciones.
- */
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { RTARI_MAX_PREGUNTAS, RTARI_MAX_TURNOS } from "@/modules/rtari/config";
+import { RTARI_EVAL_MODEL, RTARI_MAX_PREGUNTAS, RTARI_MAX_TURNOS } from "@/modules/rtari/config";
 import { sanitizeQuestionIds } from "@/modules/rtari/questions";
+import { EXTENSIONES_AUDIO, rutaAlumno, rutaMezcla } from "@/modules/rtari/rutas";
 
 const schema = z.object({
   sessionId: z.string().uuid().optional(),
@@ -26,6 +17,7 @@ const schema = z.object({
     .min(1)
     .max(RTARI_MAX_TURNOS),
   durationSec: z.number().int().min(0).max(7200),
+  ecos: z.number().int().min(0).max(500).default(0),
 });
 
 function json(body: unknown, status = 200): Response {
@@ -52,84 +44,90 @@ export const Route = createFileRoute("/api/rtari/debrief")({
 
         const profile = await loadRouteProfile(auth);
         if (!profile.isPro) return json({ error: "requiere_pro" }, 402);
-        // The evaluation is what the student paid voice minutes for, so a run
-        // whose reward evidence is missing or out of order (e.g. the
-        // fire-and-forget "connected" mark never landed) is still evaluated;
-        // it just isn't linked to the practice run. Rejecting it with 400 left
-        // a finished interview without its debrief.
+
+        const { sessionId } = parsed;
         let linkedRun = false;
-        if (parsed.sessionId) {
+        if (sessionId) {
           try {
             const { practiceRun } = await import("@/lib/fp/practice.server");
-            const run = await practiceRun(auth.userId, parsed.sessionId);
+            const run = await practiceRun(auth.userId, sessionId);
             linkedRun =
               run.kind === "rtari" &&
               ["closed", "completed"].includes(run.state) &&
               JSON.stringify(run.config.questionIds) === JSON.stringify(parsed.questionIds);
           } catch {
-            // Legacy/unregistered interviews can still be evaluated, but cannot claim new rewards.
+            linkedRun = false;
           }
         }
 
-        const { buildDebriefMessages, parseDebrief, RTARI_DEBRIEF_MAX_TOKENS } =
-          await import("@/lib/rtari.server");
-        const { callOpenAI, checkUserRateLimit, logAiUsage } =
-          await import("@/lib/yaris-openai.server");
+        const { descargarAudio, evaluarEntrevista, limiteEvaluaciones } =
+          await import("@/lib/rtari-eval.server");
+        const { checkUserRateLimit, logAiUsage } = await import("@/lib/yaris-openai.server");
 
         const verdict = await checkUserRateLimit(auth.userId);
         if (!verdict.allowed) return json({ error: "rate_limit", message: verdict.message }, 429);
+        if (!profile.isAdmin && (await limiteEvaluaciones(auth.userId)))
+          return json({ error: "rate_limit" }, 429);
 
         const apiKey = process.env["OPENAI_API_KEY"];
         if (!apiKey) return json({ error: "sin_configurar" }, 503);
 
-        // El guion se resuelve contra el banco: da contexto a la evaluación sin
-        // dejar que el cliente meta preguntas inventadas.
-        const questions = sanitizeQuestionIds(parsed.questionIds, RTARI_MAX_PREGUNTAS);
-        const messages = buildDebriefMessages({
-          turns: parsed.turns,
-          questions,
-          duracionSec: parsed.durationSec,
-        });
+        const audio = sessionId
+          ? await descargarAudio(
+              [
+                ...EXTENSIONES_AUDIO.map((e) => rutaAlumno(auth.userId, sessionId, e)),
+                ...EXTENSIONES_AUDIO.map((e) => rutaMezcla(auth.userId, sessionId, e)),
+              ],
+              parsed.durationSec,
+            )
+          : null;
 
         const started = Date.now();
-        const result = await callOpenAI(apiKey, messages, {
-          maxOutputTokens: RTARI_DEBRIEF_MAX_TOKENS,
+        const result = await evaluarEntrevista(apiKey, {
+          turns: parsed.turns,
+          questions: sanitizeQuestionIds(parsed.questionIds, RTARI_MAX_PREGUNTAS),
+          ecos: parsed.ecos,
+          audio: audio?.audio ?? null,
+          mezcla: audio !== null && !audio.ruta.includes("-alumno."),
         });
 
-        if (result.error !== undefined) {
+        if (result.uso.llamadas > 0)
           await logAiUsage({
             userId: auth.userId,
             materia: "rtari",
-            tokensIn: 0,
-            tokensOut: 0,
+            model: result.uso.modelo ?? RTARI_EVAL_MODEL,
+            tokensIn: result.uso.tokensIn,
+            tokensOut: result.uso.tokensOut,
+            costUsd: result.uso.usd,
             latencyMs: Date.now() - started,
-            success: false,
-            errorMessage: `debrief ${result.status}: ${result.error}`,
+            success: result.ok,
+            errorMessage: result.ok ? null : `debrief ${result.status}: ${result.error}`,
           });
-          return json({ error: "openai", status: result.status ?? 500 }, 502);
-        }
+        if (!result.ok) return json({ error: "openai", status: result.status }, 502);
 
-        const debrief = parseDebrief(result.text);
-        await logAiUsage({
-          userId: auth.userId,
-          materia: "rtari",
-          tokensIn: result.tokensIn,
-          tokensOut: result.tokensOut,
-          latencyMs: Date.now() - started,
-          success: debrief !== null,
-          errorMessage: debrief === null ? "debrief ilegible" : null,
-        });
-
-        if (!debrief) return json({ error: "ilegible" }, 502);
-        if (parsed.sessionId && linkedRun) {
+        const { debrief } = result;
+        if (sessionId && linkedRun) {
           try {
             const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-            const db = supabaseAdmin as any;
-            // Separate column: simultaneous evaluation cannot overwrite verified practice evidence.
+            const db = supabaseAdmin as unknown as {
+              from: (t: string) => {
+                update: (v: unknown) => {
+                  eq: (
+                    c: string,
+                    v: string,
+                  ) => {
+                    eq: (
+                      c: string,
+                      v: string,
+                    ) => { eq: (c: string, v: string) => Promise<unknown> };
+                  };
+                };
+              };
+            };
             await db
               .from("fp_practice_runs")
               .update({ debrief })
-              .eq("id", parsed.sessionId)
+              .eq("id", sessionId)
               .eq("user_id", auth.userId)
               .eq("kind", "rtari");
           } catch (error) {

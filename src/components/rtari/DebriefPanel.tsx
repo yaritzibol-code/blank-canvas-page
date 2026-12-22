@@ -1,15 +1,19 @@
-/**
- * Resultado de la entrevista: la escala OACI, el veredicto y las correcciones.
- *
- * La calificación global es la MÁS BAJA de las seis áreas (así se califica en
- * la escala real, no por promedio), así que la tarjeta grande muestra ese
- * número y la barra de cada área deja ver cuál es la que está jalando abajo.
- */
 import { useState } from "react";
 import { Icon, type FPIconName } from "@/components/ui/fp-icon";
-import { ICAO_NIVEL_OPERACIONAL, ICAO_SKILLS, icaoLevel, icaoOverall } from "@/modules/rtari/icao";
-import type { RtariDebrief } from "@/modules/rtari/debrief";
-import type { RtariTurnRecord } from "@/lib/store/rtari";
+import { ICAO_NIVEL_OPERACIONAL, ICAO_SKILLS, icaoLevel } from "@/modules/rtari/icao";
+import {
+  nivelGlobalDe,
+  rubricaAnterior,
+  type CumplioItem,
+  type DebriefItem,
+  type DebriefNivelArea,
+  type RtariDebrief,
+} from "@/modules/rtari/debrief";
+import { EXAMEN_SECCIONES } from "@/modules/rtari/examen-formato";
+import { getRtariQuestion } from "@/modules/rtari/questions";
+import { esExamenRtari, type RtariSessionRecord } from "@/lib/store/rtari";
+import { enlaceClip } from "@/lib/rtari-examen-cliente";
+import "./rtari.css";
 
 const NAVY = "#081A35";
 const CORAL = "#7A5C1E";
@@ -64,7 +68,14 @@ function SkillBar({ id, nivel }: { id: string; nivel: number | undefined }) {
         <span style={{ display: "flex", color: def?.color ?? `${NAVY}44` }}>
           <Icon n={skill.icon as FPIconName} size={15} />
         </span>
-        <span style={{ fontSize: "0.86rem", fontWeight: 700, color: "var(--fd-text, #081A35)", flex: 1 }}>
+        <span
+          style={{
+            fontSize: "0.86rem",
+            fontWeight: 700,
+            color: "var(--fd-text, #081A35)",
+            flex: 1,
+          }}
+        >
           {skill.nombre}
         </span>
         <span
@@ -95,31 +106,221 @@ function SkillBar({ id, nivel }: { id: string; nivel: number | undefined }) {
           />
         ))}
       </div>
-      <div style={{ fontSize: "0.74rem", color: "var(--fd-muted, #4A5872)", lineHeight: 1.4 }}>{skill.descripcion}</div>
+      <div style={{ fontSize: "0.74rem", color: "var(--fd-muted, #4A5872)", lineHeight: 1.4 }}>
+        {skill.descripcion}
+      </div>
     </div>
+  );
+}
+
+const CUMPLIO_TXT: Record<CumplioItem, string> = {
+  si: "Completo",
+  parcial: "A medias",
+  no: "No lo lograste",
+  sin_respuesta: "Sin respuesta",
+  no_evaluable: "Sin audio, no cuenta",
+};
+
+function confianzaTxt(d: RtariDebrief): string {
+  const oido = d.conAudio
+    ? "Calificado con tu audio"
+    : "Calificado sólo con la transcripción: sin audio no se puede medir pronunciación ni fluidez";
+  if ((d.evaluadores ?? 1) < 2) return `${oido}.`;
+  const veces = d.evaluadores === 3 ? "tres veces" : "dos veces";
+  const acuerdo =
+    d.confianza === "alta"
+      ? "coincidió en las seis áreas"
+      : d.confianza === "media"
+        ? "varió un nivel en alguna área"
+        : "varió dos niveles o más en alguna área, así que tómalo con reserva";
+  return `${oido}, ${veces} por separado. El resultado ${acuerdo}.`;
+}
+
+const tono = (nivel: number) => (nivel >= ICAO_NIVEL_OPERACIONAL ? "#6fd6a0" : "#f2a65a");
+
+function AreaDetalle({ a }: { a: DebriefNivelArea }) {
+  const skill = ICAO_SKILLS.find((s) => s.id === a.skill)!;
+  const def = a.nivel ? icaoLevel(a.nivel) : null;
+  return (
+    <details className="rt-area">
+      <summary>
+        <span className="rt-area-nivel" style={a.nivel ? { color: tono(a.nivel) } : undefined}>
+          {a.nivel ?? "—"}
+        </span>
+        <span>
+          <strong>{skill.nombre}</strong>
+          <small>{def ? def.nombre : "Sin evidencia suficiente"}</small>
+        </span>
+        <span className="rt-area-barra" aria-hidden="true">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <i
+              key={n}
+              className={n === ICAO_NIVEL_OPERACIONAL ? "is-corte" : undefined}
+              style={a.nivel && n <= a.nivel ? { background: tono(a.nivel) } : undefined}
+            />
+          ))}
+        </span>
+        <Icon n="chevD" size={16} />
+      </summary>
+      <div className="rt-area-cuerpo">
+        {a.motivo && <p>{a.motivo}</p>}
+        {a.evidencias.map((e, i) => (
+          <blockquote key={i}>“{e.cita}”</blockquote>
+        ))}
+        {a.paraSubir && (
+          <p>
+            <strong>Para subir:</strong> {a.paraSubir}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function ItemDetalle({
+  item,
+  titulo,
+  consigna,
+  escuchar,
+}: {
+  item: DebriefItem;
+  titulo: string;
+  consigna?: string;
+  escuchar?: () => Promise<string | null>;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [estado, setEstado] = useState<"" | "cargando" | "error">("");
+  const oir = async () => {
+    if (!escuchar) return;
+    setEstado("cargando");
+    const u = await escuchar();
+    setUrl(u);
+    setEstado(u ? "" : "error");
+  };
+  return (
+    <details className="rt-item">
+      <summary>
+        <b>{item.n}</b>
+        <span>{titulo}</span>
+        <em data-cumplio={item.cumplio}>{CUMPLIO_TXT[item.cumplio]}</em>
+        <Icon n="chevD" size={16} />
+      </summary>
+      <div className="rt-item-cuerpo">
+        {consigna && <p className="rt-item-consigna">{consigna}</p>}
+        {item.oiste && (
+          <p>
+            <small>Lo que decía el audio</small>
+            {item.oiste}
+          </p>
+        )}
+        {item.transcripcion && (
+          <p>
+            <small>Lo que contestaste</small>
+            {item.transcripcion}
+          </p>
+        )}
+        {escuchar &&
+          (url ? (
+            <audio controls autoPlay src={url} />
+          ) : (
+            <button
+              type="button"
+              className="rt-boton"
+              onClick={() => void oir()}
+              disabled={estado === "cargando"}
+            >
+              <Icon n="audio" size={15} />
+              {estado === "error" ? "No cargó. Reintentar" : "Oír tu respuesta"}
+            </button>
+          ))}
+        {(item.logrado.length > 0 || item.falto.length > 0) && (
+          <ul>
+            {item.logrado.map((x) => (
+              <li key={`l-${x}`} className="is-logrado">
+                <Icon n="check" size={14} /> {x}
+              </li>
+            ))}
+            {item.falto.map((x) => (
+              <li key={`f-${x}`}>
+                <Icon n="close" size={14} /> {x}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 
 export function DebriefPanel({
   debrief,
-  durationSec,
-  turns,
+  sesion,
+  calificando,
   onRepetir,
+  onRecalificar,
 }: {
   debrief: RtariDebrief;
-  durationSec: number;
-  turns: RtariTurnRecord[];
+  sesion: RtariSessionRecord;
+  calificando?: boolean;
   onRepetir: () => void;
+  onRecalificar?: () => void;
 }) {
+  const { durationSec, turns } = sesion;
+  const examen = esExamenRtari(sesion);
+  const anterior = rubricaAnterior(debrief);
+  const items = debrief.items ?? [];
+  const seccionDe = (n: number) => (n <= 8 ? 1 : n <= 14 ? 2 : 3);
   const [verTranscripcion, setVerTranscripcion] = useState(false);
-  const global = icaoOverall(debrief.niveles);
+  const global = nivelGlobalDe(debrief);
   const def = global ? icaoLevel(global) : null;
   const aprueba = global !== null && global >= ICAO_NIVEL_OPERACIONAL;
   const min = `${Math.floor(durationSec / 60)}:${String(durationSec % 60).padStart(2, "0")}`;
 
+  const repetir = (
+    <div className="rt-pie">
+      <button type="button" className="rt-boton is-oro" onClick={onRepetir}>
+        <Icon n="refresh" size={16} /> {examen ? "Hacer otro examen" : "Hacer otra entrevista"}
+      </button>
+    </div>
+  );
+
+  if (debrief.noEvaluable)
+    return (
+      <div style={{ display: "grid", gap: 18 }}>
+        <section className="rt-sin-nivel">
+          <p>Sin calificación</p>
+          <h2>
+            {debrief.noEvaluable.motivo === "tecnico"
+              ? "El audio no alcanzó para calificarte"
+              : "Faltó que hablaras más"}
+          </h2>
+          <p>{debrief.noEvaluable.mensaje}</p>
+        </section>
+        {repetir}
+      </div>
+    );
+
   return (
     <div style={{ display: "grid", gap: 18 }}>
-      {debrief.muestraCorta && (
+      {anterior && (
+        <section className="rt-anterior">
+          <p>
+            <strong>Esta calificación usó la rúbrica anterior.</strong> No oía tu audio y podía
+            tomar el eco del sinodal como respuesta tuya, así que no la compares con las nuevas.
+          </p>
+          {onRecalificar && (
+            <button
+              type="button"
+              className="rt-boton is-oro"
+              onClick={onRecalificar}
+              disabled={calificando}
+            >
+              {calificando ? "Calificando" : "Recalificar"}
+            </button>
+          )}
+        </section>
+      )}
+      {anterior && debrief.muestraCorta && (
         <div
           style={{
             display: "flex",
@@ -143,8 +344,6 @@ export function DebriefPanel({
           </span>
         </div>
       )}
-
-      {/* Veredicto */}
       <div
         style={{
           background: NAVY,
@@ -215,7 +414,11 @@ export function DebriefPanel({
             }}
           >
             <Icon n={aprueba ? "checkCircle" : "alert"} size={13} />
-            {aprueba ? "Alcanza el nivel operacional" : "Aún no llega al nivel 4"}
+            {aprueba
+              ? "Alcanza el nivel operacional"
+              : global === null
+                ? "Sin nivel global"
+                : "Aún no llega al nivel 4"}
           </div>
           <p
             style={{
@@ -241,29 +444,80 @@ export function DebriefPanel({
             }}
           >
             <span>Duración · {min}</span>
-            <span>Turnos tuyos · {turns.filter((t) => t.role === "candidate").length}</span>
+            {!examen && (
+              <span>Turnos tuyos · {turns.filter((t) => t.role === "candidate").length}</span>
+            )}
             <span>La calificación global es la más baja de las seis áreas</span>
           </div>
         </div>
       </div>
 
-      {/* Escala */}
-      <Card>
-        <Eyebrow>Escala OACI · las seis áreas</Eyebrow>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: 20,
-          }}
-        >
-          {ICAO_SKILLS.map((s) => (
-            <SkillBar key={s.id} id={s.id} nivel={debrief.niveles[s.id]} />
-          ))}
-        </div>
-      </Card>
+      {debrief.detalle && (
+        <Card>
+          <Eyebrow>Escala OACI · las seis áreas</Eyebrow>
+          <p className="rt-confianza">{confianzaTxt(debrief)}</p>
+          <div>
+            {debrief.detalle.map((a) => (
+              <AreaDetalle key={a.skill} a={a} />
+            ))}
+          </div>
+        </Card>
+      )}
 
-      {/* Fortalezas y áreas */}
+      {items.length > 0 && (
+        <Card>
+          <Eyebrow>{examen ? "Ítem por ítem" : "Pregunta por pregunta"}</Eyebrow>
+          {examen
+            ? EXAMEN_SECCIONES.map((x) => (
+                <section key={x.n} className="rt-grupo">
+                  <h3>{x.nombre}</h3>
+                  {items
+                    .filter((it) => seccionDe(it.n) === x.n)
+                    .map((it) => {
+                      const clip = sesion.clips?.find((c) => c.n === it.n);
+                      return (
+                        <ItemDetalle
+                          key={it.n}
+                          item={it}
+                          titulo={it.consigna ?? x.nombre}
+                          escuchar={
+                            clip && sesion.serverSessionId
+                              ? () => enlaceClip(sesion.userId, sesion.serverSessionId!, clip)
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                </section>
+              ))
+            : items.map((it) => (
+                <ItemDetalle
+                  key={it.n}
+                  item={it}
+                  titulo={
+                    getRtariQuestion(sesion.questionIds[it.n - 1] ?? "")?.en ?? `Pregunta ${it.n}`
+                  }
+                />
+              ))}
+        </Card>
+      )}
+
+      {!debrief.detalle && (
+        <Card>
+          <Eyebrow>Escala OACI · las seis áreas</Eyebrow>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gap: 20,
+            }}
+          >
+            {ICAO_SKILLS.map((s) => (
+              <SkillBar key={s.id} id={s.id} nivel={debrief.niveles[s.id]} />
+            ))}
+          </div>
+        </Card>
+      )}
       <div
         style={{
           display: "grid",
@@ -276,7 +530,10 @@ export function DebriefPanel({
             <Eyebrow>Lo que sí hiciste bien</Eyebrow>
             <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8 }}>
               {debrief.fortalezas.map((f) => (
-                <li key={f} style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}>
+                <li
+                  key={f}
+                  style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}
+                >
                   {f}
                 </li>
               ))}
@@ -284,7 +541,7 @@ export function DebriefPanel({
           </Card>
         )}
 
-        {debrief.areas.length > 0 && (
+        {!debrief.detalle && debrief.areas.length > 0 && (
           <Card>
             <Eyebrow>Lo que te está costando</Eyebrow>
             <div style={{ display: "grid", gap: 14 }}>
@@ -309,7 +566,13 @@ export function DebriefPanel({
                       <Icon n={(skill?.icon ?? "alert") as FPIconName} size={12} />
                       {skill?.nombre ?? a.skill}
                     </div>
-                    <div style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}>
+                    <div
+                      style={{
+                        fontSize: "0.9rem",
+                        color: "var(--fd-text, #081A35)",
+                        lineHeight: 1.55,
+                      }}
+                    >
                       {a.comentario}
                     </div>
                     {a.ejemplo && (
@@ -336,8 +599,6 @@ export function DebriefPanel({
           </Card>
         )}
       </div>
-
-      {/* Correcciones */}
       {debrief.correcciones.length > 0 && (
         <Card>
           <Eyebrow>Cómo se dice bien</Eyebrow>
@@ -364,7 +625,12 @@ export function DebriefPanel({
                   }}
                 >
                   <span
-                    style={{ display: "flex", color: "var(--fd-gold, #7A5C1E)", paddingTop: 3, textDecoration: "none" }}
+                    style={{
+                      display: "flex",
+                      color: "var(--fd-gold, #7A5C1E)",
+                      paddingTop: 3,
+                      textDecoration: "none",
+                    }}
                   >
                     <Icon n="close" size={13} />
                   </span>
@@ -387,7 +653,14 @@ export function DebriefPanel({
                   {c.mejor}
                 </div>
                 {c.porque && (
-                  <div style={{ fontSize: "0.8rem", color: "var(--fd-muted, #4A5872)", marginTop: 6, paddingLeft: 21 }}>
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--fd-muted, #4A5872)",
+                      marginTop: 6,
+                      paddingLeft: 21,
+                    }}
+                  >
                     {c.porque}
                   </div>
                 )}
@@ -396,8 +669,6 @@ export function DebriefPanel({
           </div>
         </Card>
       )}
-
-      {/* Vocabulario y siguientes pasos */}
       <div
         style={{
           display: "grid",
@@ -411,9 +682,18 @@ export function DebriefPanel({
             <div style={{ display: "grid", gap: 10 }}>
               {debrief.vocabulario.map((v) => (
                 <div key={v.en}>
-                  <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--fd-text, #081A35)" }}>
+                  <div
+                    style={{
+                      fontSize: "0.9rem",
+                      fontWeight: 700,
+                      color: "var(--fd-text, #081A35)",
+                    }}
+                  >
                     {v.en}
-                    <span style={{ fontWeight: 400, color: "var(--fd-muted, #4A5872)" }}> — {v.es}</span>
+                    <span style={{ fontWeight: 400, color: "var(--fd-muted, #4A5872)" }}>
+                      {" "}
+                      — {v.es}
+                    </span>
                   </div>
                   {v.uso && (
                     <div
@@ -439,7 +719,10 @@ export function DebriefPanel({
             <Eyebrow>Tu siguiente práctica</Eyebrow>
             <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 8 }}>
               {debrief.siguientes.map((s) => (
-                <li key={s} style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}>
+                <li
+                  key={s}
+                  style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}
+                >
                   {s}
                 </li>
               ))}
@@ -448,77 +731,69 @@ export function DebriefPanel({
         )}
       </div>
 
-      {/* Transcripción */}
-      <Card style={{ padding: verTranscripcion ? "22px 24px" : "16px 24px" }}>
-        <button
-          onClick={() => setVerTranscripcion((v) => !v)}
-          aria-expanded={verTranscripcion}
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            font: "inherit",
-            padding: 0,
-            color: "var(--fd-text, #081A35)",
-          }}
-        >
-          <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-            <Icon n="doc" size={16} />
-            {verTranscripcion ? "Ocultar" : "Ver"} la transcripción completa
-          </span>
-          <Icon n={verTranscripcion ? "chevU" : "chevD"} size={16} />
-        </button>
-        {verTranscripcion && (
-          <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
-            {turns.map((t, i) => (
-              <div key={i} style={{ display: "flex", gap: 10 }}>
-                <span
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: "0.56rem",
-                    fontWeight: 800,
-                    letterSpacing: "0.1em",
-                    textTransform: "uppercase",
-                    color: t.role === "examiner" ? "var(--fd-gold, #7A5C1E)" : "var(--fd-muted, #4A5872)",
-                    minWidth: 66,
-                    paddingTop: 4,
-                  }}
-                >
-                  {t.role === "examiner" ? "Sinodal" : "Tú"}
-                </span>
-                <span style={{ fontSize: "0.9rem", color: "var(--fd-text, #081A35)", lineHeight: 1.55 }}>{t.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+      {turns.length > 0 && (
+        <Card style={{ padding: verTranscripcion ? "22px 24px" : "16px 24px" }}>
+          <button
+            onClick={() => setVerTranscripcion((v) => !v)}
+            aria-expanded={verTranscripcion}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              font: "inherit",
+              padding: 0,
+              color: "var(--fd-text, #081A35)",
+            }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
+              <Icon n="doc" size={16} />
+              {verTranscripcion ? "Ocultar" : "Ver"} la transcripción completa
+            </span>
+            <Icon n={verTranscripcion ? "chevU" : "chevD"} size={16} />
+          </button>
+          {verTranscripcion && (
+            <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+              {turns.map((t, i) => (
+                <div key={i} style={{ display: "flex", gap: 10 }}>
+                  <span
+                    style={{
+                      fontFamily: MONO,
+                      fontSize: "0.56rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.1em",
+                      textTransform: "uppercase",
+                      color:
+                        t.role === "examiner"
+                          ? "var(--fd-gold, #7A5C1E)"
+                          : "var(--fd-muted, #4A5872)",
+                      minWidth: 66,
+                      paddingTop: 4,
+                    }}
+                  >
+                    {t.role === "examiner" ? "Sinodal" : "Tú"}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.9rem",
+                      color: "var(--fd-text, #081A35)",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {t.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
-      <div style={{ display: "flex", justifyContent: "center", paddingBottom: 8 }}>
-        <button
-          onClick={onRepetir}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "12px 22px",
-            borderRadius: "var(--fd-radius, 12px)",
-            border: "none",
-            background: CORAL,
-            color: "white",
-            fontWeight: 700,
-            fontSize: "0.9rem",
-            cursor: "pointer",
-            fontFamily: "inherit",
-          }}
-        >
-          <Icon n="refresh" size={16} /> Hacer otra entrevista
-        </button>
-      </div>
+      {repetir}
 
       <style>{`
         @media (max-width: 640px) {

@@ -24,7 +24,8 @@ import type {
 import type { AonSessionRecord } from "@/lib/store/aon";
 import type { EnglishSessionRecord } from "@/lib/store/english";
 import type { CompassSessionRecord } from "@/lib/store/compass";
-import type { RtariSessionRecord } from "@/lib/store/rtari";
+import { rubricaAnterior } from "@/modules/rtari/debrief";
+import { esExamenRtari, type RtariSessionRecord } from "@/lib/store/rtari";
 import type { LibraryReadingProgress } from "@/lib/store/library-progress";
 
 /* ───────────────────────────── Tipos del payload ───────────────────────────── */
@@ -940,16 +941,32 @@ export function buildTimeline(d: StudentDossier, names: DossierNames = {}): Doss
       null;
     if (recording) usedRec.add(recording.id);
     const lvl = typeof r.nivelGlobal === "number" ? r.nivelGlobal : null;
-    const said = (r.turns ?? []).filter((t) => t.role === "candidate").length;
+    const examen = esExamenRtari(r);
+    const said = examen
+      ? (r.clips ?? []).filter((c) => c.voz).length
+      : (r.turns ?? []).filter((t) => t.role === "candidate").length;
+    const estado = !r.debrief
+      ? " · sin evaluación"
+      : r.debrief.noEvaluable
+        ? " · no evaluable"
+        : rubricaAnterior(r.debrief)
+          ? " · rúbrica anterior"
+          : "";
     out.push(
       entry({
         id: `rtari-${r.id}`,
         kind: "rtari",
         at: r.date,
-        title: `RTARI · entrevista ${r.nivel === "exigente" ? "exigente" : "estándar"}`,
-        group: `rtari:${r.nivel === "exigente" ? "exigente" : "estandar"}`,
-        groupLabel: `Entrevista ${r.nivel === "exigente" ? "exigente" : "estándar"}`,
-        subtitle: `${said} ${said === 1 ? "respuesta" : "respuestas"} del estudiante${recording?.audioUrl ? " · con audio" : ""}${r.debrief ? "" : " · sin evaluación"}`,
+        title: examen
+          ? "RTARI · examen de práctica"
+          : `RTARI · entrevista ${r.nivel === "exigente" ? "exigente" : "estándar"}`,
+        group: examen
+          ? "rtari:examen"
+          : `rtari:${r.nivel === "exigente" ? "exigente" : "estandar"}`,
+        groupLabel: examen
+          ? "Examen de práctica"
+          : `Entrevista ${r.nivel === "exigente" ? "exigente" : "estándar"}`,
+        subtitle: `${said} ${said === 1 ? "respuesta" : "respuestas"} del estudiante${recording?.audioUrl ? " · con audio" : ""}${estado}`,
         durationSec: num(r.durationSec) || null,
         score: lvl,
         scoreText: lvl === null ? null : `Nivel ${lvl}`,
@@ -968,8 +985,11 @@ export function buildTimeline(d: StudentDossier, names: DossierNames = {}): Doss
         kind: "rtari",
         at: g.at,
         title: "RTARI · grabación",
-        group: `rtari:${g.nivel === "exigente" ? "exigente" : "estandar"}`,
-        groupLabel: `Entrevista ${g.nivel === "exigente" ? "exigente" : "estándar"}`,
+        group: `rtari:${g.nivel === "examen" ? "examen" : g.nivel === "exigente" ? "exigente" : "estandar"}`,
+        groupLabel:
+          g.nivel === "examen"
+            ? "Examen de práctica"
+            : `Entrevista ${g.nivel === "exigente" ? "exigente" : "estándar"}`,
         subtitle: "Grabación sin transcripción sincronizada",
         durationSec: g.durationSec || null,
         score: g.nivelGlobal,
@@ -982,6 +1002,7 @@ export function buildTimeline(d: StudentDossier, names: DossierNames = {}): Doss
             userId: d.userId,
             date: g.at,
             durationSec: g.durationSec,
+            ...(g.nivel === "examen" ? { modo: "examen" as const } : {}),
             nivel: g.nivel === "exigente" ? "exigente" : "estandar",
             voice: "marin",
             questionIds: [],

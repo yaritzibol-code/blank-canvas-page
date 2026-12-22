@@ -139,6 +139,8 @@ import { Route as AdminOperacionesDiaDayRouteImport } from './routes/admin/opera
 import { Route as ApiPublicHooksFpSyncRouteImport } from './routes/api/public/hooks/fp-sync'
 import { Route as ApiPublicHooksHealthCheckRouteImport } from './routes/api/public/hooks/health-check'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
+import { Route as ApiRtariExamenEvaluarRouteImport } from './routes/api/rtari/examen/evaluar'
+import { Route as ApiRtariExamenIniciarRouteImport } from './routes/api/rtari/examen/iniciar'
 import { Route as DashboardRutasCategoriaIndexRouteImport } from './routes/dashboard/rutas/$categoria.index'
 import { Route as DashboardRutasCategoriaMateriaIndexRouteImport } from './routes/dashboard/rutas/$categoria.$materia.index'
 import { Route as DashboardRutasCategoriaMateriaContenedorIndexRouteImport } from './routes/dashboard/rutas/$categoria.$materia.$contenedor.index'
@@ -809,6 +811,16 @@ const ApiPublicPaymentsWebhookRoute =
     path: '/api/public/payments/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiRtariExamenEvaluarRoute = ApiRtariExamenEvaluarRouteImport.update({
+  id: '/api/rtari/examen/evaluar',
+  path: '/api/rtari/examen/evaluar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRtariExamenIniciarRoute = ApiRtariExamenIniciarRouteImport.update({
+  id: '/api/rtari/examen/iniciar',
+  path: '/api/rtari/examen/iniciar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRutasCategoriaIndexRoute =
   DashboardRutasCategoriaIndexRouteImport.update({
     id: '/$categoria/',
@@ -965,6 +977,8 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
+  '/api/rtari/examen/evaluar': typeof ApiRtariExamenEvaluarRoute
+  '/api/rtari/examen/iniciar': typeof ApiRtariExamenIniciarRoute
   '/dashboard/rutas/$categoria/': typeof DashboardRutasCategoriaIndexRoute
   '/dashboard/rutas/$categoria/$materia/': typeof DashboardRutasCategoriaMateriaIndexRoute
   '/dashboard/rutas/$categoria/$materia/$contenedor/$lp': typeof DashboardRutasCategoriaMateriaContenedorLpRoute
@@ -1091,6 +1105,8 @@ export interface FileRoutesByTo {
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
+  '/api/rtari/examen/evaluar': typeof ApiRtariExamenEvaluarRoute
+  '/api/rtari/examen/iniciar': typeof ApiRtariExamenIniciarRoute
   '/dashboard/rutas/$categoria': typeof DashboardRutasCategoriaIndexRoute
   '/dashboard/rutas/$categoria/$materia': typeof DashboardRutasCategoriaMateriaIndexRoute
   '/dashboard/rutas/$categoria/$materia/$contenedor/$lp': typeof DashboardRutasCategoriaMateriaContenedorLpRoute
@@ -1228,6 +1244,8 @@ export interface FileRoutesById {
   '/api/public/hooks/fp-sync': typeof ApiPublicHooksFpSyncRoute
   '/api/public/hooks/health-check': typeof ApiPublicHooksHealthCheckRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
+  '/api/rtari/examen/evaluar': typeof ApiRtariExamenEvaluarRoute
+  '/api/rtari/examen/iniciar': typeof ApiRtariExamenIniciarRoute
   '/dashboard/rutas/$categoria/': typeof DashboardRutasCategoriaIndexRoute
   '/dashboard/rutas/$categoria/$materia/': typeof DashboardRutasCategoriaMateriaIndexRoute
   '/dashboard/rutas/$categoria/$materia/$contenedor/$lp': typeof DashboardRutasCategoriaMateriaContenedorLpRoute
@@ -1366,6 +1384,8 @@ export interface FileRouteTypes {
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
     | '/api/public/payments/webhook'
+    | '/api/rtari/examen/evaluar'
+    | '/api/rtari/examen/iniciar'
     | '/dashboard/rutas/$categoria/'
     | '/dashboard/rutas/$categoria/$materia/'
     | '/dashboard/rutas/$categoria/$materia/$contenedor/$lp'
@@ -1492,6 +1512,8 @@ export interface FileRouteTypes {
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
     | '/api/public/payments/webhook'
+    | '/api/rtari/examen/evaluar'
+    | '/api/rtari/examen/iniciar'
     | '/dashboard/rutas/$categoria'
     | '/dashboard/rutas/$categoria/$materia'
     | '/dashboard/rutas/$categoria/$materia/$contenedor/$lp'
@@ -1628,6 +1650,8 @@ export interface FileRouteTypes {
     | '/api/public/hooks/fp-sync'
     | '/api/public/hooks/health-check'
     | '/api/public/payments/webhook'
+    | '/api/rtari/examen/evaluar'
+    | '/api/rtari/examen/iniciar'
     | '/dashboard/rutas/$categoria/'
     | '/dashboard/rutas/$categoria/$materia/'
     | '/dashboard/rutas/$categoria/$materia/$contenedor/$lp'
@@ -1689,6 +1713,8 @@ export interface RootRouteChildren {
   ApiPublicHooksFpSyncRoute: typeof ApiPublicHooksFpSyncRoute
   ApiPublicHooksHealthCheckRoute: typeof ApiPublicHooksHealthCheckRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
+  ApiRtariExamenEvaluarRoute: typeof ApiRtariExamenEvaluarRoute
+  ApiRtariExamenIniciarRoute: typeof ApiRtariExamenIniciarRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2603,6 +2629,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPaymentsWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/rtari/examen/evaluar': {
+      id: '/api/rtari/examen/evaluar'
+      path: '/api/rtari/examen/evaluar'
+      fullPath: '/api/rtari/examen/evaluar'
+      preLoaderRoute: typeof ApiRtariExamenEvaluarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/rtari/examen/iniciar': {
+      id: '/api/rtari/examen/iniciar'
+      path: '/api/rtari/examen/iniciar'
+      fullPath: '/api/rtari/examen/iniciar'
+      preLoaderRoute: typeof ApiRtariExamenIniciarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard/rutas/$categoria/': {
       id: '/dashboard/rutas/$categoria/'
       path: '/$categoria'
@@ -2963,6 +3003,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksFpSyncRoute: ApiPublicHooksFpSyncRoute,
   ApiPublicHooksHealthCheckRoute: ApiPublicHooksHealthCheckRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
+  ApiRtariExamenEvaluarRoute: ApiRtariExamenEvaluarRoute,
+  ApiRtariExamenIniciarRoute: ApiRtariExamenIniciarRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
