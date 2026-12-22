@@ -14,6 +14,8 @@ import {
 } from "@/lib/mp/shared";
 import { PowerOutgoing, PowerTakeover, usePowerFx } from "./PowerFx";
 import { QuizSpectate } from "./Spectate";
+import { MotionLayer, type MotionHandle } from "./motion/MotionLayer";
+import { burstScene, duelScene } from "./motion/scenes";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 import "./mp.css";
@@ -347,6 +349,39 @@ export function QuizDuel({
   );
   const CIRC = 2 * Math.PI * 44;
 
+  const motion = useRef<MotionHandle>(null);
+  const spot = useCallback((selector: string) => {
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  }, []);
+  useEffect(() => {
+    if (!reveal) return;
+    const from = spot(`.mpp-opt[data-state="${reveal.correct ? "right" : "wrong"}"]`);
+    if (!from) return;
+    if (!reveal.correct) {
+      motion.current?.hit({ name: "wrong", ...from });
+      return;
+    }
+    const to = spot(".mpp-plate.is-me .mpp-plate-score b");
+    const run = latest.current.streak;
+    motion.current?.hit({
+      name: "right",
+      ...from,
+      tx: to?.x,
+      ty: to?.y,
+      color: run >= 3 ? "#ebd6a2" : "#7fe3b4",
+      power: Math.min(2, 0.9 + run * 0.08),
+    });
+  }, [reveal, spot]);
+  const rivalOk = useRef(opp.ok);
+  useEffect(() => {
+    if (opp.ok > rivalOk.current) {
+      const p = spot(".mpp-plate.is-opp .mpp-plate-score b");
+      if (p) motion.current?.hit({ name: "rival", ...p, color: "#ff5d7e", power: 0.7 });
+    }
+    rivalOk.current = opp.ok;
+  }, [opp.ok, spot]);
+
   const struck = fx.filter((f) => f.kind === "in").at(-1) ?? null;
   const struckBig = !!struck && !struck.blocked && MP_POWERS[struck.power].big;
 
@@ -371,6 +406,17 @@ export function QuizDuel({
       }
     >
       <i className="mpp-duel-tint" aria-hidden="true" />
+      <MotionLayer
+        scene={duelScene}
+        params={{
+          lead: me.ok - opp.ok,
+          streak: me.streak,
+          urgent: urgent && !frozen,
+          storm: stormy,
+        }}
+        className="is-back is-fixed"
+      />
+      <MotionLayer scene={burstScene} params={null} handle={motion} className="is-front" />
       <header className="mpp-bar">
         <div className="mpp-bar-mode">
           <span className="mpp-chip">{info.ranked ? "RANKED" : "AMISTOSO"}</span>

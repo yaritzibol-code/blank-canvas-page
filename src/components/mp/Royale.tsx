@@ -24,7 +24,10 @@ import {
   type MpRoyaleView,
   type MpSync,
 } from "@/lib/mp/shared";
-import { CodeTiles, HeroWord, Portrait, Shards } from "./flow-pieces";
+import { CodeTiles, HeroWord, Portrait } from "./flow-pieces";
+import { MotionLayer } from "./motion/MotionLayer";
+import { duelScene, resultScene } from "./motion/scenes";
+import { Sky } from "./motion/Sky";
 import { PlayerName, Sparks, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 
@@ -418,6 +421,16 @@ export function RoyaleGame({
         (urgent ? " is-urgent" : "")
       }
     >
+      <MotionLayer
+        scene={duelScene}
+        params={{
+          lead: 0,
+          streak: Math.min(9, v.round),
+          urgent,
+          storm: false,
+        }}
+        className="is-back is-fixed"
+      />
       <header className="mpf-royale-top">
         <div className="mpf-royale-mode">
           <span className="mpf-chip">Battle Royale</span>
@@ -560,6 +573,7 @@ export function RoyalePodium({
   const rows = [...data.standings].sort((a, b) => a.place - b.place);
   const won = data.place === 1;
   const title = placeTitle(data.place);
+  const mood = won ? "win" : data.place === 2 ? "draw" : "loss";
   const mine = rows.find((r) => r.me);
   const champion = rows[0];
 
@@ -590,7 +604,8 @@ export function RoyalePodium({
     >
       <i className="mpf-mood" aria-hidden="true" />
       <i className="mpf-hatch" aria-hidden="true" />
-      {won && <Shards />}
+      <Sky mood={mood} />
+      <MotionLayer scene={resultScene} params={{ outcome: mood }} />
       <div className="mpf-result-body">
         <HeroWord
           word={title}

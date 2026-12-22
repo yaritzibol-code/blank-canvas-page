@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ShieldCheck } from "@phosphor-icons/react";
 import type { SfxName } from "@/lib/game-audio";
 import { MP_POWERS, type MpEvent, type MpPowerId } from "@/lib/mp/shared";
+import { MotionLayer } from "./motion/MotionLayer";
+import { powerScene } from "./motion/scenes";
+import { Sky } from "./motion/Sky";
 import { POWER_ICON, play } from "./pieces";
 import "./mp.css";
 import "./mp-play.css";
@@ -96,47 +99,7 @@ export function usePowerFx(events: MpEvent[], slot: 1 | 2): FxItem[] {
   return items;
 }
 
-function Bolt({ d, delay }: { d: string; delay: number }) {
-  return (
-    <svg
-      className="mpp-sig-bolt"
-      viewBox="0 0 100 300"
-      preserveAspectRatio="none"
-      style={{ ["--d" as string]: `${delay}ms` }}
-      aria-hidden="true"
-    >
-      <path d={d} pathLength={1} />
-    </svg>
-  );
-}
-
 function Signature({ power }: { power: MpPowerId }) {
-  if (power === "niebla") {
-    return (
-      <span className="mpp-sig mpp-sig-fog" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-    );
-  }
-  if (power === "turbulencia") {
-    return (
-      <span className="mpp-sig mpp-sig-wind" aria-hidden="true">
-        {Array.from({ length: 9 }, (_, i) => (
-          <i
-            key={i}
-            style={{
-              ["--y" as string]: `${8 + ((i * 37) % 86)}%`,
-              ["--d" as string]: `${(i * 70) % 420}ms`,
-              ["--w" as string]: `${28 + ((i * 23) % 40)}vw`,
-            }}
-          />
-        ))}
-      </span>
-    );
-  }
   if (power === "combustible") {
     return (
       <span className="mpp-sig mpp-sig-gauge" aria-hidden="true">
@@ -175,17 +138,6 @@ function Signature({ power }: { power: MpPowerId }) {
       </span>
     );
   }
-  if (power === "tormenta") {
-    return (
-      <span className="mpp-sig mpp-sig-storm" aria-hidden="true">
-        <i className="mpp-storm-rain" />
-        <i className="mpp-storm-flash" />
-        <Bolt d="M60 0 L38 110 L58 112 L30 210 L50 212 L22 300" delay={120} />
-        <Bolt d="M40 0 L62 90 L44 94 L70 190 L52 194 L78 300" delay={620} />
-        <Bolt d="M55 0 L45 70 L60 74 L40 160" delay={1450} />
-      </span>
-    );
-  }
   if (power === "descompresion") {
     return (
       <span className="mpp-sig mpp-sig-decomp" aria-hidden="true">
@@ -213,16 +165,6 @@ function Signature({ power }: { power: MpPowerId }) {
       <span className="mpp-sig mpp-sig-shear" aria-hidden="true">
         <i className="mpp-shear-slab is-top" />
         <i className="mpp-shear-slab is-bottom" />
-        {Array.from({ length: 7 }, (_, i) => (
-          <b
-            key={i}
-            className="mpp-shear-streak"
-            style={{
-              ["--y" as string]: `${6 + i * 14}%`,
-              ["--d" as string]: `${(i * 53) % 300}ms`,
-            }}
-          />
-        ))}
       </span>
     );
   }
@@ -259,6 +201,15 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
       role="alert"
     >
       <i className="mpp-tk-dim" aria-hidden="true" />
+      {top.power === "tormenta" && !top.blocked && <Sky mood="storm" />}
+      <MotionLayer
+        scene={powerScene}
+        params={{
+          power: top.power,
+          blocked: top.blocked,
+          color: top.blocked ? MP_POWERS.escudo.color : def.color,
+        }}
+      />
       <i className="mpp-tk-edge" aria-hidden="true" />
       {top.blocked ? (
         <span className="mpp-sig mpp-sig-block" aria-hidden="true">

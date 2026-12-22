@@ -402,21 +402,6 @@
   grid-row: 4;
   margin-top: 26px;
 }
-.mpf-search-sweep {
-  position: absolute;
-  inset: -20% -60%;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    105deg,
-    transparent 44%,
-    #c7a05212 49%,
-    #c7a0521f 50%,
-    #c7a05212 51%,
-    transparent 56%
-  );
-  animation: mpf-sweep 4.8s var(--mpf-snap) infinite;
-}
 .mpf-search-top {
   width: 100%;
   max-width: 1180px;
@@ -1911,31 +1896,6 @@
   animation: mpf-rise 0.4s var(--mpf-expo) 1.2s both;
 }
 
-.mpf-shards {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-.mpf-shards i {
-  position: absolute;
-  left: var(--x);
-  top: -30px;
-  width: 8px;
-  height: 18px;
-  background: linear-gradient(180deg, var(--mp-gold-2), var(--mp-gold));
-  clip-path: polygon(50% 0, 100% 100%, 0 70%);
-  opacity: 0;
-  animation: mpf-shard var(--d) linear var(--t) 2 both;
-}
-.mpf-shards i:nth-child(3n) {
-  background: #fff;
-}
-.mpf-shards i:nth-child(4n) {
-  background: var(--mp-blue);
-}
-
 .mpf-standings {
   list-style: none;
   margin: 0;
@@ -2884,9 +2844,7 @@
   .mpf-royale-intro h1 {
     animation: none !important;
   }
-  .mpf-shards,
   .mpf-vs-flash,
-  .mpf-search-sweep,
   .mpf-card-scan {
     display: none;
   }
