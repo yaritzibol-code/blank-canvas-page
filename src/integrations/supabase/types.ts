@@ -925,6 +925,271 @@ export type Database = {
         }
         Relationships: []
       }
+      mp_content: {
+        Row: {
+          keys: NonNullable<Json>
+          match_id: string
+          questions: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          keys?: NonNullable<Json>
+          match_id: string
+          questions?: NonNullable<Json>
+        }
+        Update: {
+          keys?: NonNullable<Json>
+          match_id?: string
+          questions?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_content_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: true
+            referencedRelation: "mp_matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mp_events: {
+        Row: {
+          created_at: string
+          from_slot: number
+          id: number
+          match_id: string
+          outcome: string
+          power: string
+          to_slot: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          from_slot: number
+          id?: number
+          match_id: string
+          outcome?: string
+          power: string
+          to_slot: number
+        }
+        Update: {
+          created_at?: string
+          from_slot?: number
+          id?: number
+          match_id?: string
+          outcome?: string
+          power?: string
+          to_slot?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_events_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "mp_matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mp_matches: {
+        Row: {
+          code: string | null
+          config: NonNullable<Json>
+          created_at: string
+          deadline: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          queue: string
+          ranked: boolean
+          result: Json | null
+          starts_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string | null
+          config?: NonNullable<Json>
+          created_at?: string
+          deadline?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          queue: string
+          ranked?: boolean
+          result?: Json | null
+          starts_at?: string | null
+          status?: string
+        }
+        Update: {
+          code?: string | null
+          config?: NonNullable<Json>
+          created_at?: string
+          deadline?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          queue?: string
+          ranked?: boolean
+          result?: Json | null
+          starts_at?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
+      mp_players: {
+        Row: {
+          brain: Json | null
+          created_at: string
+          ident: NonNullable<Json>
+          match_id: string
+          rev: number
+          slot: number
+          state: NonNullable<Json>
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          brain?: Json | null
+          created_at?: string
+          ident?: NonNullable<Json>
+          match_id: string
+          rev?: number
+          slot: number
+          state?: NonNullable<Json>
+          user_id?: string | null
+        }
+        Update: {
+          brain?: Json | null
+          created_at?: string
+          ident?: NonNullable<Json>
+          match_id?: string
+          rev?: number
+          slot?: number
+          state?: NonNullable<Json>
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_players_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "mp_matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mp_queue: {
+        Row: {
+          bot_at: string
+          enqueued_at: string
+          mmr: number
+          queue: string
+          seen_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bot_at: string
+          enqueued_at?: string
+          mmr?: number
+          queue: string
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          bot_at?: string
+          enqueued_at?: string
+          mmr?: number
+          queue?: string
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      mp_ratings: {
+        Row: {
+          bonus_day: string | null
+          day_streak: number
+          draws: number
+          games: number
+          last_day: string | null
+          losses: number
+          mmr: number
+          peak_rp: number
+          rp: number
+          season: string | null
+          streak: number
+          updated_at: string
+          user_id: string
+          wins: number
+        }
+        ComputedFields: never
+        Insert: {
+          bonus_day?: string | null
+          day_streak?: number
+          draws?: number
+          games?: number
+          last_day?: string | null
+          losses?: number
+          mmr?: number
+          peak_rp?: number
+          rp?: number
+          season?: string | null
+          streak?: number
+          updated_at?: string
+          user_id: string
+          wins?: number
+        }
+        Update: {
+          bonus_day?: string | null
+          day_streak?: number
+          draws?: number
+          games?: number
+          last_day?: string | null
+          losses?: number
+          mmr?: number
+          peak_rp?: number
+          rp?: number
+          season?: string | null
+          streak?: number
+          updated_at?: string
+          user_id?: string
+          wins?: number
+        }
+        Relationships: []
+      }
+      mp_seasons: {
+        Row: {
+          closed_at: string
+          games: number
+          peak_rp: number
+          rp: number
+          season: string
+          user_id: string
+          wins: number
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string
+          games?: number
+          peak_rp?: number
+          rp?: number
+          season: string
+          user_id: string
+          wins?: number
+        }
+        Update: {
+          closed_at?: string
+          games?: number
+          peak_rp?: number
+          rp?: number
+          season?: string
+          user_id?: string
+          wins?: number
+        }
+        Relationships: []
+      }
       notification_reads: {
         Row: {
           notification_id: string
@@ -1631,6 +1896,76 @@ export type Database = {
           source_id: string
           source_type: string
         }[]
+      }
+      mp_finish: {
+        Args: { p_match: string; p_ratings: Json; p_result: Json }
+        Returns: boolean
+      }
+      mp_join_lobby: {
+        Args: {
+          p_cap_ms: number
+          p_config: Json
+          p_i2: Json
+          p_keys: Json
+          p_match: string
+          p_questions: Json
+          p_s1: Json
+          p_s2: Json
+          p_start_ms: number
+          p_user: string
+        }
+        Returns: Json
+      }
+      mp_matchmake: {
+        Args: {
+          p_bot_ms: number
+          p_mmr: number
+          p_queue: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      mp_open_lobby: {
+        Args: {
+          p_code: string
+          p_ident: Json
+          p_kind: string
+          p_queue: string
+          p_user: string
+        }
+        Returns: string
+      }
+      mp_open_match: {
+        Args: {
+          p_brain: Json
+          p_cap_ms: number
+          p_config: Json
+          p_i1: Json
+          p_i2: Json
+          p_keys: Json
+          p_kind: string
+          p_questions: Json
+          p_queue: string
+          p_s1: Json
+          p_s2: Json
+          p_start_ms: number
+          p_u1: string
+          p_u2: string
+        }
+        Returns: Json
+      }
+      mp_pick_questions: {
+        Args: {
+          p_bank: string
+          p_dist?: Json
+          p_fuentes?: string[]
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      mp_roll_season: {
+        Args: { p_season: string; p_user: string }
+        Returns: boolean
       }
       plan_mrr_amount: { Args: { p_price_id: string }; Returns: number }
       rtari_acreditar_compra: {
