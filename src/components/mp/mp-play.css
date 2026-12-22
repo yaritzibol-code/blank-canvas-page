@@ -1216,46 +1216,10 @@
   inset: 0;
   pointer-events: none;
 }
-.mpp-sig-fog i {
-  position: absolute;
-  top: -10%;
-  bottom: -10%;
-  width: 90vw;
-  background:
-    radial-gradient(50% 40% at 50% 30%, rgba(223, 232, 243, 0.5), transparent 70%),
-    radial-gradient(45% 35% at 40% 75%, rgba(200, 213, 230, 0.42), transparent 70%);
-}
-.mpp-sig-fog i:nth-child(odd) {
-  left: -40vw;
-  animation: mpp-fog-l var(--life) var(--mpp-x) both;
-}
-.mpp-sig-fog i:nth-child(even) {
-  right: -40vw;
-  animation: mpp-fog-r var(--life) var(--mpp-x) both;
-}
-.mpp-sig-fog i:nth-child(3) {
-  top: 20%;
-  animation-delay: 0.12s;
-}
-.mpp-sig-fog i:nth-child(4) {
-  top: -30%;
-  animation-delay: 0.08s;
-}
 .mpp-tk[data-power="turbulencia"] .mpp-tk-band {
   animation:
     mpp-band var(--hold) var(--mpp-x) 0.05s both,
     mpp-jitter 0.14s steps(2, jump-none) 0.1s 7;
-}
-.mpp-sig-wind i {
-  position: absolute;
-  left: 0;
-  top: var(--y);
-  width: var(--w);
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--c), transparent);
-  opacity: 0.8;
-  transform: translateX(-60vw);
-  animation: mpp-wind 0.55s linear var(--d) 2;
 }
 .mpp-sig-gauge {
   inset: auto;
@@ -1361,55 +1325,6 @@
   color: var(--c);
   animation-direction: reverse;
 }
-.mpp-storm-rain {
-  position: absolute;
-  inset: -30%;
-  background: repeating-linear-gradient(
-    105deg,
-    transparent 0 18px,
-    rgba(183, 155, 255, 0.2) 18px 19px
-  );
-  animation:
-    mpp-rain 0.35s linear infinite,
-    mpp-fade-late var(--life) ease both;
-}
-.mpp-storm-flash {
-  position: absolute;
-  inset: 0;
-  background: #f2edff;
-  opacity: 0;
-  animation: mpp-storm-flash var(--life) linear both;
-}
-.mpp-sig-bolt {
-  position: absolute;
-  top: -2vh;
-  width: clamp(80px, 13vw, 180px);
-  height: 92vh;
-  overflow: visible;
-  opacity: 0;
-  filter: drop-shadow(0 0 10px #b79bff) drop-shadow(0 0 2px #fff);
-  animation: mpp-bolt 0.62s var(--mpp-x) var(--d) both;
-}
-.mpp-sig-bolt:nth-of-type(1) {
-  left: 18%;
-}
-.mpp-sig-bolt:nth-of-type(2) {
-  left: 68%;
-}
-.mpp-sig-bolt:nth-of-type(3) {
-  left: 84%;
-  height: 56vh;
-}
-.mpp-sig-bolt path {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 4.5;
-  stroke-linejoin: bevel;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  vector-effect: non-scaling-stroke;
-  animation: mpp-draw 0.16s linear var(--d) both;
-}
 .mpp-decomp-ring {
   position: absolute;
   left: 50%;
@@ -1478,16 +1393,6 @@
   bottom: 0;
   box-shadow: inset 0 3px 0 var(--c);
   animation: mpp-shear-l 1.4s var(--mpp-x) both;
-}
-.mpp-shear-streak {
-  position: absolute;
-  right: -40vw;
-  top: var(--y);
-  width: 40vw;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #fff, var(--c));
-  transform: rotate(-8deg);
-  animation: mpp-streak 0.5s var(--mpp-in) var(--d) 3;
 }
 .mpp-tk[data-power="cizalladura"] .mpp-tk-band {
   transform: translateY(-50%) rotate(-7deg);

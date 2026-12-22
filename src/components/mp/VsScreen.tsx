@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { gameAudio } from "@/lib/game-audio";
 import { queueDef, type MpIdentity, type MpMatchInfo } from "@/lib/mp/shared";
+import { MotionLayer } from "./motion/MotionLayer";
+import { vsScene } from "./motion/scenes";
+import { Sky } from "./motion/Sky";
 import { Portrait, RankPlate } from "./flow-pieces";
 import { plainName, useNarrow } from "./flow-utils";
 import { PlayerName, Sparks, play, useTicker } from "./pieces";
@@ -80,6 +83,8 @@ export function VsScreen({ info, serverNow }: { info: MpMatchInfo; serverNow: ()
           <div className="mpf-vs-arena">
             <Fighter who={info.me} side="me" narrow={narrow} />
             <Fighter who={info.opp} side="opp" narrow={narrow} />
+            <Sky mood="versus" />
+            <MotionLayer scene={vsScene} params={{ narrow, count }} />
             <svg
               className="mpf-vs-seam"
               viewBox="0 0 100 100"

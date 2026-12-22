@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CaretDoubleDown, CaretDoubleUp, Gift } from "@phosphor-icons/react";
 import {
   queueDef,
@@ -9,7 +9,10 @@ import {
   type MpResultSide,
 } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
-import { HeroWord, Portrait, Shards } from "./flow-pieces";
+import { MotionLayer, type MotionHandle } from "./motion/MotionLayer";
+import { resultScene } from "./motion/scenes";
+import { Sky } from "./motion/Sky";
+import { HeroWord, Portrait } from "./flow-pieces";
 import { useNarrow } from "./flow-utils";
 import { PlayerName, Sparks, Unranked, clockText, play, useCountUp } from "./pieces";
 
@@ -126,6 +129,26 @@ export function MpResult({
     return () => window.clearTimeout(t);
   }, [settled, moved, promoted, result.ranked]);
 
+  const motion = useRef<MotionHandle>(null);
+  const emblem = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!settled || !moved || !promoted || !result.ranked) return;
+    const t = window.setTimeout(() => {
+      const el = emblem.current;
+      const root = el?.closest("section");
+      if (!el || !root) return;
+      const a = el.getBoundingClientRect();
+      const b = root.getBoundingClientRect();
+      motion.current?.hit({
+        name: "rank",
+        x: a.left - b.left + a.width / 2,
+        y: a.top - b.top + a.height / 2,
+        color: after.tier.glow,
+      });
+    }, 260);
+    return () => window.clearTimeout(t);
+  }, [settled, moved, promoted, result.ranked, after.tier.glow]);
+
   const steady = settled && !moved && !shown.top && result.dRr !== 0;
   const lo = Math.min(before.rr, after.rr);
   const hi = Math.max(before.rr, after.rr);
@@ -134,7 +157,8 @@ export function MpResult({
     <section className={`mpf-result is-${result.outcome}`}>
       <i className="mpf-mood" aria-hidden="true" />
       <i className="mpf-hatch" aria-hidden="true" />
-      {result.outcome === "win" && <Shards />}
+      <Sky mood={result.outcome} />
+      <MotionLayer scene={resultScene} params={{ outcome: result.outcome }} handle={motion} />
       <div className="mpf-result-body">
         <HeroWord
           word={TITLE[result.outcome]}
@@ -220,7 +244,7 @@ export function MpResult({
             }
             style={{ ["--mp-tier" as string]: shown.tier.glow }}
           >
-            <span className="mpf-rr-emblem" key={shown.label}>
+            <span className="mpf-rr-emblem" key={shown.label} ref={emblem}>
               {settled && moved && <Sparks count={16} />}
               {settled && moved && <i className="mpf-rr-burst" aria-hidden="true" />}
               <RankEmblem rank={shown} size={narrow ? 72 : 100} />

@@ -7,6 +7,8 @@ import { queueDef, rankFromRp, rankedQueue, type MpIdentity } from "@/lib/mp/sha
 import { AonDuel } from "./AonDuel";
 import { MpResult } from "./MpResult";
 import { QuizDuel } from "./QuizDuel";
+import { MotionLayer } from "./motion/MotionLayer";
+import { searchScene } from "./motion/scenes";
 import { RankEmblem } from "./RankEmblem";
 import { RoyaleGame, RoyalePodium, RoyaleRoom } from "./Royale";
 import { VsScreen } from "./VsScreen";
@@ -130,8 +132,7 @@ export function Matchmaking({
   return (
     <Stage label="Buscando rival">
       <section className="mpf-search">
-        <i className="mpf-hatch" aria-hidden="true" />
-        <i className="mpf-search-sweep" aria-hidden="true" />
+        <MotionLayer scene={searchScene} params={{ step }} className="is-back is-search" />
         <header className="mpf-search-top">
           <div className="mpf-search-mode">
             <span className="mpf-chip">{rankedQueue(queue) ? "Ranked" : "Amistoso"}</span>

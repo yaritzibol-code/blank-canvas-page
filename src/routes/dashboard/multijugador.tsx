@@ -13,6 +13,8 @@ import {
   Sword,
   UsersThree,
 } from "@phosphor-icons/react";
+import { MotionLayer } from "@/components/mp/motion/MotionLayer";
+import { auraScene, runwayScene } from "@/components/mp/motion/scenes";
 import { MpArena, Matchmaking } from "@/components/mp/MpArena";
 import { MpLeaderboard } from "@/components/mp/MpLeaderboard";
 import { RankEmblem } from "@/components/mp/RankEmblem";
@@ -115,6 +117,7 @@ function MultijugadorPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [hotGo, setHotGo] = useState(false);
   const [saving, setSaving] = useState<"nombre" | "folio" | null>(null);
   const [skipped, setSkipped] = useState(false);
 
@@ -340,6 +343,12 @@ function MultijugadorPage() {
           >
             <i className="mpp-rank-beam" aria-hidden="true" />
             <i className="mpp-rank-grid" aria-hidden="true" />
+            {!placing && home && (
+              <MotionLayer
+                scene={auraScene}
+                params={{ color: rank.tier.glow, x: 92, y: 96, r: 74, level: tierIndex }}
+              />
+            )}
             {placing ? (
               <div className="mpp-rank-hero">
                 <span className="mpp-rank-emblem">
@@ -613,9 +622,12 @@ function MultijugadorPage() {
             type="button"
             className={"mpp-go mp-cta is-big" + (locked ? " is-locked" : "")}
             onClick={search}
+            onPointerEnter={() => setHotGo(true)}
+            onPointerLeave={() => setHotGo(false)}
             disabled={!home || !!pending}
           >
             <i className="mpp-go-sheen" aria-hidden="true" />
+            <MotionLayer scene={runwayScene} params={{ hot: hotGo }} />
             <span className="mpp-go-icon" aria-hidden="true">
               <Sword size={30} weight="duotone" />
             </span>

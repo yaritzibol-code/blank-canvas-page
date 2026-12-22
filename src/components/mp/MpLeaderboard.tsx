@@ -10,6 +10,8 @@ import {
   type MpLeaderRow,
 } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
+import { MotionLayer } from "./motion/MotionLayer";
+import { auraScene } from "./motion/scenes";
 import { MpAvatar, PlayerName } from "./pieces";
 import "./mp.css";
 import "./mp-play.css";
@@ -38,6 +40,12 @@ function Podium({ r, i }: { r: MpLeaderRow; i: number }) {
       style={{ ["--mp-tier" as string]: rank.tier.glow, ["--i" as string]: i }}
     >
       <i className="mpp-pod-glow" aria-hidden="true" />
+      {r.position === 1 && (
+        <MotionLayer
+          scene={auraScene}
+          params={{ color: "#e3c98a", x: 0.5, y: 0.36, r: 62, level: 6 }}
+        />
+      )}
       <span className="mpp-pod-pos">
         {r.position === 1 && <Crown size={18} weight="fill" />}
         <b>{r.position}</b>

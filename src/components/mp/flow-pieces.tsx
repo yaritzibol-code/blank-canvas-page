@@ -76,25 +76,6 @@ export function HeroWord({
   );
 }
 
-export function Shards({ count = 26 }: { count?: number }) {
-  return (
-    <span className="mpf-shards" aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            ["--x" as string]: `${(i * 37 + 11) % 100}%`,
-            ["--t" as string]: `${0.35 + (i % 7) * 0.11}s`,
-            ["--r" as string]: `${((i * 61) % 120) - 60}deg`,
-            ["--s" as string]: `${0.6 + ((i * 13) % 9) / 10}`,
-            ["--d" as string]: `${2.6 + (i % 5) * 0.35}s`,
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
 export function Hatch({ className = "" }: { className?: string }) {
   return <i className={`mpf-hatch ${className}`} aria-hidden="true" />;
 }
