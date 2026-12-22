@@ -17,7 +17,15 @@ import { useEffect, useRef, useState } from "react";
 import { gameAudio, type AudioPrefs } from "@/lib/game-audio";
 import { sfx } from "@/lib/app-sfx";
 import { getConfig, useStore } from "@/lib/store";
-import { estaSintonizado, liberar, marcarEnUso, pausarTodos, preconectar, sintonizar, soltar } from "./torre-pool";
+import {
+  estaSintonizado,
+  liberar,
+  marcarEnUso,
+  pausarTodos,
+  preconectar,
+  sintonizar,
+  soltar,
+} from "./torre-pool";
 
 type Modo = "ambiente" | "protagonista" | "off";
 type Senal = "sin_radio" | "conectando" | "en_vivo" | "esperando_toque" | "sin_senal" | "apagada";
@@ -26,6 +34,25 @@ const MODO_KEY = "fp.torre.modo";
 const VOLUMEN: Record<Exclude<Modo, "off">, number> = { ambiente: 0.16, protagonista: 0.9 };
 /** Espera antes de cambiar de stream: girar el globo rápido no abre 5. */
 const ESPERA_CAMBIO_MS = 250;
+const SIN_AUDIO_MS = 12_000;
+const REINTENTOS_MS = [3_000, 8_000, 20_000, 60_000];
+
+const ICAO: Record<string, string> = {
+  LAX: "klax",
+  MEX: "mmmx",
+  BOG: "skbo",
+  MIA: "kmia",
+  GRU: "sbgr",
+  JFK: "kjfk",
+};
+
+function abrirLiveAtc(code: string) {
+  window.open(
+    `https://www.liveatc.net/search/?icao=${ICAO[code]}`,
+    "liveatc",
+    "popup,width=520,height=720,noopener",
+  );
+}
 
 function leerModo(): Modo {
   if (typeof window === "undefined") return "ambiente";
@@ -33,16 +60,11 @@ function leerModo(): Modo {
   return v === "protagonista" || v === "off" ? v : "ambiente";
 }
 
-/**
- * Pre-sintoniza en silencio la torre de un destino (al pasar el cursor o
- * enfocarlo), para que al elegirlo suene sin espera.
- */
 export function presintonizarTorre(code: string) {
   if (typeof window === "undefined" || leerModo() === "off") return;
   const url = (getConfig().torreStreams?.[code] ?? "").trim();
   if (!url) return;
   preconectar(url);
-  sintonizar(url);
 }
 
 export function TowerRadio({ code }: { code: string }) {
@@ -80,6 +102,8 @@ export function TowerRadio({ code }: { code: string }) {
     }
     let vivo = true;
     let audio: HTMLAudioElement | null = null;
+    let intento = 0;
+    let reloj = 0;
     const sonando = () => !!audio && !audio.paused && audio.readyState >= 3;
     const puedeSonar = () =>
       (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
@@ -87,16 +111,20 @@ export function TowerRadio({ code }: { code: string }) {
 
     const abrir = () => {
       if (!vivo) return;
+      window.clearTimeout(reloj);
+      quitarOyentes();
       audio = sintonizar(url);
       if (!audio) return;
+      reloj = window.setTimeout(alFallar, SIN_AUDIO_MS);
       marcarEnUso(url);
       audioRef.current = audio;
       audio.addEventListener("playing", alSonar);
       audio.addEventListener("waiting", alEsperar);
       audio.addEventListener("error", alFallar);
+      audio.addEventListener("ended", alFallar);
       if (puedeSonar()) void subirVolumen();
       else {
-        setSenal(sonando() ? "esperando_toque" : "conectando");
+        if (intento === 0) setSenal(sonando() ? "esperando_toque" : "conectando");
         document.addEventListener("pointerdown", alTocar, { once: true });
       }
     };
@@ -109,7 +137,7 @@ export function TowerRadio({ code }: { code: string }) {
         sfx.radioIn();
         return;
       }
-      setSenal("conectando");
+      if (intento === 0) setSenal("conectando");
       try {
         await audio.play();
       } catch (err) {
@@ -119,21 +147,42 @@ export function TowerRadio({ code }: { code: string }) {
           void audio.play().catch(() => {});
           setSenal("esperando_toque");
           document.addEventListener("pointerdown", alTocar, { once: true });
-        } else {
-          setSenal("sin_senal");
+        } else if ((err as Error)?.name !== "AbortError") {
+          alFallar();
         }
       }
     };
     function alSonar() {
       if (!vivo || !audio) return;
+      window.clearTimeout(reloj);
+      intento = 0;
       if (!audio.muted) setSenal("en_vivo");
       else setSenal(puedeSonar() ? "en_vivo" : "esperando_toque");
     }
     function alEsperar() {
-      if (vivo) setSenal("conectando");
+      if (!vivo) return;
+      if (intento === 0) setSenal("conectando");
+      window.clearTimeout(reloj);
+      reloj = window.setTimeout(alFallar, SIN_AUDIO_MS);
     }
     function alFallar() {
-      if (vivo) setSenal("sin_senal");
+      if (!vivo || !audio) return;
+      window.clearTimeout(reloj);
+      quitarOyentes();
+      audio = null;
+      audioRef.current = null;
+      soltar(url);
+      setSenal("sin_senal");
+      const espera = REINTENTOS_MS[intento];
+      intento += 1;
+      if (espera) reloj = window.setTimeout(abrir, espera);
+    }
+    function quitarOyentes() {
+      if (!audio) return;
+      audio.removeEventListener("playing", alSonar);
+      audio.removeEventListener("waiting", alEsperar);
+      audio.removeEventListener("error", alFallar);
+      audio.removeEventListener("ended", alFallar);
     }
     function alTocar() {
       void subirVolumen();
@@ -156,12 +205,11 @@ export function TowerRadio({ code }: { code: string }) {
     return () => {
       vivo = false;
       window.clearTimeout(timer);
+      window.clearTimeout(reloj);
+      quitarOyentes();
       document.removeEventListener("pointerdown", alTocar);
       document.removeEventListener("visibilitychange", alCambiarVisibilidad);
       if (audio) {
-        audio.removeEventListener("playing", alSonar);
-        audio.removeEventListener("waiting", alEsperar);
-        audio.removeEventListener("error", alFallar);
         if (audio.muted === false) sfx.radioOut();
       }
       // Se queda sintonizado en silencio un rato, por si el alumno regresa.
@@ -175,18 +223,18 @@ export function TowerRadio({ code }: { code: string }) {
     if (audioRef.current) aplicarVolumen(audioRef.current, modo, prefs);
   }, [modo, prefs]);
 
-  if (!url) return null;
+  if (!url && !ICAO[code]) return null;
 
   const cambiar = (m: Modo) => {
     setModo(m);
     window.localStorage.setItem(MODO_KEY, m);
   };
   const estadoTexto: Record<Senal, string> = {
-    sin_radio: "",
+    sin_radio: "Disponible en LiveATC",
     conectando: "Sintonizando…",
     en_vivo: "En vivo",
     esperando_toque: "Toca para escuchar",
-    sin_senal: "Torre fuera de línea",
+    sin_senal: "Sin señal aquí",
     apagada: "Apagada",
   };
 
@@ -195,27 +243,36 @@ export function TowerRadio({ code }: { code: string }) {
       <span className="fd-tower-label">
         <span className="fd-tower-dot" aria-hidden />
         TORRE {code}
-        <small aria-live="polite">{prefs.muted && modo !== "off" ? "Sonido silenciado" : estadoTexto[senal]}</small>
+        <small aria-live="polite">
+          {prefs.muted && modo !== "off" && url ? "Sonido silenciado" : estadoTexto[senal]}
+        </small>
       </span>
-      <span className="fd-tower-modes">
-        {(
-          [
-            ["ambiente", "Ambiente"],
-            ["protagonista", "Protagonista"],
-            ["off", "Apagada"],
-          ] as const
-        ).map(([m, label]) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={modo === m}
-            className={modo === m ? "is-on" : undefined}
-            onClick={() => cambiar(m)}
-          >
-            {label}
-          </button>
-        ))}
-      </span>
+      {ICAO[code] && (
+        <button type="button" className="fd-tower-liveatc" onClick={() => abrirLiveAtc(code)}>
+          {senal === "sin_radio" || senal === "sin_senal" ? "Escuchar en LiveATC" : "LiveATC"} ↗
+        </button>
+      )}
+      {url && (
+        <span className="fd-tower-modes">
+          {(
+            [
+              ["ambiente", "Ambiente"],
+              ["protagonista", "Protagonista"],
+              ["off", "Apagada"],
+            ] as const
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={modo === m}
+              className={modo === m ? "is-on" : undefined}
+              onClick={() => cambiar(m)}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { SENAL_ACTIVA_MS, type SenalActividad } from "@/lib/presence";
 import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import { ADMIN_REVOKE_COMMENT } from "./stripe-revoke";
@@ -732,6 +733,49 @@ export const adminPresenciaReciente = createServerFn({ method: "POST" })
       path: r.path ?? null,
       label: r.label ?? null,
     }));
+  });
+
+export const adminSenalesEnVivo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<Res<SenalActividad[]>> => {
+    const guard = await assertAdmin(context.supabase, context.userId);
+    if (guard) return { error: guard };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const ahora = Date.now();
+    const { data: rows, error } = await supabaseAdmin
+      .from("activity_sessions")
+      .select("user_id,last_seen_at,started_at,entry_path,entry_label,exit_path,exit_label")
+      .not("user_id", "is", null)
+      .is("ended_at", null)
+      .gte("last_seen_at", new Date(ahora - SENAL_ACTIVA_MS).toISOString())
+      .order("last_seen_at", { ascending: false })
+      .limit(500);
+    if (error) return { error: error.message };
+    const recientes = new Map<string, NonNullable<typeof rows>[number]>();
+    for (const r of rows ?? []) {
+      if (r.user_id && !recientes.has(r.user_id)) recientes.set(r.user_id, r);
+    }
+    if (recientes.size === 0) return [];
+    const { data: perfiles, error: errorPerfiles } = await supabaseAdmin
+      .from("profiles")
+      .select("id,email,role,data")
+      .in("id", [...recientes.keys()]);
+    if (errorPerfiles) return { error: errorPerfiles.message };
+    return (perfiles ?? []).map((p) => {
+      const r = recientes.get(p.id)!;
+      const d = (p.data ?? {}) as Record<string, unknown>;
+      return {
+        userId: p.id,
+        nombre: String(d.nombre ?? ""),
+        email: p.email ?? "",
+        role: String(p.role ?? "student"),
+        plan: String(d.plan ?? "basica"),
+        ruta: r.exit_path ?? r.entry_path ?? "/",
+        pantalla: r.exit_label ?? r.entry_label ?? r.exit_path ?? "—",
+        desde: r.started_at,
+        haceMs: Math.max(0, ahora - Date.parse(r.last_seen_at)),
+      };
+    });
   });
 
 /* ── Total ganado ───────────────────────────────────────────────────────── */

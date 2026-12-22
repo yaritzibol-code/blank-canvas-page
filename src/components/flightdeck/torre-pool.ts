@@ -21,7 +21,7 @@ interface Entrada {
   enUso: boolean;
 }
 
-const MAX_STREAMS = 3;
+const MAX_STREAMS = 1;
 /** Un stream sin usar se suelta pasado este tiempo. */
 const INACTIVO_MS = 90_000;
 
@@ -59,10 +59,15 @@ function hacerEspacio() {
   if (libres[0]) soltar(libres[0][0]);
 }
 
+function caido(audio: HTMLAudioElement | undefined): boolean {
+  return !!audio && (audio.error !== null || audio.ended || audio.networkState === 3);
+}
+
 /** Abre (o reutiliza) el stream y lo deja sonando en silencio. */
 export function sintonizar(url: string): HTMLAudioElement | null {
   if (typeof window === "undefined" || !url) return null;
   if (document.visibilityState === "hidden") return null;
+  if (caido(pool.get(url)?.audio)) soltar(url);
   let e = pool.get(url);
   if (!e) {
     hacerEspacio();

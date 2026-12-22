@@ -14,6 +14,7 @@
  */
 import { hasPaidAccess } from "@/lib/access";
 import { ACCESS_COUPONS } from "@/lib/coupons";
+import { isFreeTrial } from "@/lib/free-trial";
 import {
   isEnrollmentWaived,
   PRO_ANNUAL_FALLBACK,
@@ -135,6 +136,7 @@ export type AccessSource =
   | "stripe"
   | "admin_grant"
   | "cupon"
+  | "prueba_3d"
   | "prueba_admin"
   | "perfil"
   | "ninguno";
@@ -167,6 +169,7 @@ export const SOURCE_LABEL: Record<AccessSource, string> = {
   stripe: "Suscripción de Stripe",
   admin_grant: "Otorgado por la administración",
   cupon: "Cupón 14FLYFREE",
+  prueba_3d: "Prueba gratis de 3 días",
   prueba_admin: "Prueba asignada por la administración",
   perfil: "Perfil marcado Pro, sin suscripción de Stripe verificada",
   ninguno: "Gratis (sin acceso Pro)",
@@ -180,7 +183,7 @@ export const SEGMENT_FILTERS: { value: StudentSegment | "todos" | "pro"; label: 
   { value: "pro_stripe", label: SEGMENT_LABEL.pro_stripe },
   { value: "pro_admin", label: SEGMENT_LABEL.pro_admin },
   { value: "pro_sin_verificar", label: SEGMENT_LABEL.pro_sin_verificar },
-  { value: "prueba_activa", label: "Prueba 14FLYFREE activa" },
+  { value: "prueba_activa", label: "Prueba gratis activa" },
   { value: "prueba_vencida", label: SEGMENT_LABEL.prueba_vencida },
   { value: "cancelado_vencido", label: SEGMENT_LABEL.cancelado_vencido },
 ];
@@ -295,7 +298,11 @@ export function classifyStudent(
     );
 
   if (status === "prueba") {
-    const source: AccessSource = usedAccessCoupon(u) ? "cupon" : "prueba_admin";
+    const source: AccessSource = isFreeTrial(u)
+      ? "prueba_3d"
+      : usedAccessCoupon(u)
+        ? "cupon"
+        : "prueba_admin";
     if (u.plan === "paga" && paidProfile) return make("prueba_activa", source, true, profileEnd);
     return make("prueba_vencida", source, false, profileEnd);
   }

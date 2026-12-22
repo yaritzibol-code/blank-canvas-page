@@ -1,24 +1,24 @@
 /**
- * Oferta relámpago por pago abandonado.
- *
- * Cuando alguien abre el checkout y se sale sin pagar (o rechaza el popup de
- * $1,000), se arranca una única vez la última oportunidad: inscripción a $500
- * por 10 minutos (importes en `@/lib/pricing`). Aquí vive la
- * parte visible: un popup grande la primera vez y, después, un contador fijo
- * que acompaña al usuario por toda la app y regresa al pago con un toque.
+ * Oferta por pago abandonado: quien abre el checkout y se sale sin pagar recibe,
+ * una sola vez, la inscripción a mitad de precio por 3 horas. Un popup la
+ * anuncia y un contador fijo acompaña al alumno hasta que vence.
  */
-import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   FLASH_DURATION_MIN,
   FLASH_SETUP_PRICE,
+  checkoutPendiente,
   formatLeft,
   markFlashSeen,
+  ofrecerPorAbandono,
   useFlashOffer,
 } from "@/lib/flash-offer";
 import { BENEFICIOS_PRO, ENROLLMENT_FEE_AFTER_PROMO } from "@/lib/pricing";
 import { useEnrollmentWaived } from "@/lib/use-enrollment-waiver";
-import { isPaid, useSessionUser } from "@/lib/store";
+import { useSessionUser } from "@/lib/store";
+import { isSubscriber } from "@/lib/store/gating";
+import { startFlashOffer } from "@/lib/payments.functions";
 import { Confetti } from "@/components/shared/Confetti";
 import { Icon } from "@/components/ui/fp-icon";
 
@@ -28,8 +28,9 @@ const DISPLAY = "'Bricolage Grotesque', 'Manrope', sans-serif";
 /** Precio normal de la inscripción después de la promoción (el que se tacha). */
 const SETUP_LIST = ENROLLMENT_FEE_AFTER_PROMO;
 const mxn = (n: number) => `$${n.toLocaleString("es-MX")}`;
-/** «Última oportunidad: inscripción $500 por 10 minutos» */
-const TITULO_OFERTA = `Última oportunidad: inscripción ${mxn(FLASH_SETUP_PRICE)} por ${FLASH_DURATION_MIN} minutos`;
+const HORAS = FLASH_DURATION_MIN / 60;
+const TITULO_OFERTA = `50% de descuento en tu inscripción por ${HORAS} horas`;
+const EN_PAGO = /^\/(dashboard\/planes|checkout|gracias)/;
 
 export function FlashOfferWatch() {
   const navigate = useNavigate();
@@ -37,6 +38,32 @@ export function FlashOfferWatch() {
   const { state, left, active } = useFlashOffer();
   const [popup, setPopup] = useState(false);
   const sinInscripcion = useEnrollmentWaived();
+  const { pathname } = useLocation();
+  const suscrito = isSubscriber(user);
+  const userId = user?.id;
+  const iniciando = useRef(false);
+  const [barra, setBarra] = useState<HTMLButtonElement | null>(null);
+  const [alto, setAlto] = useState(44);
+
+  useEffect(() => {
+    if (!barra) return;
+    const medir = () => setAlto(barra.offsetHeight);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(barra);
+    return () => observador.disconnect();
+  }, [barra]);
+
+  useEffect(() => {
+    if (!userId || suscrito || sinInscripcion || iniciando.current) return;
+    if (EN_PAGO.test(pathname) || !checkoutPendiente(userId)) return;
+    iniciando.current = true;
+    void ofrecerPorAbandono(() => startFlashOffer())
+      .catch(() => undefined)
+      .finally(() => {
+        iniciando.current = false;
+      });
+  }, [userId, suscrito, sinInscripcion, pathname]);
 
   // El popup grande sólo la primera vez que arranca la oferta.
   useEffect(() => {
@@ -46,7 +73,7 @@ export function FlashOfferWatch() {
   // La oferta descuenta la inscripción: con la promoción "sin costo de
   // inscripción" no hay nada que descontar, así que no se muestra (vuelve sola
   // cuando el interruptor de `@/lib/pricing` se apaga).
-  if (!active || (user && isPaid(user)) || sinInscripcion) return null;
+  if (!active || suscrito || sinInscripcion) return null;
 
   const irAlPago = () => {
     markFlashSeen();
@@ -62,7 +89,9 @@ export function FlashOfferWatch() {
   return (
     <>
       {/* Contador siempre visible mientras corre la oferta */}
+      <div aria-hidden="true" style={{ height: alto }} />
       <button
+        ref={setBarra}
         onClick={irAlPago}
         aria-label={`${TITULO_OFERTA}. Quedan ${formatLeft(left)}. Retomar el pago.`}
         style={{
@@ -92,9 +121,7 @@ export function FlashOfferWatch() {
         <span aria-hidden="true" style={{ display: "flex" }}>
           <Icon n="timer" size={15} />
         </span>
-        <span>
-          {TITULO_OFERTA}
-        </span>
+        <span>{TITULO_OFERTA}</span>
         <span
           style={{
             background: "rgba(255,255,255,0.18)",
@@ -107,7 +134,6 @@ export function FlashOfferWatch() {
         </span>
         <span style={{ textDecoration: "underline" }}>Retomar pago</span>
       </button>
-      <div style={{ height: 44 }} aria-hidden="true" />
 
       {popup && (
         <>
@@ -142,16 +168,33 @@ export function FlashOfferWatch() {
               }}
             >
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "0.7rem", fontWeight: 800, letterSpacing: "1.4px", color: "#C7A052", textTransform: "uppercase" }}>
-                  Última oportunidad · solo {FLASH_DURATION_MIN} minutos
+                <div
+                  style={{
+                    fontSize: "0.7rem",
+                    fontWeight: 800,
+                    letterSpacing: "1.4px",
+                    color: "#C7A052",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  50% de descuento · solo {HORAS} horas
                 </div>
-                <h2 style={{ fontFamily: DISPLAY, fontSize: "1.7rem", margin: "10px 0 6px", lineHeight: 1.15 }}>
-                  No queremos que te vayas sin estar preparado
+                <h2
+                  style={{
+                    fontFamily: DISPLAY,
+                    fontSize: "1.7rem",
+                    margin: "10px 0 6px",
+                    lineHeight: 1.15,
+                  }}
+                >
+                  Tu inscripción a mitad de precio
                 </h2>
-                <p style={{ margin: "0 0 14px", color: "rgba(255,255,255,0.6)", fontSize: "0.9rem" }}>
-                  Te dejamos la inscripción en {mxn(FLASH_SETUP_PRICE)} MXN por {FLASH_DURATION_MIN}{" "}
-                  minutos. Cuando el reloj llegue a cero vuelve a su precio normal y esta oferta
-                  no se repite.
+                <p
+                  style={{ margin: "0 0 14px", color: "rgba(255,255,255,0.6)", fontSize: "0.9rem" }}
+                >
+                  Te dejamos la inscripción en {mxn(FLASH_SETUP_PRICE)} MXN por {HORAS} horas.
+                  Cuando el reloj llegue a cero vuelve a su precio normal y esta oferta no se
+                  repite.
                 </p>
               </div>
 
@@ -164,15 +207,45 @@ export function FlashOfferWatch() {
                   padding: 16,
                 }}
               >
-                <div style={{ fontSize: "0.68rem", fontWeight: 800, letterSpacing: "1.2px", color: "rgba(255,255,255,0.5)", textTransform: "uppercase" }}>
+                <div
+                  style={{
+                    fontSize: "0.68rem",
+                    fontWeight: 800,
+                    letterSpacing: "1.2px",
+                    color: "rgba(255,255,255,0.5)",
+                    textTransform: "uppercase",
+                  }}
+                >
                   FlightPath Pro · Inscripción pago único
                 </div>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "1.05rem", color: "rgba(255,255,255,0.45)", textDecoration: "line-through" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 10,
+                    marginTop: 8,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "1.05rem",
+                      color: "rgba(255,255,255,0.45)",
+                      textDecoration: "line-through",
+                    }}
+                  >
                     <span className="sr-only">Precio regular: </span>
                     {mxn(SETUP_LIST)}
                   </span>
-                  <span style={{ fontFamily: DISPLAY, fontSize: "2.6rem", fontWeight: 700, color: "#fff", lineHeight: 1 }}>
+                  <span
+                    style={{
+                      fontFamily: DISPLAY,
+                      fontSize: "2.6rem",
+                      fontWeight: 700,
+                      color: "#fff",
+                      lineHeight: 1,
+                    }}
+                  >
                     ${FLASH_SETUP_PRICE.toLocaleString("es-MX")}
                   </span>
                   <span style={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.5)" }}>MXN</span>
@@ -186,14 +259,35 @@ export function FlashOfferWatch() {
                       fontWeight: 800,
                     }}
                   >
-                    Última oportunidad
+                    −50%
                   </span>
                 </div>
-                <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0", display: "grid", gap: 9 }}>
+                <ul
+                  style={{
+                    listStyle: "none",
+                    padding: 0,
+                    margin: "14px 0 0",
+                    display: "grid",
+                    gap: 9,
+                  }}
+                >
                   {BENEFICIOS_PRO.map((b) => (
                     <li key={b} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-                      <span aria-hidden="true" style={{ color: "#C7A052", fontWeight: 900, lineHeight: 1.35 }}>✓</span>
-                      <span style={{ fontSize: "0.88rem", color: "rgba(255,255,255,0.78)", lineHeight: 1.35 }}>{b}</span>
+                      <span
+                        aria-hidden="true"
+                        style={{ color: "#C7A052", fontWeight: 900, lineHeight: 1.35 }}
+                      >
+                        ✓
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "0.88rem",
+                          color: "rgba(255,255,255,0.78)",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {b}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -213,7 +307,14 @@ export function FlashOfferWatch() {
               >
                 {formatLeft(left)}
               </div>
-              <div style={{ textAlign: "center", fontSize: "0.75rem", color: "rgba(255,255,255,0.5)", marginBottom: 14 }}>
+              <div
+                style={{
+                  textAlign: "center",
+                  fontSize: "0.75rem",
+                  color: "rgba(255,255,255,0.5)",
+                  marginBottom: 14,
+                }}
+              >
                 para aprovechar tu precio
               </div>
 

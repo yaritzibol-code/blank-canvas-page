@@ -168,10 +168,11 @@ export function isEnrollmentWaived(now: number = Date.now()): boolean {
 export const ENROLLMENT_FEE_AFTER_PROMO = 2000;
 /** Popup de conversión (antes 20%): la inscripción queda en $1,000. */
 export const ENROLLMENT_FEE_POPUP = 1000;
-/** Oferta relámpago (si vuelve a abandonar el pago): la inscripción queda en $500. */
-export const ENROLLMENT_FEE_FLASH = 500;
+/** Oferta relámpago (si vuelve a abandonar el pago): la inscripción queda a mitad de precio. */
+export const ENROLLMENT_FEE_FLASH = ENROLLMENT_FEE_AFTER_PROMO / 2;
 /** Duración de la oferta relámpago, en minutos (validada por el servidor). */
-export const ENROLLMENT_FLASH_MINUTES = 10;
+export const ENROLLMENT_FLASH_MINUTES = 180;
+export const ENROLLMENT_FLASH_LAUNCH_MS = Date.parse("2026-12-22T06:00:00Z");
 
 /** Qué oferta de inscripción aplica a un checkout. */
 export type EnrollmentOffer = "none" | "popup" | "flash";

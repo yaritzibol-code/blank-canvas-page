@@ -284,7 +284,7 @@ export function useAdminToday(): AdminToday {
     add({
       id: "pruebas",
       severity: "info",
-      label: "Pruebas 14FLYFREE que terminan en 3 días",
+      label: "Pruebas gratis que terminan en 3 días",
       count: local.trialsEnding,
       action: "Ver lista",
       to: "/admin/estudiantes",

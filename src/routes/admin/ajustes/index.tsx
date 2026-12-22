@@ -448,12 +448,12 @@ function AdminConfiguracionPage() {
                       id: "flash",
                       icon: "timer",
                       tone: "warning",
-                      title: "Si vuelve a abandonar el pago",
+                      title: "Si abre el pago y se sale sin comprar",
                       body: (
                         <>
                           Inscripción{" "}
                           <strong className="adm-strong">{mxnAdmin(ENROLLMENT_FEE_FLASH)}</strong>{" "}
-                          por {ENROLLMENT_FLASH_MINUTES} minutos.
+                          por {ENROLLMENT_FLASH_MINUTES / 60} horas (50%).
                         </>
                       ),
                     },

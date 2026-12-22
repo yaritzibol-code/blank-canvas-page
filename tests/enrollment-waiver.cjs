@@ -103,16 +103,16 @@ const esbuild = process.env.FP_TEST_ESBUILD
   }
   assert.equal(m.ENROLLMENT_FEE_AFTER_PROMO, 2000);
   assert.equal(m.ENROLLMENT_FEE_POPUP, 1000);
-  assert.equal(m.ENROLLMENT_FEE_FLASH, 500);
+  assert.equal(m.ENROLLMENT_FEE_FLASH, 1000);
   assert.equal(m.PRO_SETUP_LIST_PRICE, 5000);
   assert.equal(m.enrollmentTarget({ now: despues }), 2000);
   assert.equal(m.enrollmentTarget({ now: despues, offer: "none" }), 2000);
   assert.equal(m.enrollmentTarget({ now: despues, offer: "popup" }), 1000);
-  assert.equal(m.enrollmentTarget({ now: despues, offer: "flash" }), 500);
+  assert.equal(m.enrollmentTarget({ now: despues, offer: "flash" }), 1000);
 
-  // Relámpago: 10 minutos, validada contra la ventana guardada.
-  assert.equal(m.ENROLLMENT_FLASH_MINUTES, 10);
-  assert.equal(m.FLASH_WINDOW_MS, 10 * 60_000);
+  // Pago abandonado: 3 horas, validada contra la ventana guardada.
+  assert.equal(m.ENROLLMENT_FLASH_MINUTES, 180);
+  assert.equal(m.FLASH_WINDOW_MS, 3 * 60 * 60_000);
   const abre = despues + 5_000;
   const ventana = { startedAt: abre, expiresAt: abre + m.FLASH_WINDOW_MS };
   assert.equal(m.flashWindowLive(ventana, abre + m.FLASH_WINDOW_MS - 1), true);
@@ -132,7 +132,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
   );
   assert.equal(
     m.enrollmentCouponAmountOff(unit3000, m.enrollmentTarget({ now: despues, offer: "flash" })),
-    250_000,
+    200_000,
   );
   // Precio de Stripe igual o menor que el objetivo: sin cupón.
   assert.equal(m.enrollmentCouponAmountOff(200_000, 2000), null);

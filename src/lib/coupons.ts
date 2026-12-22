@@ -11,6 +11,7 @@
  */
 import { planById } from "@/lib/pricing";
 import { hasPaidAccess } from "@/lib/access";
+import { isFreeTrial } from "@/lib/free-trial";
 
 export interface AccessCoupon {
   /** Código en mayúsculas, como lo escribe el alumno. */
@@ -50,6 +51,7 @@ export const COUPON_REJECTION_MESSAGE: Record<CouponRejection, string> = {
 
 interface CouponProfile {
   plan?: unknown;
+  planNombre?: unknown;
   accessStatus?: unknown;
   accessEnd?: unknown;
   inscripcionPagada?: unknown;
@@ -75,9 +77,11 @@ export function couponRejection(
   if (!coupon) return "desconocido";
   const usados = (profile.cupones ?? {}) as Record<string, unknown>;
   if ([coupon.code, ...(coupon.previousCodes ?? [])].some((c) => usados[c])) return "ya_usado";
-  if (opts.hasActiveSubscription || hasPaidAccess(profile, opts.now)) return "ya_es_pro";
+  const pruebaCorta = isFreeTrial(profile);
+  if (opts.hasActiveSubscription || (hasPaidAccess(profile, opts.now) && !pruebaCorta))
+    return "ya_es_pro";
   if (profile.inscripcionPagada === true) return "ya_pago";
-  if (profile.accessStatus === "prueba") return "ya_probo";
+  if (profile.accessStatus === "prueba" && !pruebaCorta) return "ya_probo";
   return null;
 }
 

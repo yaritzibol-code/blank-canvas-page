@@ -9,6 +9,7 @@ import { type StripeEnv, verifyWebhook } from "@/lib/stripe.server";
 import { logBillingEvent } from "@/lib/billing-audit.server";
 import { enrollmentFlagFromCheckout } from "@/lib/enrollment-waiver";
 import { isAdminRevoke } from "@/lib/stripe-revoke";
+import { hasPaidAccess } from "@/lib/access";
 
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
@@ -65,6 +66,8 @@ async function syncProfileFromSubscription(
   const supabase = getSupabase();
   const { data: prof } = await supabase.from("profiles").select("data").eq("id", userId).maybeSingle();
   const prevData = ((prof?.data ?? {}) as Record<string, unknown>) || {};
+
+  if (!subscribed && prevData.accessStatus === "prueba" && hasPaidAccess(prevData)) return;
 
   const nextData: Record<string, unknown> = {
     ...prevData,

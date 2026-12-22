@@ -7,7 +7,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ModuleHeader } from "@/components/shared/ModuleHeader";
 import { Icon } from "@/components/ui/fp-icon";
 import { useEffect, useState } from "react";
-import { flashOfferActive, startFlashOffer as startFlashLocal } from "@/lib/flash-offer";
+import {
+  flashOfferActive,
+  marcarCheckoutAbierto,
+  ofrecerPorAbandono,
+  useFlashOffer,
+} from "@/lib/flash-offer";
 import { trackAbandon, trackMilestone } from "@/lib/activity-tracker";
 import { getAttribution, metaTrack } from "@/lib/meta";
 import { EmbeddedCheckoutProvider, EmbeddedCheckout } from "@stripe/react-stripe-js";
@@ -27,6 +32,7 @@ import {
   PRO_MONTHLY_FALLBACK,
   PRO_SETUP_FALLBACK,
   PRO_SETUP_LIST_PRICE,
+  ENROLLMENT_FEE_AFTER_PROMO,
   ENROLLMENT_PROMO,
   displaySetup,
   mesesAhorrados,
@@ -100,7 +106,9 @@ function PlanesPage() {
    *  cambia lo que se ve: el servidor decide si el checkout lleva inscripción. */
   const sinInscripcion = useEnrollmentWaived();
   /** Inscripción que se cobra hoy: $0 en la promoción y $2,000 después. */
-  const setupHoy = displaySetup(setupPrice);
+  const { active: ofertaActiva } = useFlashOffer();
+  const precioRegular = ofertaActiva ? ENROLLMENT_FEE_AFTER_PROMO : PRO_SETUP_LIST_PRICE;
+  const setupHoy = displaySetup(setupPrice, ofertaActiva ? { offer: "flash" } : {});
   const configured = isPaymentsConfigured();
 
   // El precio mostrado sale de Stripe, no de una constante en la vista: es el
@@ -173,6 +181,10 @@ function PlanesPage() {
       cancelled = true;
     };
   }, [user, configured, checkout]);
+
+  useEffect(() => {
+    if (checkout !== 1) setAutoLaunched(false);
+  }, [checkout]);
 
   const isProActive =
     !!sub &&
@@ -256,8 +268,7 @@ function PlanesPage() {
           environment: env,
           // Sin código, el propio checkout deja escribir uno.
           ...(cupon.trim() ? { promoCode: cupon.trim() } : {}),
-          // Oferta relámpago viva: el servidor revalida la ventana y aplica el
-          // descuento de inscripción a $1,500.
+          // Oferta relámpago viva: el servidor revalida la ventana.
           ...(flashOfferActive() ? { flash: true as const } : {}),
           // Popup del 20%: sólo aplica si la relámpago no está corriendo.
           ...(oferta === 20 ? { oferta20: true as const } : {}),
@@ -267,6 +278,7 @@ function PlanesPage() {
       });
       if ("error" in result) throw new Error(result.error);
       setClientSecret(result.clientSecret);
+      if (user) marcarCheckoutAbierto(user.id);
       trackMilestone("pago_abierto");
       const recurrente = c === "anual" ? annualPrice : proPrice;
       metaTrack("InitiateCheckout", {
@@ -283,14 +295,14 @@ function PlanesPage() {
 
   /**
    * Salir del checkout sin pagar dispara —una sola vez en la vida de la
-   * cuenta— la oferta relámpago de 30 minutos.
+   * cuenta— la inscripción a mitad de precio por 3 horas.
    */
   function abandonarCheckout() {
     setClientSecret(null);
     trackAbandon("pago_abandonado");
+    void navigate({ to: "/dashboard/planes", search: {}, replace: true });
     if (isProActive) return;
-    const local = startFlashLocal();
-    if (local) void startFlashServer().catch(() => undefined);
+    void ofrecerPorAbandono(() => startFlashServer()).catch(() => undefined);
   }
 
   async function handlePortal() {
@@ -464,16 +476,16 @@ function PlanesPage() {
               <span style={{ fontFamily: DISPLAY, fontSize: "1.6rem", fontWeight: 800, color: "var(--fd-text, #081A35)" }}>
                 ${setupHoy.amount.toLocaleString("es-MX")}
               </span>
-              {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
+              {setupHoy.amount < precioRegular && (
                 <span style={{ fontSize: 14, color: "#98A8C0", textDecoration: "line-through" }}>
-                  <span className="sr-only">Precio regular: </span>${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                  <span className="sr-only">Precio regular: </span>${precioRegular.toLocaleString("es-MX")}
                 </span>
               )}
               <span style={{ fontSize: 13, color: "var(--fd-muted, #4A5872)" }}>{setupHoy.currency}</span>
             </div>
-            {setupHoy.amount < PRO_SETUP_LIST_PRICE && (
+            {setupHoy.amount < precioRegular && (
               <div style={{ fontSize: 12, color: "var(--fd-gold, #7A5C1E)", fontWeight: 700, marginTop: 4 }}>
-                Precio regular ${PRO_SETUP_LIST_PRICE.toLocaleString("es-MX")}
+                Precio regular ${precioRegular.toLocaleString("es-MX")}
               </div>
             )}
             <div style={{ fontSize: 12.5, color: "var(--fd-muted, #4A5872)", marginTop: 4 }}>
@@ -514,7 +526,7 @@ function PlanesPage() {
             }}
           >
             {pruebaActiva
-              ? `Tienes FlightPath Pro gratis (Acceso de prueba)${fechaFinPrueba ? ` hasta el ${fechaFinPrueba}` : ""}. Al terminar vuelves a la versión gratuita; puedes suscribirte cuando quieras.`
+              ? `Tienes FlightPath Pro gratis${fechaFinPrueba ? ` hasta el ${fechaFinPrueba}` : ""}. Al terminar vuelves a la versión gratuita; puedes suscribirte cuando quieras.`
               : `Tu prueba gratis de FlightPath Pro terminó${fechaFinPrueba ? ` el ${fechaFinPrueba}` : ""}. Ahora tienes la Básica: suscríbete para recuperar el acceso completo.`}
           </div>
         )}

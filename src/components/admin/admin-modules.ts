@@ -385,6 +385,6 @@ export const ACTIVE_DEFINITIONS = {
   semana: "Su último acceso fue en los últimos 7 días calendario (incluye hoy), hora CDMX.",
   estudio:
     "Estudiantes con al menos un evento de estudio registrado ese día (cuestionario, simulador, clase, flashcards…).",
-  enVivo: "Con la app abierta y con interacción en los últimos 5 minutos.",
+  enVivo: "Con la app a la vista en este momento y con interacción en los últimos 5 minutos.",
   sesiones: "Sesiones registradas en la app (Comportamiento): mide uso, no estudiantes únicos.",
 } as const;

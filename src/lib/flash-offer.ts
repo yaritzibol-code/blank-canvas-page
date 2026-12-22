@@ -1,14 +1,13 @@
 /**
  * Oferta relámpago por checkout abandonado.
  *
- * Si alguien abre el pago y se sale sin completarlo (o rechaza el popup de
- * $1,000, ver `@/lib/oferta-pro`), se dispara **una sola vez** la última
- * oportunidad: inscripción a $500 por 10 minutos. Mientras
+ * Si alguien abre el pago y se sale sin completarlo, se dispara **una sola
+ * vez** la inscripción a mitad de precio por 3 horas. Mientras
  * corre, un contador fijo acompaña al usuario por toda la app; al vencer, la
  * oferta se marca como consumida y no vuelve a aparecer.
  */
 import { useEffect, useState } from "react";
-import { ENROLLMENT_FEE_FLASH, ENROLLMENT_FLASH_MINUTES, isEnrollmentWaived } from "@/lib/pricing";
+import { ENROLLMENT_FEE_FLASH, ENROLLMENT_FLASH_MINUTES } from "@/lib/pricing";
 
 export const FLASH_SETUP_PRICE = ENROLLMENT_FEE_FLASH;
 export const FLASH_DURATION_MIN = ENROLLMENT_FLASH_MINUTES;
@@ -64,27 +63,8 @@ export function flashOfferActive(): boolean {
   return !!s && !s.done && Date.now() < s.expiresAt;
 }
 
-/** Nunca se ofreció y todavía puede ofrecerse. */
-export function flashOfferAvailable(): boolean {
-  return read() === null;
-}
-
-/** Arranca la oferta (idempotente: sólo la primera vez en la vida de la cuenta). */
-export function startFlashOffer(): FlashOfferState | null {
-  // Durante la promoción no hay inscripción que descontar: no se gasta.
-  if (isEnrollmentWaived() || !flashOfferAvailable()) return null;
-  const startedAt = Date.now();
-  const state: FlashOfferState = {
-    startedAt,
-    expiresAt: startedAt + FLASH_DURATION_MIN * 60_000,
-  };
-  write(state);
-  return state;
-}
-
 /**
- * Adopta la ventana que abrió el servidor (p. ej. al rechazar el popup del
- * 20%), aunque este navegador ya tuviera una oferta anterior guardada.
+ * Adopta la ventana que abrió el servidor, aunque este navegador ya tuviera una oferta anterior guardada.
  */
 export function adoptFlashOffer(expiresAt: number) {
   const s = read();
@@ -112,24 +92,64 @@ export function msLeft(): number {
 
 export function formatLeft(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(total / 60);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor(total / 60) % 60;
   const sec = total % 60;
-  return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  return `${h > 0 ? `${String(h).padStart(2, "0")}:` : ""}${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
 /** Estado reactivo de la oferta con tic de un segundo. */
 export function useFlashOffer(): { state: FlashOfferState | null; left: number; active: boolean } {
-  const [, force] = useState(0);
+  const [tic, force] = useState(0);
   useEffect(() => {
     const l = () => force((n) => n + 1);
     listeners.add(l);
+    l();
     const id = setInterval(l, 1000);
     return () => {
       listeners.delete(l);
       clearInterval(id);
     };
   }, []);
-  const state = getFlashOffer();
+  const state = tic === 0 ? null : getFlashOffer();
   const left = state && !state.done ? Math.max(0, state.expiresAt - Date.now()) : 0;
   return { state, left, active: !!state && !state.done && left > 0 };
+}
+
+const CHECKOUT_KEY = "fp_checkout_abierto";
+const CHECKOUT_VIGENCIA_MS = 48 * 60 * 60_000;
+
+export function marcarCheckoutAbierto(userId: string) {
+  try {
+    localStorage.setItem(CHECKOUT_KEY, JSON.stringify({ userId, at: Date.now() }));
+  } catch {
+    return;
+  }
+}
+
+export function cerrarCheckoutAbierto() {
+  try {
+    localStorage.removeItem(CHECKOUT_KEY);
+  } catch {
+    return;
+  }
+}
+
+export function checkoutPendiente(userId: string): boolean {
+  try {
+    const raw = localStorage.getItem(CHECKOUT_KEY);
+    if (!raw) return false;
+    const v = JSON.parse(raw) as { userId?: string; at?: number };
+    return v.userId === userId && Date.now() - (v.at ?? 0) < CHECKOUT_VIGENCIA_MS;
+  } catch {
+    return false;
+  }
+}
+
+export async function ofrecerPorAbandono(
+  iniciar: () => Promise<{ expiresAt: number } | { none: true }>,
+): Promise<void> {
+  const r = await iniciar();
+  cerrarCheckoutAbierto();
+  if ("expiresAt" in r) adoptFlashOffer(r.expiresAt);
 }

@@ -209,7 +209,7 @@ const FAQS = [
   },
   {
     q: "¿Puedo probar antes de pagar?",
-    a: "Sí. La cuenta Básica es gratis y sin tarjeta: tienes una muestra del banco por materia, un simulador al mes y tu bitácora de estudio.",
+    a: "Sí. Al crear tu cuenta recibes 3 días de FlightPath Pro sin tarjeta. Después sigues con la cuenta Básica, que es gratis: tienes una muestra del banco por materia, un simulador al mes y tu bitácora de estudio.",
   },
   // Sin la promoción, el texto de siempre; con ella, "sin costo de inscripción".
   {
