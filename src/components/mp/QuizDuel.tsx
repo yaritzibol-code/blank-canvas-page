@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Fire, Flag, Lightning, ShieldCheck, X } from "@phosphor-icons/react";
+import { Check, Fire, Lightning, ShieldCheck, X } from "@phosphor-icons/react";
 import {
   MP_INVENTORY,
   MP_POWER_LADDER,
@@ -12,6 +12,7 @@ import {
   type MpPowerId,
   type MpSync,
 } from "@/lib/mp/shared";
+import { Brackets, Console } from "./Console";
 import { PowerOutgoing, PowerTakeover, usePowerFx } from "./PowerFx";
 import { QuizSpectate } from "./Spectate";
 import { MotionLayer, type MotionHandle } from "./motion/MotionLayer";
@@ -19,10 +20,19 @@ import { burstScene, duelScene } from "./motion/scenes";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 import "./mp.css";
-import "./mp-play.css";
+import "./mp-console.css";
+import "./mp-fx.css";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const POWER_KEYS = ["Q", "W", "E"];
+
+const OPTION = {
+  idle: "",
+  picked: " is-selected",
+  right: " is-correct",
+  wrong: " is-wrong",
+  dim: " is-dim",
+} as const;
 
 interface View {
   idx: number;
@@ -69,10 +79,8 @@ function Plate({
         (duel.ko ? " is-ko" : "")
       }
     >
-      <i className="mpp-plate-sheen" aria-hidden="true" />
       <span className="mpp-plate-avatar">
         <MpAvatar who={who} size={52} ring />
-        <i className="mpp-plate-hex" aria-hidden="true" />
         {duel.shield && (
           <i className="mpp-plate-shield" aria-label="Escudo activo">
             <ShieldCheck size={14} weight="fill" />
@@ -80,7 +88,7 @@ function Plate({
         )}
       </span>
       <span className="mpp-plate-id">
-        <small>{side === "me" ? "TÚ" : "RIVAL"}</small>
+        <small className="mpc-eyebrow">{side === "me" ? "Tú" : "Rival"}</small>
         <strong>
           <PlayerName who={who} />
         </strong>
@@ -377,7 +385,7 @@ export function QuizDuel({
   useEffect(() => {
     if (opp.ok > rivalOk.current) {
       const p = spot(".mpp-plate.is-opp .mpp-plate-score b");
-      if (p) motion.current?.hit({ name: "rival", ...p, color: "#ff5d7e", power: 0.7 });
+      if (p) motion.current?.hit({ name: "rival", ...p, color: "#5fd4e6", power: 0.7 });
     }
     rivalOk.current = opp.ok;
   }, [opp.ok, spot]);
@@ -386,9 +394,9 @@ export function QuizDuel({
   const struckBig = !!struck && !struck.blocked && MP_POWERS[struck.power].big;
 
   return (
-    <section
+    <div
       className={
-        "mpp-duel" +
+        "mpc-wrap mpp-duel" +
         (shaking ? " is-shaking" : "") +
         (stormy ? " is-storm" : "") +
         (foggy ? " is-foggy" : "") +
@@ -405,7 +413,6 @@ export function QuizDuel({
           : "")
       }
     >
-      <i className="mpp-duel-tint" aria-hidden="true" />
       <MotionLayer
         scene={duelScene}
         params={{
@@ -417,186 +424,198 @@ export function QuizDuel({
         className="is-back is-fixed"
       />
       <MotionLayer scene={burstScene} params={null} handle={motion} className="is-front" />
-      <header className="mpp-bar">
-        <div className="mpp-bar-mode">
-          <span className="mpp-chip">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
-          <strong>{def?.title}</strong>
-          {me.rush && !me.done && (
-            <span className="mpp-rush">
-              <Lightning size={12} weight="fill" />
-              SPRINT FINAL · {MP_RUSH_MS / 1000} s
-            </span>
-          )}
-        </div>
-        <button type="button" className="mpp-quit" onClick={onQuit}>
-          <Flag size={14} weight="duotone" />
-          {me.done ? "Salir" : "Rendirse"}
-        </button>
-      </header>
-
-      <div className="mpp-hud">
-        <Plate who={info.me} duel={me} side="me" total={total} fxKinds={fxKinds} now={now} />
-        <div
-          className={
-            "mpp-clock" + (urgent && !frozen ? " is-urgent" : "") + (frozen ? " is-frozen" : "")
-          }
-          role="timer"
-          aria-label={`${seconds} segundos`}
-          style={view.fx && !me.done ? { ["--c" as string]: MP_POWERS[view.fx].color } : undefined}
-        >
-          <svg viewBox="0 0 100 100" aria-hidden="true">
-            <circle className="mpp-clock-track" cx="50" cy="50" r="44" />
-            <circle
-              className="mpp-clock-arc"
-              cx="50"
-              cy="50"
-              r="44"
-              strokeDasharray={CIRC}
-              strokeDashoffset={CIRC * (1 - Math.max(0, Math.min(1, me.done ? 0 : ratio)))}
-            />
-          </svg>
-          <b key={urgent && !frozen ? seconds : "n"}>{me.done ? "—" : seconds}</b>
-          {view.fx && !me.done && <small>{MP_POWERS[view.fx].call}</small>}
-        </div>
-        <Plate who={info.opp!} duel={opp} side="opp" total={total} fxKinds={fxKinds} now={now} />
-      </div>
-
-      {me.done ? (
-        <QuizSpectate me={me} opp={opp} who={info.opp!} total={total} />
-      ) : (
-        <div className="mpp-board">
-          <article
-            className={"mpp-q" + (reveal ? (reveal.correct ? " is-right" : " is-wrong") : "")}
-            key={view.idx}
-          >
-            <i className="mpp-q-frame" aria-hidden="true" />
-            <p className="mpp-q-count">
-              <span>PREGUNTA</span>
-              <b>{view.idx + 1}</b>
-              <span>DE {total}</span>
-            </p>
-            <h2>{question?.text ?? "Cargando pregunta…"}</h2>
-            <div className="mpp-opts">
-              {order.map((orig, pos) => {
-                const state = reveal
-                  ? orig === reveal.correctIndex
-                    ? "right"
-                    : orig === reveal.choice
-                      ? "wrong"
-                      : "dim"
-                  : pick === orig
-                    ? "picked"
-                    : "idle";
-                return (
-                  <button
-                    key={orig}
-                    type="button"
-                    className="mpp-opt"
-                    data-state={state}
-                    disabled={frozen}
-                    style={{ ["--pos" as string]: pos }}
-                    onClick={() => void submit(orig)}
-                  >
-                    <kbd>{LETTERS[pos]}</kbd>
-                    <span>{question?.options[orig]}</span>
-                    {state === "right" && <Check size={18} weight="bold" />}
-                    {state === "wrong" && <X size={18} weight="bold" />}
-                  </button>
-                );
-              })}
-            </div>
-            {foggy && (
-              <div className="mpp-fog" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </div>
+      <Console
+        className="is-wide"
+        title={def?.title ?? "Duelo"}
+        badge={
+          me.done ? "Esperando a tu rival" : `Pregunta ${Math.min(view.idx + 1, total)} de ${total}`
+        }
+        right={
+          <>
+            {me.rush && !me.done && (
+              <span className="ax-mode-chip mpc-rush">
+                <Lightning size={12} weight="fill" />
+                Sprint · {MP_RUSH_MS / 1000} s
+              </span>
             )}
-            {stormy && <i className="mpp-q-lightning" aria-hidden="true" />}
-          </article>
-
-          <aside className="mpp-arsenal">
-            <div className="mpp-ladder-head">
-              <p>
-                RACHA <b key={me.streak}>{me.streak}</b>
-              </p>
-              {nextPower && (
-                <p className="mpp-ladder-next">
-                  Siguiente: <b>{MP_POWERS[nextPower].label}</b> · faltan{" "}
-                  {MP_POWERS[nextPower].streak - me.ladder}
-                </p>
-              )}
+            <span className="ax-mode-chip">{info.ranked ? "Ranked" : "Amistoso"}</span>
+          </>
+        }
+        onQuit={onQuit}
+        quitLabel={me.done ? "Salir" : "Rendirse"}
+        bare
+        hud={
+          <div className="mpp-hud">
+            <Plate who={info.me} duel={me} side="me" total={total} fxKinds={fxKinds} now={now} />
+            <div
+              className={
+                "mpp-clock" + (urgent && !frozen ? " is-urgent" : "") + (frozen ? " is-frozen" : "")
+              }
+              role="timer"
+              aria-label={`${seconds} segundos`}
+              style={
+                view.fx && !me.done ? { ["--c" as string]: MP_POWERS[view.fx].color } : undefined
+              }
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle className="mpp-clock-track" cx="50" cy="50" r="44" />
+                <circle
+                  className="mpp-clock-arc"
+                  cx="50"
+                  cy="50"
+                  r="44"
+                  strokeDasharray={CIRC}
+                  strokeDashoffset={CIRC * (1 - Math.max(0, Math.min(1, me.done ? 0 : ratio)))}
+                />
+              </svg>
+              <b key={urgent && !frozen ? seconds : "n"}>{me.done ? "—" : seconds}</b>
+              {view.fx && !me.done && <small>{MP_POWERS[view.fx].call}</small>}
             </div>
-            <div className="mpp-ladder" aria-label={`Racha activa de ${me.ladder}`}>
-              {MP_POWER_LADDER.map((id) => {
-                const p = MP_POWERS[id];
-                const Glyph = POWER_ICON[id];
-                const on = me.ladder >= p.streak;
-                const next = id === nextPower;
-                const fill = on
-                  ? 1
-                  : next
-                    ? (me.ladder - prevMark) / Math.max(1, p.streak - prevMark)
-                    : 0;
-                return (
-                  <span
-                    key={id}
-                    className={
-                      "mpp-node" +
-                      (on ? " is-on" : "") +
-                      (next ? " is-next" : "") +
-                      (p.big ? " is-big" : "")
-                    }
-                    style={{ ["--c" as string]: p.color, ["--fill" as string]: fill }}
-                    title={`${p.label}: racha de ${p.streak}`}
-                  >
-                    <b>
-                      <Glyph size={13} weight="fill" />
-                    </b>
-                    <small>{p.streak}</small>
-                  </span>
-                );
-              })}
-            </div>
-            <p className="mpp-dock-label">POWERUPS</p>
-            <div className="mpp-dock">
-              {Array.from({ length: MP_INVENTORY }, (_, i) => {
-                const id = me.inv[i];
-                if (!id) {
+            <Plate
+              who={info.opp!}
+              duel={opp}
+              side="opp"
+              total={total}
+              fxKinds={fxKinds}
+              now={now}
+            />
+          </div>
+        }
+      >
+        {me.done ? (
+          <QuizSpectate me={me} opp={opp} who={info.opp!} total={total} />
+        ) : (
+          <div className="mpp-board">
+            <article
+              className={
+                "ax-screen mpc-screen mpp-q" +
+                (reveal ? (reveal.correct ? " is-right" : " is-wrong") : "")
+              }
+              key={view.idx}
+            >
+              <Brackets />
+              <span className="ax-tag">Cuestionario</span>
+              <h2 className="ax-question">{question?.text ?? "Cargando pregunta…"}</h2>
+              <div className="ax-options mpp-opts">
+                {order.map((orig, pos) => {
+                  const state = reveal
+                    ? orig === reveal.correctIndex
+                      ? "right"
+                      : orig === reveal.choice
+                        ? "wrong"
+                        : "dim"
+                    : pick === orig
+                      ? "picked"
+                      : "idle";
                   return (
-                    <span key={`e${i}`} className="mpp-slot is-empty">
-                      <kbd>{POWER_KEYS[i]}</kbd>
-                      <small>Vacío</small>
+                    <button
+                      key={orig}
+                      type="button"
+                      className={"ax-option mpp-opt" + OPTION[state]}
+                      data-state={state}
+                      disabled={frozen}
+                      style={{ ["--pos" as string]: pos }}
+                      onClick={() => void submit(orig)}
+                    >
+                      <span className="ax-option-letter">{LETTERS[pos]}</span>
+                      <span className="ax-option-text">{question?.options[orig]}</span>
+                      {state === "right" && <Check size={18} weight="bold" />}
+                      {state === "wrong" && <X size={18} weight="bold" />}
+                    </button>
+                  );
+                })}
+              </div>
+              {foggy && (
+                <div className="mpp-fog" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              )}
+              {stormy && <i className="mpp-q-lightning" aria-hidden="true" />}
+            </article>
+
+            <aside className="mpc-panel mpp-arsenal">
+              <div className="mpp-ladder-head">
+                <p className="mpc-eyebrow">Racha</p>
+                <b key={me.streak}>{me.streak}</b>
+                {nextPower && (
+                  <p className="mpp-ladder-next">
+                    Siguiente: <b>{MP_POWERS[nextPower].label}</b> · faltan{" "}
+                    {MP_POWERS[nextPower].streak - me.ladder}
+                  </p>
+                )}
+              </div>
+              <div className="mpp-ladder" aria-label={`Racha activa de ${me.ladder}`}>
+                {MP_POWER_LADDER.map((id) => {
+                  const p = MP_POWERS[id];
+                  const Glyph = POWER_ICON[id];
+                  const on = me.ladder >= p.streak;
+                  const next = id === nextPower;
+                  const fill = on
+                    ? 1
+                    : next
+                      ? (me.ladder - prevMark) / Math.max(1, p.streak - prevMark)
+                      : 0;
+                  return (
+                    <span
+                      key={id}
+                      className={
+                        "mpp-node" +
+                        (on ? " is-on" : "") +
+                        (next ? " is-next" : "") +
+                        (p.big ? " is-big" : "")
+                      }
+                      style={{ ["--c" as string]: p.color, ["--fill" as string]: fill }}
+                      title={`${p.label}: racha de ${p.streak}`}
+                    >
+                      <b>
+                        <Glyph size={13} weight="fill" />
+                      </b>
+                      <small>{p.streak}</small>
                     </span>
                   );
-                }
-                const Glyph = POWER_ICON[id];
-                const p = MP_POWERS[id];
-                return (
-                  <button
-                    key={`${id}${i}`}
-                    type="button"
-                    className={"mpp-slot" + (p.big ? " is-big" : "")}
-                    style={{ ["--c" as string]: p.color }}
-                    onClick={() => firePower(id)}
-                    title={p.detail}
-                  >
-                    <i className="mpp-slot-glow" aria-hidden="true" />
-                    <span className="mpp-slot-icon">
-                      <Glyph size={26} weight="duotone" />
-                    </span>
-                    <span className="mpp-slot-copy">
-                      <strong>{p.label}</strong>
-                      <small>{p.type === "shield" ? "Activar" : "Enviar"}</small>
-                    </span>
-                    <kbd>{POWER_KEYS[i]}</kbd>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-        </div>
-      )}
+                })}
+              </div>
+              <p className="mpc-eyebrow mpp-dock-label">Powerups</p>
+              <div className="mpp-dock">
+                {Array.from({ length: MP_INVENTORY }, (_, i) => {
+                  const id = me.inv[i];
+                  if (!id) {
+                    return (
+                      <span key={`e${i}`} className="mpp-slot is-empty">
+                        <kbd>{POWER_KEYS[i]}</kbd>
+                        <small>Vacío</small>
+                      </span>
+                    );
+                  }
+                  const Glyph = POWER_ICON[id];
+                  const p = MP_POWERS[id];
+                  return (
+                    <button
+                      key={`${id}${i}`}
+                      type="button"
+                      className={"mpp-slot" + (p.big ? " is-big" : "")}
+                      style={{ ["--c" as string]: p.color }}
+                      onClick={() => firePower(id)}
+                      title={p.detail}
+                    >
+                      <span className="mpp-slot-icon">
+                        <Glyph size={26} weight="duotone" />
+                      </span>
+                      <span className="mpp-slot-copy">
+                        <strong>{p.label}</strong>
+                        <small>{p.type === "shield" ? "Activar" : "Enviar"}</small>
+                      </span>
+                      <kbd>{POWER_KEYS[i]}</kbd>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
+        )}
+      </Console>
 
       {toast && (
         <div key={toast.key} className={`mpp-toast is-${toast.tone}`} role="status">
@@ -610,7 +629,6 @@ export function QuizDuel({
           style={{ ["--c" as string]: MP_POWERS[call.power].color }}
           role="status"
         >
-          <i className="mpp-ult-wipe" aria-hidden="true" />
           <span className="mpp-ult-icon" aria-hidden="true">
             {(() => {
               const Glyph = POWER_ICON[call.power];
@@ -627,6 +645,6 @@ export function QuizDuel({
       <PowerOutgoing items={fx} />
       <PowerTakeover items={fx} rival={info.opp!.display} />
       <i className="mpp-vignette" aria-hidden="true" />
-    </section>
+    </div>
   );
 }

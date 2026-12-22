@@ -7,7 +7,7 @@ import { powerScene } from "./motion/scenes";
 import { Sky } from "./motion/Sky";
 import { POWER_ICON, play } from "./pieces";
 import "./mp.css";
-import "./mp-play.css";
+import "./mp-fx.css";
 
 export interface FxItem {
   key: string;
@@ -125,19 +125,6 @@ function Signature({ power }: { power: MpPowerId }) {
       </span>
     );
   }
-  if (power === "falla") {
-    return (
-      <span className="mpp-sig mpp-sig-alarm" aria-hidden="true">
-        <i className="mpp-alarm-strobe" />
-        <b className="mpp-alarm-tape is-a">
-          <span>MAYDAY · MAYDAY · MAYDAY · MAYDAY · MAYDAY · MAYDAY · MAYDAY · MAYDAY ·</span>
-        </b>
-        <b className="mpp-alarm-tape is-b">
-          <span>FALLA DE MOTOR · FALLA DE MOTOR · FALLA DE MOTOR · FALLA DE MOTOR ·</span>
-        </b>
-      </span>
-    );
-  }
   if (power === "descompresion") {
     return (
       <span className="mpp-sig mpp-sig-decomp" aria-hidden="true">
@@ -157,14 +144,6 @@ function Signature({ power }: { power: MpPowerId }) {
             <i />
           </em>
         ))}
-      </span>
-    );
-  }
-  if (power === "cizalladura") {
-    return (
-      <span className="mpp-sig mpp-sig-shear" aria-hidden="true">
-        <i className="mpp-shear-slab is-top" />
-        <i className="mpp-shear-slab is-bottom" />
       </span>
     );
   }
@@ -239,8 +218,6 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
         <Signature power={top.power} />
       )}
       <div className="mpp-tk-band">
-        <i className="mpp-tk-band-fill" aria-hidden="true" />
-        <i className="mpp-tk-band-line" aria-hidden="true" />
         <span className="mpp-tk-icon" aria-hidden="true">
           {top.blocked ? (
             <ShieldCheck size={40} weight="duotone" />
@@ -250,7 +227,7 @@ export function PowerTakeover({ items, rival }: { items: FxItem[]; rival: string
         </span>
         <span className="mpp-tk-copy">
           <small className="mpp-tk-from">
-            {top.blocked ? "ESCUDO ACTIVO" : <>{rival} te envía</>}
+            {top.blocked ? "Escudo activo" : <>{rival} te envía</>}
           </small>
           <strong>{top.blocked ? "Bloqueado" : def.call}</strong>
           <em>
@@ -306,7 +283,7 @@ export function PowerOutgoing({ items }: { items: FxItem[] }) {
           className={"mpp-out-call" + (launchDef.big ? " is-big" : "")}
           style={{ ["--c" as string]: launchDef.color }}
         >
-          <small>LANZASTE</small>
+          <small>Lanzaste</small>
           <strong>{launchDef.big ? launchDef.call : launchDef.label}</strong>
         </div>
       )}
