@@ -1,5 +1,4 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flag } from "@phosphor-icons/react";
 import { AON_EXERCISE_COMPONENTS, preloadAonExercise } from "@/components/aon/exercises";
 import { AonFxProvider } from "@/components/aon/fx";
 import { SANS } from "@/components/aon/kit";
@@ -15,11 +14,12 @@ import {
   type MpScoreView,
   type MpSync,
 } from "@/lib/mp/shared";
+import { Corners } from "./Console";
 import { ScoreSpectate } from "./Spectate";
 import { MpAvatar, PlayerName, RankLine, clockText, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 import "./mp.css";
-import "./mp-play.css";
+import "./mp-console.css";
 
 interface Pending {
   score: number;
@@ -90,11 +90,9 @@ function writeLegs(matchId: string, list: LegResult[] | null): void {
 function Seat({ who, view, side }: { who: MpIdentity; view: MpScoreView; side: "me" | "opp" }) {
   return (
     <div className={`mpp-seat is-${side}` + (view.done ? " is-done" : "")}>
-      <span className="mpp-seat-avatar">
-        <MpAvatar who={who} size={46} ring />
-      </span>
+      <MpAvatar who={who} size={44} ring />
       <span className="mpp-seat-id">
-        <small>{side === "me" ? "TÚ" : "RIVAL"}</small>
+        <small className="mpc-eyebrow">{side === "me" ? "Tú" : "Rival"}</small>
         <strong>
           <PlayerName who={who} />
         </strong>
@@ -249,11 +247,11 @@ export function AonDuel({
   const delivered = acked || pending !== null;
 
   return (
-    <section className="mpp-aon">
-      <header className="mpp-aon-top">
+    <div className="mpc-wrap mpp-aon">
+      <header className="mpc-panel mpp-aon-top">
         <Seat who={info.me} view={{ ...score.me, done: delivered }} side="me" />
         <div className="mpp-aon-mid">
-          <span className="mpp-chip">{info.ranked ? "RANKED" : "AMISTOSO"}</span>
+          <span className="ax-badge">{info.ranked ? "Ranked" : "Amistoso"}</span>
           <strong>{def?.name ?? "AON"}</strong>
           <small>
             Nivel {cfg.level}
@@ -262,44 +260,43 @@ export function AonDuel({
           </small>
         </div>
         <Seat who={info.opp!} view={score.opp} side="opp" />
-        <button type="button" className="mpp-quit" onClick={onQuit}>
-          <Flag size={14} weight="duotone" />
-          {delivered ? "Salir" : "Rendirse"}
+        <button type="button" className="ax-exit" onClick={onQuit}>
+          ← {delivered ? "Salir" : "Rendirse"}
         </button>
       </header>
 
       {delivered ? (
         <>
-          <ScoreSpectate
-            me={score.me}
-            opp={score.opp}
-            who={info.opp!}
-            myScore={pending?.score ?? score.me.score}
-            left={left}
-            status={acked ? null : "ENVIANDO RESULTADO"}
-          />
+          <div className="cx-stage ax-stage">
+            <Corners />
+            <ScoreSpectate
+              me={score.me}
+              opp={score.opp}
+              who={info.opp!}
+              myScore={pending?.score ?? score.me.score}
+              left={left}
+              status={acked ? null : "Enviando resultado"}
+            />
+          </div>
           {!acked && fails >= 3 && (
-            <p className="mpp-alert is-bad mpp-aon-retry">
+            <p className="mpc-error">
               No pudimos entregar tu resultado todavía. Seguimos reintentando; tu puntuación está
               guardada en este dispositivo.
             </p>
           )}
         </>
       ) : (
-        <div className="mp-aon-stage mpp-aon-stage" style={{ fontFamily: SANS }}>
+        <div className="mpp-aon-stage" style={{ fontFamily: SANS }}>
           {gap ? (
-            <div className="mpp-aon-leg" role="status">
-              <p className="mpp-eyebrow">TRAMO GUARDADO</p>
+            <div className="cx-stage ax-stage mpp-aon-leg" role="status">
+              <Corners />
+              <p className="cx-count-label">Tramo guardado</p>
               <h2>
                 Tramo {leg + 1} de {total}
               </h2>
-              <ol aria-hidden="true">
+              <ol className="mpc-pips" aria-hidden="true">
                 {plan.map((_, i) => (
-                  <li
-                    key={i}
-                    className={i < done.length ? "is-on" : ""}
-                    style={{ ["--i" as string]: i }}
-                  />
+                  <li key={i} className={i < done.length ? "is-on" : ""} />
                 ))}
               </ol>
             </div>
@@ -326,16 +323,16 @@ export function AonDuel({
       )}
 
       {!delivered && (
-        <footer className="mpp-aon-foot">
-          <small>
+        <footer>
+          <p className="cx-hint">
             Mismo ejercicio y misma semilla para los dos. Gana la mejor puntuación; si empatan, el
             más rápido.
             {total > 1
               ? " Tu avance se guarda al cerrar cada tramo: si recargas, sigues desde el tramo en curso."
               : ""}
-          </small>
+          </p>
         </footer>
       )}
-    </section>
+    </div>
   );
 }

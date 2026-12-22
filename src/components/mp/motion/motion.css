@@ -21,85 +21,6 @@
 .mpm-sky {
   animation: mpm-in 0.7s ease both;
 }
-.mpm-layer.is-search {
-  mask-image: radial-gradient(75% 90% at 50% 47%, #000 55%, transparent 100%);
-}
-.mpf-search .mpf-card {
-  backdrop-filter: blur(7px);
-}
-
-.mpf-vs-arena > .mpm-sky {
-  mix-blend-mode: soft-light;
-  z-index: 1;
-}
-.mpf-vs-arena > .mpm-layer {
-  z-index: 1;
-}
-.mpf-vs-arena .mpf-vs-seam {
-  z-index: 1;
-}
-.mpf-vs-arena .mpf-vs-fighter {
-  z-index: 2;
-}
-.mpf-vs-arena .mpf-vs-flash {
-  z-index: 3;
-}
-.mpf-vs-arena .mpf-portrait {
-  animation: mpm-breathe 3.4s ease-in-out 1.2s infinite;
-}
-
-.mpf-result > .mpm-sky {
-  z-index: -2;
-  mask-image: linear-gradient(180deg, #000 0%, #000 42%, transparent 96%);
-}
-.mpf-result.is-win > .mpm-sky {
-  opacity: 0.95;
-}
-.mpf-result > .mpf-mood {
-  opacity: 0.5;
-}
-.mpf-result > .mpm-layer {
-  z-index: -1;
-}
-.mpf-result .mpf-result-reason {
-  color: #fff;
-  text-shadow:
-    0 1px 2px #02070f,
-    0 0 18px #02070f,
-    0 0 6px #02070fcc;
-}
-.mpf-result .mpf-scoreline {
-  isolation: isolate;
-}
-.mpf-result .mpf-scoreline::before {
-  content: "";
-  position: absolute;
-  inset: -18% -30%;
-  z-index: -1;
-  background: radial-gradient(closest-side, #02070fd9, #02070f8c 55%, transparent);
-}
-.mpf-result .mpf-side {
-  background-color: #02070f8c;
-}
-.mpf-result .mpf-hero-band {
-  overflow: visible;
-}
-.mpf-result.is-win .mpf-hero-word {
-  animation:
-    mpm-stamp 0.62s cubic-bezier(0.16, 1.2, 0.3, 1) 0.12s both,
-    mpm-float 6s ease-in-out 1s infinite;
-}
-.mpf-result.is-loss .mpf-hero-word {
-  animation:
-    mpm-drop 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) 0.12s both,
-    mpm-glitch 5.4s steps(1) 1.4s infinite;
-}
-.mpf-result .mpf-side,
-.mpf-result .mpf-rr,
-.mpf-result .mpf-standings li {
-  backdrop-filter: blur(9px);
-}
-
 .mpp-tk > .mpm-sky {
   opacity: 0.62;
   mix-blend-mode: screen;
@@ -114,32 +35,6 @@
   z-index: 2;
 }
 
-.mpp-rank > .mpm-layer,
-.mpp-pod > .mpm-layer {
-  z-index: 0;
-}
-.mpp-rank > :not(canvas):not(i),
-.mpp-pod > :not(canvas):not(i) {
-  position: relative;
-  z-index: 1;
-}
-.mpp-rank-emblem {
-  animation: mpm-hover 5.4s ease-in-out infinite;
-}
-.mpp-go > .mpm-layer {
-  z-index: 0;
-}
-.mpp-go > :not(canvas):not(i) {
-  position: relative;
-  z-index: 1;
-}
-
-@media (max-width: 640px) {
-  .mpf-result.is-win > .mpm-sky {
-    opacity: 0.6;
-  }
-}
-
 @keyframes mpm-in {
   from {
     opacity: 0;
@@ -148,74 +43,5 @@
 @keyframes mpm-out {
   to {
     opacity: 0;
-  }
-}
-@keyframes mpm-breathe {
-  50% {
-    filter: brightness(1.14) drop-shadow(0 0 22px rgba(255, 255, 255, 0.28));
-  }
-}
-@keyframes mpm-hover {
-  50% {
-    transform: translateY(-6px);
-  }
-}
-@keyframes mpm-stamp {
-  0% {
-    opacity: 0;
-    transform: scale(2.3);
-    filter: blur(16px) brightness(3);
-  }
-  55% {
-    opacity: 1;
-    filter: blur(0) brightness(1.9);
-  }
-  100% {
-    transform: scale(1);
-    filter: brightness(1);
-  }
-}
-@keyframes mpm-float {
-  50% {
-    transform: scale(1.012);
-    filter: brightness(1.12);
-  }
-}
-@keyframes mpm-drop {
-  0% {
-    opacity: 0;
-    transform: translateY(-60%) scale(1.06);
-    filter: blur(10px);
-  }
-  45% {
-    opacity: 1;
-    transform: translateY(5%);
-    filter: blur(0);
-  }
-  70% {
-    transform: translateY(-1.5%);
-  }
-  100% {
-    transform: none;
-  }
-}
-@keyframes mpm-glitch {
-  0%,
-  92%,
-  100% {
-    transform: none;
-    clip-path: none;
-  }
-  93% {
-    transform: translateX(-9px) skewX(-7deg);
-    clip-path: inset(12% 0 46% 0);
-  }
-  94.5% {
-    transform: translateX(11px);
-    clip-path: inset(52% 0 8% 0);
-  }
-  96% {
-    transform: translateX(-4px) skewX(4deg);
-    clip-path: inset(0 0 28% 0);
   }
 }

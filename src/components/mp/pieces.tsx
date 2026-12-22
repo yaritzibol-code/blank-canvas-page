@@ -136,25 +136,6 @@ export function RankLine({
   );
 }
 
-export function PowerChip({
-  id,
-  size = 22,
-  children,
-}: {
-  id: MpPowerId;
-  size?: number;
-  children?: ReactNode;
-}) {
-  const Glyph = POWER_ICON[id];
-  const def = MP_POWERS[id];
-  return (
-    <span className="mp-power-chip" style={{ ["--mp-power" as string]: def.color }}>
-      <Glyph size={size} weight="duotone" />
-      {children}
-    </span>
-  );
-}
-
 export function useTicker(active: boolean, everyMs = 100): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -194,21 +175,4 @@ export function useCountUp(value: number, duration = 900, delay = 0): number {
 export function clockText(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-export function Sparks({ count = 14 }: { count?: number }) {
-  return (
-    <span className="mp-sparks" aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            ["--a" as string]: `${(360 / count) * i + (i % 2 ? 9 : -7)}deg`,
-            ["--d" as string]: `${60 + ((i * 37) % 70)}px`,
-            ["--t" as string]: `${(i % 5) * 40}ms`,
-          }}
-        />
-      ))}
-    </span>
-  );
 }

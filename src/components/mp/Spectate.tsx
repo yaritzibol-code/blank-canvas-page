@@ -6,17 +6,15 @@ import {
   type MpIdentity,
   type MpScoreView,
 } from "@/lib/mp/shared";
+import { Brackets } from "./Console";
 import { MpAvatar, POWER_ICON, PlayerName, RankLine, clockText } from "./pieces";
 import "./mp.css";
-import "./mp-play.css";
+import "./mp-console.css";
 
 function Head({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <header className="mpp-spec-head">
-      <p className="mpp-spec-eyebrow">
-        <i aria-hidden="true" />
-        {eyebrow}
-      </p>
+      <p className="mpc-eyebrow">{eyebrow}</p>
       <h2>{title}</h2>
     </header>
   );
@@ -42,19 +40,17 @@ export function QuizSpectate({
     ...new Set([...(opp.fx ? [opp.fx] : []), ...opp.pending, ...opp.vis.map((v) => v.id)]),
   ];
   return (
-    <div className={"mpp-spec" + (me.ko ? " is-ko" : "")} aria-live="polite">
+    <div className={"ax-screen mpc-screen mpp-spec" + (me.ko ? " is-ko" : "")} aria-live="polite">
+      <Brackets />
       <Head
         eyebrow={me.ko ? "TE DERRIBARON" : "CUESTIONARIO ENTREGADO"}
         title={me.ko ? `Te quedas con ${me.ok} correctas` : `${me.ok} de ${total} correctas`}
       />
-      <section className="mpp-spec-card">
+      <section className="mpc-panel mpp-spec-card">
         <div className="mpp-spec-who">
-          <span className="mpp-spec-avatar">
-            <MpAvatar who={who} size={72} ring />
-            <i aria-hidden="true" />
-          </span>
+          <MpAvatar who={who} size={64} ring />
           <span>
-            <small className="mpp-spec-tag">RIVAL EN VUELO</small>
+            <small className="mpc-eyebrow">RIVAL EN VUELO</small>
             <strong>
               <PlayerName who={who} />
             </strong>
@@ -90,7 +86,7 @@ export function QuizSpectate({
             </span>
           )}
           {opp.rush && (
-            <span className="mpp-rush">
+            <span className="cx-chip-mini mpc-rush">
               <Lightning size={12} weight="fill" />
               SPRINT · {MP_RUSH_MS / 1000} s
             </span>
@@ -114,7 +110,7 @@ export function QuizSpectate({
           ))}
         </div>
       </section>
-      <p className="mpp-spec-note">
+      <p className="mpc-note">
         {need <= 0
           ? "Ya te superó en aciertos."
           : need > left
@@ -143,21 +139,17 @@ export function ScoreSpectate({
 }) {
   const pct = Math.round(opp.progress * 100);
   return (
-    <div className="mpp-spec" aria-live="polite">
+    <div className="ax-screen mpc-screen mpp-spec" aria-live="polite">
+      <Brackets />
       <Head
         eyebrow={status ?? "EJERCICIO ENTREGADO"}
         title={`${myScore ?? me.score ?? "—"} puntos`}
       />
-      <section className="mpp-spec-card">
+      <section className="mpc-panel mpp-spec-card">
         <div className="mpp-spec-who">
-          <span className="mpp-spec-avatar">
-            <MpAvatar who={who} size={72} ring />
-            <i aria-hidden="true" />
-          </span>
+          <MpAvatar who={who} size={64} ring />
           <span>
-            <small className="mpp-spec-tag">
-              {opp.done ? "RIVAL · TERMINÓ" : "RIVAL EN VUELO"}
-            </small>
+            <small className="mpc-eyebrow">{opp.done ? "RIVAL · TERMINÓ" : "RIVAL EN VUELO"}</small>
             <strong>
               <PlayerName who={who} />
             </strong>
@@ -178,7 +170,7 @@ export function ScoreSpectate({
           </span>
         </div>
       </section>
-      <p className="mpp-spec-note">
+      <p className="mpc-note">
         {opp.done
           ? "Calculando el resultado…"
           : "Su puntuación se revela cuando entregue. El avance es por tiempo de vuelo."}

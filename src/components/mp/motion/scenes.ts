@@ -19,11 +19,11 @@ import {
   type Frame,
   type Scene,
 } from "./engine";
-import { landPoints } from "./land";
 
 const GOLD = "#c7a052";
 const GOLD2 = "#ebd6a2";
-const RIVAL = "#ff5d7e";
+const RIVAL = "#5fd4e6";
+const BAD = "#f0826e";
 const STEEL = "#7fb0ea";
 
 type V3 = [number, number, number];
@@ -60,8 +60,15 @@ const PORTS: V3[] = [
   [64, -22.6],
 ].map(([a, b]) => at(a!, b!));
 
+export interface GlobeView {
+  yaw: number;
+  tilt: number;
+  r: number;
+}
+
 export interface SearchParams {
   step: number;
+  view: GlobeView;
 }
 
 interface Route {
@@ -78,11 +85,11 @@ export function searchScene(): Scene<SearchParams> {
   let last = -1;
   const pings: { p: V3; t: number }[] = [];
   return {
-    draw({ c, w, h, t, dt, q }, { step }) {
-      const small = w < 700;
-      const R = small ? w * 0.86 : Math.min(h * 0.6, w * 0.44);
+    draw({ c, w, h, t, dt, q }, { step, view }) {
+      const small = w < 420;
+      const R = Math.min(w, h) * 0.43;
       const cx = w / 2;
-      const cy = small ? h * 0.44 : h * 0.47;
+      const cy = h / 2;
       const intro = outExpo(seg(t, 0, 1.4));
       const yaw = 1.05 + Math.sin(t * 0.1) * 0.32 + (1 - intro) * 1.5;
       const tilt = 0.42 + Math.sin(t * 0.07) * 0.06;
@@ -96,45 +103,14 @@ export function searchScene(): Scene<SearchParams> {
         return [x1, y * ct - z1 * st, y * st + z1 * ct];
       };
       const rr = R * (0.86 + 0.14 * intro);
-      const halo = c.createRadialGradient(cx, cy, rr * 0.82, cx, cy, rr * 1.22);
-      halo.addColorStop(0, "rgba(63,124,200,0)");
-      halo.addColorStop(0.45, `rgba(84,146,222,${0.2 * intro})`);
-      halo.addColorStop(1, "rgba(63,124,200,0)");
-      c.fillStyle = halo;
-      c.fillRect(0, 0, w, h);
-      const body = c.createRadialGradient(cx - rr * 0.3, cy - rr * 0.4, rr * 0.1, cx, cy, rr);
-      body.addColorStop(0, "rgba(22,61,112,0.5)");
-      body.addColorStop(0.75, "rgba(6,20,44,0.62)");
-      body.addColorStop(1, "rgba(12,38,76,0.7)");
-      c.fillStyle = body;
-      c.beginPath();
-      c.arc(cx, cy, rr, 0, TAU);
-      c.fill();
-      c.strokeStyle = `rgba(150,196,248,${0.4 * intro})`;
-      c.lineWidth = 1;
-      c.stroke();
+      view.yaw = yaw;
+      view.tilt = tilt;
+      view.r = rr;
 
       const target = [0.42, 0.95, 1.75][step] ?? 1.75;
       reach += (target - reach) * Math.min(1, dt * 1.4);
-      const land = landPoints();
-      const stride = q < 0.75 ? 6 : 3;
       const wave = (t * 0.55) % 1;
       const front = wave * reach;
-      const size = small ? 1.5 : 2.3;
-      for (let i = 0; i < land.length; i += stride) {
-        const x = land[i]!;
-        const y = land[i + 1]!;
-        const z = land[i + 2]!;
-        const [px, py, pz] = spin(x, y, z);
-        if (pz < 0.02) continue;
-        const d = Math.acos(clamp(x * HOME[0] + y * HOME[1] + z * HOME[2], -1, 1));
-        const near = Math.max(0, 1 - Math.abs(d - front) / 0.09) * (1 - wave * 0.55);
-        const inside = d < reach ? 1 : 0;
-        c.globalAlpha = Math.min(1, (0.34 + pz * 0.5 + inside * 0.2 + near * 0.8) * intro);
-        c.fillStyle = near > 0.15 ? GOLD2 : inside ? "#c4e0ff" : "#79a9e6";
-        const s = size * (0.6 + pz * 0.55) * (1 + near * 0.7);
-        c.fillRect(cx + px * rr - s / 2, cy - py * rr - s / 2, s, s);
-      }
 
       const up: V3 = Math.abs(HOME[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
       const e1: V3 = [
@@ -277,141 +253,65 @@ export function searchScene(): Scene<SearchParams> {
 }
 
 export interface VsParams {
-  narrow: boolean;
   count: number | null;
 }
 
 export function vsScene(): Scene<VsParams> {
-  const swarm = new Swarm(520);
-  let boomed = false;
-  let last: number | null = null;
+  const swarm = new Swarm(260);
+  let last: number | null | undefined;
   let pulse = -9;
-  let arc: [number, number][][] = [];
-  let arcAt = 0;
-  const lines = Array.from({ length: 46 }, () => ({
-    u: Math.random(),
-    v: Math.random(),
-    s: rand(0.7, 1.6),
-    l: rand(0.08, 0.26),
-  }));
+  const boom = (cx: number, cy: number, n: number, v: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = rand(TAU);
+      const p = rand(v * 0.2, v);
+      swarm.add({
+        k: "streak",
+        x: cx + Math.cos(a) * 74,
+        y: cy + Math.sin(a) * 74,
+        vx: Math.cos(a) * p,
+        vy: Math.sin(a) * p,
+        r: rand(1, 2.4),
+        max: rand(0.4, 1),
+        color: i % 4 ? GOLD2 : "#ffffff",
+        drag: 2.4,
+      });
+    }
+  };
+  let hit = false;
   return {
-    draw({ c, w, h, t, dt, q }, { narrow, count }) {
-      const A = narrow ? { x: 0, y: h * 0.564 } : { x: w * 0.58, y: 0 };
-      const B = narrow ? { x: w, y: h * 0.436 } : { x: w * 0.42, y: h };
-      const L = Math.hypot(B.x - A.x, B.y - A.y);
-      const nx = narrow ? 0 : 1;
-      const ny = narrow ? 1 : 0;
-      const HIT = 0.34;
+    draw({ c, w, h, t, dt, q }, { count }) {
+      const cx = w / 2;
+      const cy = h / 2;
+      if (!hit && t > 0.42) {
+        hit = true;
+        pulse = t;
+        boom(cx, cy, 90 * q, 760);
+      }
+      if (last !== undefined && count !== last && count !== null) {
+        pulse = t;
+        boom(cx, cy, 46 * q, count === 0 ? 900 : 520);
+      }
+      last = count;
       c.globalCompositeOperation = "lighter";
-      const rush = t < HIT ? 5 : 1 + 2.4 * Math.exp(-(t - HIT) * 2.2);
-      const show = Math.round(lines.length * q);
-      for (let i = 0; i < show; i++) {
-        const l = lines[i]!;
-        const opp = i % 2 === 1;
-        l.u += dt * l.s * 0.42 * rush;
-        if (l.u > 1) {
-          l.u = 0;
-          l.v = Math.random();
-        }
-        const mx = A.x + (B.x - A.x) * l.v;
-        const my = A.y + (B.y - A.y) * l.v;
-        const span = narrow ? h * 0.55 : w * 0.62;
-        const d0 = (1 - l.u) * span;
-        const d1 = d0 + l.l * span * Math.min(2.2, 0.6 + rush * 0.4);
-        const sg = opp ? 1 : -1;
-        const g = c.createLinearGradient(
-          mx + nx * d0 * sg,
-          my + ny * d0 * sg,
-          mx + nx * d1 * sg,
-          my + ny * d1 * sg,
-        );
-        const col = opp ? "#ff7d98" : "#8fc0ff";
-        g.addColorStop(0, rgba(col, 0.75));
-        g.addColorStop(1, rgba(col, 0));
-        c.globalAlpha = Math.min(1, l.u * 3) * Math.min(1, (1 - l.u) * 4) * 0.62;
-        c.strokeStyle = g;
-        c.lineWidth = 1 + l.s;
+      const k = (t - pulse) / 0.9;
+      if (k >= 0 && k < 1) {
+        c.globalAlpha = (1 - k) * 0.6;
+        c.strokeStyle = GOLD2;
+        c.lineWidth = 5 * (1 - k) + 0.6;
         c.beginPath();
-        c.moveTo(mx + nx * d0 * sg, my + ny * d0 * sg);
-        c.lineTo(mx + nx * d1 * sg, my + ny * d1 * sg);
+        c.arc(cx, cy, 76 + outExpo(k) * Math.min(w, h) * 0.42, 0, TAU);
         c.stroke();
       }
-      if (!boomed && t >= HIT) {
-        boomed = true;
-        pulse = t;
-        for (let i = 0; i < 200 * q; i++) {
-          const v = Math.random();
-          const sg = i % 2 ? 1 : -1;
-          const p = rand(240, 1300);
-          const spread = rand(-420, 420);
-          swarm.add({
-            k: i % 5 === 0 ? "shard" : "streak",
-            x: A.x + (B.x - A.x) * v,
-            y: A.y + (B.y - A.y) * v,
-            vx: nx * sg * p + (narrow ? spread : 0),
-            vy: ny * sg * p + (narrow ? 0 : spread),
-            r: i % 5 === 0 ? rand(5, 13) : rand(1.2, 3.2),
-            max: rand(0.5, 1.5),
-            color: i % 3 === 0 ? GOLD2 : sg > 0 ? "#ff8aa2" : "#a8d0ff",
-            drag: 2.4,
-            vr: rand(-9, 9),
-          });
-        }
-      }
-      if (count !== last) {
-        if (count !== null) {
-          pulse = t;
-          for (let i = 0; i < 60 * q; i++) {
-            const a = rand(TAU);
-            const p = rand(200, count === 0 ? 1500 : 800);
-            swarm.add({
-              k: "streak",
-              x: w / 2,
-              y: h / 2,
-              vx: Math.cos(a) * p,
-              vy: Math.sin(a) * p,
-              r: rand(1.2, 3),
-              max: rand(0.4, 0.9),
-              color: GOLD2,
-              drag: 2,
-            });
-          }
-        }
-        last = count;
-      }
-      if (t > HIT) {
-        if (t > arcAt) {
-          arcAt = t + rand(0.04, 0.1);
-          arc = [0, 1].map(() => boltPath(A.x, A.y, B.x, B.y, 0.035, 6));
-        }
-        const e = 0.55 + 0.45 * Math.exp(-(t - HIT) * 2);
-        for (const a of arc) {
-          strokePath(c, a, 9, GOLD, 0.13 * e);
-          strokePath(c, a, 1.5, "#fff3d0", 0.75 * e);
-        }
-        if (Math.random() < dt * 60 * q) {
-          const v = Math.random();
-          const sg = Math.random() < 0.5 ? 1 : -1;
-          swarm.add({
-            x: A.x + (B.x - A.x) * v,
-            y: A.y + (B.y - A.y) * v,
-            vx: nx * sg * rand(20, 130) + rand(-20, 20),
-            vy: ny * sg * rand(20, 130) - rand(10, 60),
-            r: rand(3, 8),
-            max: rand(0.7, 1.8),
-            color: sg > 0 ? "#ff8aa2" : GOLD2,
-          });
-        }
-        const k = (t - pulse) / 0.75;
-        if (k < 1) {
-          const rad = outExpo(k) * L * 0.62;
-          c.globalAlpha = (1 - k) * 0.7;
-          c.strokeStyle = GOLD2;
-          c.lineWidth = 18 * (1 - k) + 1;
-          c.beginPath();
-          c.arc(w / 2, h / 2, rad, 0, TAU);
-          c.stroke();
-        }
+      if (Math.random() < dt * 16 * q) {
+        swarm.add({
+          x: cx + rand(-60, 60),
+          y: cy + rand(20, 90),
+          vx: rand(-10, 10),
+          vy: -rand(20, 70),
+          r: rand(2, 5),
+          max: rand(1, 2.2),
+          color: GOLD,
+        });
       }
       swarm.draw(c, dt);
     },
@@ -437,7 +337,7 @@ export function duelScene(): Scene<DuelParams> {
   let red = 0;
   return {
     draw({ c, w, h, t, dt, q }, { lead, streak, urgent, storm }) {
-      const goal = 0.16 + Math.min(1.1, streak * 0.07) + (urgent ? 0.35 : 0);
+      const goal = 0.035 + Math.min(0.12, streak * 0.01) + (urgent ? 0.03 : 0);
       speed += (goal - speed) * Math.min(1, dt * 2);
       heat +=
         ((streak >= 3 ? Math.min(1, 0.35 + streak * 0.05) : 0) - heat) * Math.min(1, dt * 2.5);
@@ -460,24 +360,6 @@ export function duelScene(): Scene<DuelParams> {
       c.moveTo(-w * 0.7, 0);
       c.lineTo(w * 0.7, 0);
       c.stroke();
-      const slide = (t * speed * 0.6) % 1;
-      for (let i = 0; i < 11; i++) {
-        const k = (i + slide) / 11;
-        const y = Math.pow(k, 2.4) * h * 0.72;
-        c.globalAlpha = 0.05 + k * 0.17;
-        c.strokeStyle = heat > 0.3 ? GOLD : "#4d83c6";
-        c.beginPath();
-        c.moveTo(-w, y);
-        c.lineTo(w, y);
-        c.stroke();
-      }
-      for (let i = -9; i <= 9; i++) {
-        c.globalAlpha = 0.1;
-        c.beginPath();
-        c.moveTo(i * w * 0.018, 0);
-        c.lineTo(i * w * 0.2, h * 0.72);
-        c.stroke();
-      }
       c.globalAlpha = 0.2;
       c.strokeStyle = "#9cc4f3";
       for (let i = 1; i <= 4; i++) {
@@ -503,11 +385,11 @@ export function duelScene(): Scene<DuelParams> {
           s.a = rand(TAU);
         }
         const k = Math.pow(s.z, 2.6);
-        const k2 = Math.pow(Math.max(0, s.z - 0.03 - speed * 0.09), 2.6);
+        const k2 = Math.pow(Math.max(0, s.z - 0.004 - speed * 0.05), 2.6);
         const ca = Math.cos(s.a + bank);
         const sa = Math.sin(s.a + bank);
         c.globalAlpha = Math.min(0.75, k * 1.5);
-        c.strokeStyle = red > 0.4 ? RIVAL : i / n < heat ? GOLD2 : storm ? "#b79bff" : STEEL;
+        c.strokeStyle = red > 0.4 ? BAD : i / n < heat ? GOLD2 : storm ? "#b79bff" : STEEL;
         c.lineWidth = 0.5 + k * 2;
         c.beginPath();
         c.moveTo(cx + ca * k2 * far, cy + sa * k2 * far);
@@ -549,7 +431,7 @@ export function burstScene(): Scene<null> {
             vy: Math.sin(a) * v - 80,
             r: rand(3, 9),
             max: rand(0.5, 1),
-            color: i % 3 ? RIVAL : "#ffc2ce",
+            color: i % 3 ? BAD : "#ffd9cf",
             drag: 1.6,
             g: 900,
             vr: rand(-12, 12),
@@ -614,7 +496,7 @@ export function burstScene(): Scene<null> {
           cracks.splice(i, 1);
           continue;
         }
-        strokePath(c, cracks[i]!.pts, 5, RIVAL, 0.25 * (1 - k), outExpo(k * 2));
+        strokePath(c, cracks[i]!.pts, 5, BAD, 0.25 * (1 - k), outExpo(k * 2));
         strokePath(c, cracks[i]!.pts, 1.4, "#ffd5dd", 0.9 * (1 - k), outExpo(k * 2));
       }
       swarm.draw(c, dt);
@@ -623,7 +505,7 @@ export function burstScene(): Scene<null> {
 }
 
 export interface ResultParams {
-  outcome: "win" | "loss" | "draw";
+  outcome: "win" | "loss" | "draw" | "none";
   tier?: string;
 }
 
@@ -662,20 +544,20 @@ export function resultScene(): Scene<ResultParams> {
       const g = c.createLinearGradient(first.x, first.y, end.x, end.y);
       const fresh = clamp(1 - (t - end.t) / hold);
       g.addColorStop(0, rgba(smoke, 0));
-      g.addColorStop(0.5, rgba(smoke, 0.22 * fresh));
-      g.addColorStop(1, rgba(smoke, 0.62 * fresh));
+      g.addColorStop(0.5, rgba(smoke, 0.14 * fresh));
+      g.addColorStop(1, rgba(smoke, 0.4 * fresh));
       c.globalAlpha = 1;
       c.fillStyle = g;
       c.beginPath();
       for (let i = 0; i < list.length; i++) {
         const p = list[i]!;
-        const wide = p.w * (0.025 + ((t - p.t) / hold) * 0.17);
+        const wide = p.w * (0.025 + ((t - p.t) / hold) * 0.035);
         if (i) c.lineTo(p.x + nx * wide, p.y + ny * wide);
         else c.moveTo(p.x + nx * wide, p.y + ny * wide);
       }
       for (let i = list.length - 1; i >= 0; i--) {
         const p = list[i]!;
-        const wide = p.w * (0.025 + ((t - p.t) / hold) * 0.17);
+        const wide = p.w * (0.025 + ((t - p.t) / hold) * 0.035);
         c.lineTo(p.x - nx * wide, p.y - ny * wide);
       }
       c.closePath();
@@ -710,24 +592,6 @@ export function resultScene(): Scene<ResultParams> {
       const hx = w / 2;
       const hy = small ? h * 0.2 : h * 0.24;
       if (outcome === "win") {
-        c.globalCompositeOperation = "lighter";
-        const open = outCubic(seg(t, 0.1, 0.9));
-        const far = Math.hypot(w, h);
-        for (let i = 0; i < 18; i++) {
-          const a = (i / 18) * TAU + t * 0.045 * (i % 2 ? 1 : -0.6);
-          const wide = 0.035 + 0.03 * Math.sin(t * 0.7 + i * 1.9);
-          const g = c.createRadialGradient(hx, hy, 20, hx, hy, far * 0.62 * open + 30);
-          g.addColorStop(0, rgba(GOLD2, 0.2 * open));
-          g.addColorStop(1, rgba(GOLD, 0));
-          c.globalAlpha = 0.75;
-          c.fillStyle = g;
-          c.beginPath();
-          c.moveTo(hx, hy);
-          c.lineTo(hx + Math.cos(a - wide) * far, hy + Math.sin(a - wide) * far);
-          c.lineTo(hx + Math.cos(a + wide) * far, hy + Math.sin(a + wide) * far);
-          c.fill();
-        }
-        c.globalCompositeOperation = "source-over";
         if (!popped && t > 0.12) {
           popped = true;
           for (let i = 0; i < 170 * q; i++) {
@@ -781,52 +645,21 @@ export function resultScene(): Scene<ResultParams> {
           fly(f, i, k, px, py, ang, s, "#fff3cf", i % 2 ? "#ffe7b0" : "#ffffff", 2.6);
         });
       } else if (outcome === "loss") {
-        if (Math.random() < dt * 34 * q) {
+        if (Math.random() < dt * 12 * q) {
           swarm.add({
-            k: Math.random() < 0.3 ? "shard" : "glow",
+            k: "glow",
             x: rand(-w * 0.1, w * 1.1),
             y: -12,
             vx: rand(-46, 10),
             vy: rand(46, 150),
             r: rand(2.4, 6.5),
             max: rand(4, 8),
-            color: Math.random() < 0.35 ? "#ff7d98" : "#8d4a5c",
+            color: STEEL,
             a: 0.7,
             vr: rand(-2, 2),
           });
         }
-        const k = seg(t, 0.25, 3.4);
-        const X = lerp(w * 1.06, small ? -w * 0.1 : w * 0.02, k);
-        const Y = lerp(h * 0.04, h * 0.98, Math.pow(k, 1.7));
-        const ang = Math.PI - (0.16 + k * 0.62);
-        fly(f, 0, k, X, Y, ang, base * 1.15, "#ff9db0", "#6b2a3b", 0.01);
-        if (k > 0 && k < 1 && Math.random() < dt * 70 * q) {
-          const ex = X - Math.cos(ang) * base * 0.4;
-          const ey = Y - Math.sin(ang) * base * 0.4;
-          swarm.add({
-            k: "smoke",
-            x: ex,
-            y: ey,
-            vx: rand(-10, 30),
-            vy: rand(-34, 6),
-            r: rand(base * 0.32, base * 0.62),
-            max: rand(1.6, 2.8),
-            color: "#a04a5f",
-            a: 0.95,
-            rot: rand(TAU),
-            vr: rand(-0.6, 0.6),
-          });
-          swarm.add({
-            x: ex,
-            y: ey,
-            vx: rand(20, 80),
-            vy: rand(-30, 30),
-            r: rand(6, 14),
-            max: 0.4,
-            color: "#ff8a4d",
-          });
-        }
-      } else {
+      } else if (outcome === "draw") {
         const k = seg(t, 0.3, 2.8);
         const ang = -0.24;
         fly(
@@ -866,129 +699,6 @@ export function resultScene(): Scene<ResultParams> {
         }
       }
       swarm.draw(c, dt);
-    },
-  };
-}
-
-export interface AuraParams {
-  color: string;
-  x: number;
-  y: number;
-  r: number;
-  level: number;
-}
-
-export function auraScene(): Scene<AuraParams> {
-  const swarm = new Swarm(90);
-  return {
-    draw({ c, w, h, t, dt, q }, { color, x, y, r, level }) {
-      const cx = x > 1 ? x : w * x;
-      const cy = y > 1 ? y : h * y;
-      c.globalCompositeOperation = "lighter";
-      const g = c.createRadialGradient(cx, cy, 0, cx, cy, r * 1.7);
-      g.addColorStop(0, rgba(color, 0.26 + 0.07 * Math.sin(t * 1.6)));
-      g.addColorStop(1, rgba(color, 0));
-      c.fillStyle = g;
-      c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU + t * 0.1 * (i % 2 ? 1 : -1);
-        const wd = 0.05 + 0.03 * Math.sin(t + i);
-        const s = c.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 1.9);
-        s.addColorStop(0, rgba(color, 0.17));
-        s.addColorStop(1, rgba(color, 0));
-        c.fillStyle = s;
-        c.beginPath();
-        c.moveTo(cx, cy);
-        c.lineTo(cx + Math.cos(a - wd) * r * 2, cy + Math.sin(a - wd) * r * 2);
-        c.lineTo(cx + Math.cos(a + wd) * r * 2, cy + Math.sin(a + wd) * r * 2);
-        c.fill();
-      }
-      for (let o = 0; o < 2; o++) {
-        const rx = r * (1.02 + o * 0.2);
-        const ry = rx * 0.32;
-        const tilt = o ? 0.42 : -0.3;
-        const head = t * (o ? -1.3 : 1.7) + o * 2;
-        const N = 30;
-        for (let i = 0; i < N; i++) {
-          const a0 = head - (i / N) * 2.4 * (o ? -1 : 1);
-          const a1 = head - ((i + 1) / N) * 2.4 * (o ? -1 : 1);
-          const pt = (a: number): [number, number] => {
-            const px = Math.cos(a) * rx;
-            const py = Math.sin(a) * ry;
-            return [
-              cx + px * Math.cos(tilt) - py * Math.sin(tilt),
-              cy + px * Math.sin(tilt) + py * Math.cos(tilt),
-            ];
-          };
-          const [ax, ay] = pt(a0);
-          const [bx, by] = pt(a1);
-          c.globalAlpha = Math.pow(1 - i / N, 1.6) * 0.75;
-          c.strokeStyle = i < 3 ? "#ffffff" : color;
-          c.lineWidth = 2.1 * (1 - i / N) + 0.3;
-          c.beginPath();
-          c.moveTo(ax, ay);
-          c.lineTo(bx, by);
-          c.stroke();
-          if (i === 0) dot(c, ax, ay, 9, color, 1);
-        }
-      }
-      if (Math.random() < dt * (7 + level * 3) * q) {
-        swarm.add({
-          x: cx + rand(-r, r),
-          y: cy + r * rand(0.4, 1),
-          vx: rand(-8, 8),
-          vy: -rand(24, 76),
-          r: rand(2.5, 6.5),
-          max: rand(1.4, 3),
-          color,
-        });
-      }
-      swarm.draw(c, dt);
-    },
-  };
-}
-
-export function runwayScene(): Scene<{ hot: boolean }> {
-  let boost = 0;
-  return {
-    draw({ c, w, h, t, dt }, { hot }) {
-      boost += ((hot ? 1 : 0) - boost) * Math.min(1, dt * 6);
-      const my = h * 0.5;
-      const pace = 0.5 + boost * 0.9;
-      c.fillStyle = "#081a35";
-      const gap = 46;
-      const off = (t * 90 * pace) % gap;
-      for (let x = -gap; x < w + gap; x += gap) {
-        c.globalAlpha = 0.1 + 0.06 * boost;
-        c.fillRect(x + off, my - 1.5, 22, 3);
-      }
-      for (let i = 0; i < 26; i++) {
-        const u = i / 25;
-        const wave = (t * pace * 0.8 - u + 4) % 1;
-        const on = Math.pow(1 - wave, 7);
-        c.globalAlpha = 0.16 + on * 0.84;
-        c.fillStyle = on > 0.25 ? "#fffbe9" : "#6b4f1b";
-        const s = 2 + on * 2.4;
-        c.fillRect(u * w - s / 2, 6 - s / 2, s, s);
-        c.fillRect(u * w - s / 2, h - 6 - s / 2, s, s);
-      }
-      const cycle = 5.2;
-      const k = clamp(((t + 3.4) % cycle) / 2.1);
-      if (k > 0 && k < 1) {
-        const e = inCubic(k) * 0.65 + k * 0.35;
-        const x = lerp(-80, w + 120, e);
-        const lift = inCubic(seg(k, 0.55, 0.45));
-        c.globalAlpha = 0.2;
-        plane(c, x + lift * 22, my + 8 + lift * 34, h * (0.62 + lift * 0.2), 0, "#081a35", 0.16);
-        const g = c.createLinearGradient(x - 240, 0, x, 0);
-        g.addColorStop(0, "rgba(255,255,255,0)");
-        g.addColorStop(1, "rgba(255,255,255,0.65)");
-        c.globalAlpha = 1;
-        c.fillStyle = g;
-        c.fillRect(x - 240, my - 2 - lift * 12, 210, 4);
-        plane(c, x, my - lift * 12, h * (0.66 + lift * 0.3), -lift * 0.12, "#081a35", 0.92);
-      }
-      c.globalAlpha = 1;
     },
   };
 }

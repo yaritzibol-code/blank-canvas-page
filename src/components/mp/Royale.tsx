@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  Crown,
-  Eye,
-  Flag,
-  Heart,
-  HeartBreak,
-  Play,
-  Timer,
-  UsersThree,
-  X,
-} from "@phosphor-icons/react";
+import { Check, Crown, Eye, Heart, HeartBreak, Timer, X } from "@phosphor-icons/react";
 import { mpRoyaleStart } from "@/lib/mp/mp.functions";
 import { ROYALE_LIVES, ROYALE_MAX, ROYALE_MIN } from "@/lib/mp/royale";
 import {
@@ -24,11 +12,13 @@ import {
   type MpRoyaleView,
   type MpSync,
 } from "@/lib/mp/shared";
-import { CodeTiles, HeroWord, Portrait } from "./flow-pieces";
+import { CButton } from "@/components/compass/ui";
+import { Brackets, Console, Scenery } from "./Console";
+import { ResultHero } from "./MpResult";
+import { CodeTiles, Dots } from "./flow-pieces";
 import { MotionLayer } from "./motion/MotionLayer";
 import { duelScene, resultScene } from "./motion/scenes";
-import { Sky } from "./motion/Sky";
-import { PlayerName, Sparks, play, useTicker } from "./pieces";
+import { MpAvatar, PlayerName, play, useTicker } from "./pieces";
 import type { MatchApi } from "./use-match";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
@@ -39,7 +29,7 @@ function modeTitle(queue: string): string {
 
 function Lives({ lives, size = 14 }: { lives: number; size?: number }) {
   return (
-    <span className="mpf-lives" aria-label={`${lives} de ${ROYALE_LIVES} vidas`}>
+    <span className="mpc-lives" aria-label={`${lives} de ${ROYALE_LIVES} vidas`}>
       {Array.from({ length: ROYALE_LIVES }, (_, i) => (
         <Heart
           key={i}
@@ -70,8 +60,8 @@ function Pilot({ seat, phase }: { seat: MpRoyaleSeat; phase: MpRoyaleView["phase
         ? " is-ready"
         : "";
   return (
-    <li className={"mpf-pilot" + (seat.me ? " is-me" : "") + tone}>
-      <Portrait who={seat.who} size={36} tone={seat.me ? "gold" : "mute"} />
+    <li className={"mpc-pilotchip" + (seat.me ? " is-me" : "") + tone}>
+      <MpAvatar who={seat.who} size={36} ring={seat.me} />
       <div>
         <strong>
           <PlayerName who={seat.who} />
@@ -136,109 +126,85 @@ export function RoyaleRoom({
   };
 
   return (
-    <section className="mpf-room is-royale">
-      <i className="mpf-hatch" aria-hidden="true" />
-      <header className="mpf-room-head">
-        <p className="mpf-label">
-          <span className="mpf-chip">
-            <UsersThree size={12} weight="bold" />
-            Battle Royale
-          </span>
-          Sala privada · Amistoso
-        </p>
-        <h1>{view.host ? "Reúne a tu escuadrón" : "Estás dentro de la sala"}</h1>
-        <p>
-          {modeTitle(info.queue)}. Cada piloto tiene {ROYALE_LIVES} vidas: fallar o quedarse sin
-          tiempo cuesta una. Gana el último en pie.
-        </p>
-      </header>
-      <CodeTiles
-        code={view.code}
-        copied={copied}
-        onCopy={() => {
-          void navigator.clipboard?.writeText(view.code).then(() => {
-            setCopied(true);
-            play("ui_confirm");
-            window.setTimeout(() => setCopied(false), 1800);
-          });
-        }}
-      />
-      <ul className="mpf-seats" aria-label={`${count} de ${ROYALE_MAX} pilotos`}>
-        {Array.from({ length: ROYALE_MAX }, (_, i) => {
-          const seat = view.seats[i];
-          if (!seat) {
+    <div className="mpc-wrap">
+      <Scenery photo="foto-multijugador.webp" />
+      <Console
+        className="mpc-room is-royale"
+        title={modeTitle(info.queue)}
+        badge="Battle Royale"
+        right={<span className="ax-mode-chip">Amistoso</span>}
+        onQuit={() => void leave()}
+        quitLabel={view.host ? "Cerrar sala" : "Salir"}
+        hint={`${ROYALE_LIVES} vidas por piloto · fallar o quedarse sin tiempo cuesta una`}
+      >
+        <header className="mpc-room-head">
+          <p className="mpc-eyebrow">Sala privada · 2 a {ROYALE_MAX} pilotos</p>
+          <h1>{view.host ? "Reúne a tu escuadrón" : "Estás dentro de la sala"}</h1>
+          <p>Todos contestan la misma pregunta. Gana el último piloto en pie.</p>
+        </header>
+        <CodeTiles
+          code={view.code}
+          copied={copied}
+          onCopy={() => {
+            void navigator.clipboard?.writeText(view.code).then(() => {
+              setCopied(true);
+              play("ui_confirm");
+              window.setTimeout(() => setCopied(false), 1800);
+            });
+          }}
+        />
+        <ul className="mpc-seats" aria-label={`${count} de ${ROYALE_MAX} pilotos`}>
+          {Array.from({ length: ROYALE_MAX }, (_, i) => {
+            const seat = view.seats[i];
+            if (!seat) {
+              return (
+                <li key={`e${i}`} className="is-empty">
+                  <span className="mpc-ghost">{i + 1}</span>
+                  <span>
+                    <strong>Libre</strong>
+                    <small>Asiento {i + 1}</small>
+                  </span>
+                </li>
+              );
+            }
             return (
-              <li key={`e${i}`} className="is-empty" style={{ ["--i" as string]: i }}>
-                <span className="mpf-ghost-face" style={{ width: 56, height: 56 }}>
-                  <b>{i + 1}</b>
+              <li key={seat.who.callsign + i} className={seat.me ? "is-me" : ""}>
+                <MpAvatar who={seat.who} size={48} ring={seat.me} />
+                <span>
+                  <strong>
+                    <PlayerName who={seat.who} />
+                  </strong>
+                  <small>
+                    {seat.host && <Crown size={11} weight="fill" />}
+                    {seat.host ? "Anfitrión" : seat.me ? "Tú" : "Listo"}
+                  </small>
                 </span>
-                <div>
-                  <strong>Libre</strong>
-                  <small>Asiento {i + 1}</small>
-                </div>
               </li>
             );
-          }
-          return (
-            <li
-              key={seat.who.callsign + i}
-              className={(seat.me ? "is-me" : "") + (seat.host ? " is-host" : "")}
-              style={{ ["--i" as string]: i }}
-            >
-              <Portrait who={seat.who} size={50} tone={seat.me ? "gold" : "steel"} />
-              <div>
-                <strong>
-                  <PlayerName who={seat.who} />
-                </strong>
-                <small>
-                  {seat.host && <Crown size={11} weight="fill" />}
-                  {seat.host ? "Anfitrión" : seat.me ? "Tú" : "Listo"}
-                </small>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mpf-room-actions">
+          })}
+        </ul>
+        {error && <p className="mpc-error">{error}</p>}
         {view.host ? (
           <button
             type="button"
-            className="mp-cta mpf-cta"
+            className="ax-next-btn mpc-start"
             disabled={busy || count < ROYALE_MIN}
             onClick={() => void start()}
           >
-            <Play size={20} weight="fill" />
-            <span>
-              <strong>{busy ? "Iniciando…" : "Iniciar partida"}</strong>
-              <small>
-                {count < ROYALE_MIN
-                  ? `Faltan pilotos · mínimo ${ROYALE_MIN}`
-                  : `${count} de ${ROYALE_MAX} pilotos`}
-              </small>
-            </span>
+            {busy
+              ? "Iniciando…"
+              : count < ROYALE_MIN
+                ? `Esperando pilotos · mínimo ${ROYALE_MIN}`
+                : `Iniciar partida · ${count} pilotos`}
           </button>
         ) : (
-          <p className="mpf-hold">
-            <span className="mpf-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
+          <p className="mpc-hold">
             Esperando a que el anfitrión inicie · {count} de {ROYALE_MAX} pilotos
+            <Dots />
           </p>
         )}
-        {error && <p className="mpf-error">{error}</p>}
-        <button
-          type="button"
-          className="mp-ghost mpf-ghost"
-          disabled={busy}
-          onClick={() => void leave()}
-        >
-          <X size={16} weight="bold" />
-          {view.host ? "Cerrar sala" : "Salir de la sala"}
-        </button>
-      </div>
-    </section>
+      </Console>
+    </div>
   );
 }
 
@@ -413,9 +379,9 @@ export function RoyaleGame({
   }
 
   return (
-    <section
+    <div
       className={
-        "mpf-royale" +
+        "mpc-wrap mpc-royale" +
         (me && !me.alive ? " is-out" : "") +
         (v.phase === "reveal" && me?.alive && me.lost ? " is-hit" : "") +
         (urgent ? " is-urgent" : "")
@@ -423,136 +389,132 @@ export function RoyaleGame({
     >
       <MotionLayer
         scene={duelScene}
-        params={{
-          lead: 0,
-          streak: Math.min(9, v.round),
-          urgent,
-          storm: false,
-        }}
+        params={{ lead: 0, streak: Math.min(9, v.round), urgent, storm: false }}
         className="is-back is-fixed"
       />
-      <header className="mpf-royale-top">
-        <div className="mpf-royale-mode">
-          <span className="mpf-chip">Battle Royale</span>
-          <strong>{modeTitle(info.queue)}</strong>
-        </div>
-        <div
-          className={"mpf-clock" + (urgent ? " is-urgent" : "")}
-          role="timer"
-          aria-label={prestart ? `Empieza en ${toStart}` : `${seconds} segundos`}
-        >
-          <small>{prestart ? "Despegue" : `Ronda ${shown + 1}`}</small>
-          <b key={prestart ? "p" : v.phase === "question" ? seconds : "r"}>
-            {prestart ? toStart : v.phase === "question" ? seconds : "—"}
-          </b>
-          <span className="mpf-clock-bar">
-            <i style={{ transform: `scaleX(${Math.max(0, Math.min(1, ratio))})` }} />
-          </span>
-          <em>
+      <Console
+        className="is-wide"
+        title={modeTitle(info.queue)}
+        badge={prestart ? "Battle Royale" : `Ronda ${shown + 1}`}
+        right={
+          <span className="ax-mode-chip">
             {alive} de {v.seats.length} en vuelo
-          </em>
-        </div>
-        <button type="button" className="mpf-quitbtn" onClick={onQuit}>
-          <Flag size={14} weight="duotone" />
-          {me && !me.alive ? "Salir" : "Rendirse"}
-        </button>
-      </header>
-
-      <ul className="mpf-pilots" style={{ ["--n" as string]: v.seats.length }}>
-        {v.seats.map((s) => (
-          <Pilot key={s.seat} seat={s} phase={v.phase} />
-        ))}
-      </ul>
-
-      {prestart ? (
-        <div className="mpf-royale-intro">
-          <p className="mpf-label">Último en pie gana</p>
-          <h1 key={toStart}>{toStart > 0 ? toStart : "¡Ya!"}</h1>
-          <ul>
-            <li style={{ ["--i" as string]: 0 }}>
-              <Heart size={18} weight="fill" />
-              {ROYALE_LIVES} vidas por piloto
-            </li>
-            <li style={{ ["--i" as string]: 1 }}>
-              <HeartBreak size={18} weight="duotone" />
-              Fallar o no contestar cuesta una
-            </li>
-            <li style={{ ["--i" as string]: 2 }}>
-              <Timer size={18} weight="duotone" />
-              El reloj se acorta: 20, 15 y 10 s
-            </li>
+          </span>
+        }
+        onQuit={onQuit}
+        quitLabel={me && !me.alive ? "Salir" : "Rendirse"}
+        bare
+        hud={
+          <ul className="mpc-pilots" style={{ ["--n" as string]: v.seats.length }}>
+            {v.seats.map((s) => (
+              <Pilot key={s.seat} seat={s} phase={v.phase} />
+            ))}
           </ul>
-        </div>
-      ) : (
-        <div className="mpf-royale-board">
-          <article
-            className={
-              "mp-question mpf-question" +
-              (settled && me?.alive ? (me.lost ? " is-wrong" : " is-right") : "") +
-              (eliminatedNow ? " is-wrong" : "")
-            }
-            key={shown}
-          >
-            <p className="mpf-label">
-              {me && !me.alive && !eliminatedNow && <Eye size={13} weight="duotone" />}
-              Ronda {shown + 1} · {v.limit / 1000} s por pregunta
-            </p>
-            <h2>{question?.text ?? "Cargando pregunta…"}</h2>
-            <div className="mp-options">
-              {(question?.options ?? []).map((text, i) => {
-                const state =
-                  settled && v.reveal
-                    ? i === v.reveal.correctIndex
-                      ? "right"
-                      : i === myChoice
-                        ? "wrong"
-                        : "dim"
-                    : myChoice === i
-                      ? "picked"
-                      : "idle";
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className="mp-option"
-                    data-state={state}
-                    disabled={!canAnswer}
-                    style={{ ["--pos" as string]: i }}
-                    onClick={() => void submit(i)}
-                  >
-                    <kbd>{LETTERS[i]}</kbd>
-                    <span>{text}</span>
-                    {state === "right" && <Check size={20} weight="bold" />}
-                    {state === "wrong" && <X size={20} weight="bold" />}
-                  </button>
-                );
-              })}
+        }
+      >
+        {prestart ? (
+          <div className="ax-screen mpc-screen mpc-prestart">
+            <Brackets />
+            <div className="cx-count" role="timer" aria-label={`Empieza en ${toStart}`}>
+              <span key={toStart}>{toStart > 0 ? toStart : "¡Ya!"}</span>
             </div>
-          </article>
-          <aside className={`mpf-status is-${status.tone}`} key={`${stamp}:${status.tone}`}>
-            <span className="mpf-status-icon">
+            <p className="cx-count-label">Último en pie gana</p>
+            <ul>
+              <li>
+                <Heart size={18} weight="fill" />
+                {ROYALE_LIVES} vidas por piloto
+              </li>
+              <li>
+                <HeartBreak size={18} weight="duotone" />
+                Fallar o no contestar cuesta una
+              </li>
+              <li>
+                <Timer size={18} weight="duotone" />
+                El reloj se acorta: 20, 15 y 10 s
+              </li>
+            </ul>
+          </div>
+        ) : (
+          <>
+            <article className="ax-screen mpc-screen mpp-q" key={shown}>
+              <Brackets />
+              <header className="mpp-q-head">
+                <span className="ax-tag">
+                  {me && !me.alive && !eliminatedNow
+                    ? "Espectador"
+                    : `${v.limit / 1000} s por pregunta`}
+                </span>
+                <span
+                  className={"ax-clock" + (urgent ? " is-low" : "")}
+                  role="timer"
+                  aria-label={`${seconds} segundos`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle className="ax-ring-bg" cx="12" cy="12" r="10" />
+                    <circle
+                      className="ax-ring"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      strokeDasharray={62.8}
+                      strokeDashoffset={62.8 * (1 - Math.max(0, Math.min(1, ratio)))}
+                    />
+                  </svg>
+                  {v.phase === "question" ? seconds : "—"}
+                </span>
+              </header>
+              <h2 className="ax-question">{question?.text ?? "Cargando pregunta…"}</h2>
+              <div className="ax-options">
+                {(question?.options ?? []).map((text, i) => {
+                  const state =
+                    settled && v.reveal
+                      ? i === v.reveal.correctIndex
+                        ? " is-correct"
+                        : i === myChoice
+                          ? " is-wrong"
+                          : " is-dim"
+                      : myChoice === i
+                        ? " is-selected"
+                        : "";
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      className={"ax-option" + state}
+                      disabled={!canAnswer}
+                      onClick={() => void submit(i)}
+                    >
+                      <span className="ax-option-letter">{LETTERS[i]}</span>
+                      <span className="ax-option-text">{text}</span>
+                      {state === " is-correct" && <Check size={18} weight="bold" />}
+                      {state === " is-wrong" && <X size={18} weight="bold" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </article>
+            <aside className={`mpc-status is-${status.tone}`} key={`${stamp}:${status.tone}`}>
               {status.tone === "bad" && <HeartBreak size={24} weight="duotone" />}
-              {status.tone === "good" && <Check size={24} weight="bold" />}
+              {(status.tone === "good" || status.tone === "gold") && (
+                <Check size={24} weight="bold" />
+              )}
               {status.tone === "spec" && <Eye size={24} weight="duotone" />}
-              {status.tone === "gold" && <Check size={24} weight="bold" />}
               {status.tone === "idle" && <Timer size={24} weight="duotone" />}
-            </span>
-            <div>
-              <strong>{status.title}</strong>
-              <small>{status.detail}</small>
-            </div>
-            {me?.alive && <Lives lives={me.lives} size={18} />}
-          </aside>
-        </div>
-      )}
-
+              <div>
+                <strong>{status.title}</strong>
+                <small>{status.detail}</small>
+              </div>
+              {me?.alive && <Lives lives={me.lives} size={18} />}
+            </aside>
+          </>
+        )}
+      </Console>
       {toast && (
-        <div key={toast.key} className="mp-toast is-bad" role="status">
-          {toast.text}
+        <div key={toast.key} className="mpp-toast is-bad" role="status">
+          <span>{toast.text}</span>
         </div>
       )}
-      <i className="mp-vignette" aria-hidden="true" />
-    </section>
+    </div>
   );
 }
 
@@ -597,45 +559,33 @@ export function RoyalePodium({
         : "";
 
   return (
-    <section
-      className={
-        "mpf-result is-royale " + (won ? "is-win" : data.place === 2 ? "is-draw" : "is-loss")
-      }
-    >
-      <i className="mpf-mood" aria-hidden="true" />
-      <i className="mpf-hatch" aria-hidden="true" />
-      <Sky mood={mood} />
-      <MotionLayer scene={resultScene} params={{ outcome: mood }} />
-      <div className="mpf-result-body">
-        <HeroWord
-          word={title}
-          eyebrow={
-            <>
-              <span className="mpf-chip">Battle Royale</span>
-              {modeTitle(info.queue)}
-            </>
-          }
-        >
-          <p className="mpf-result-reason">{reason}</p>
-        </HeroWord>
-
-        <ol className="mpf-standings">
-          {rows.map((r, i) => (
+    <div className="mpc-wrap">
+      <Scenery photo={won ? "foto-mar-de-nubes.webp" : "cielo-vialactea-16x9.webp"} />
+      <MotionLayer scene={resultScene} params={{ outcome: mood }} className="is-fixed mpc-sky" />
+      <Console
+        className="mpc-result"
+        title={modeTitle(info.queue)}
+        badge="Resultado"
+        right={<span className="ax-mode-chip">Amistoso</span>}
+        onQuit={onExit}
+      >
+        <ResultHero
+          outcome={mood}
+          title={title}
+          eyebrow={`Battle Royale · ${rows.length} pilotos`}
+          reason={reason}
+        />
+        <ol className="mpc-rows is-standings">
+          {rows.map((r) => (
             <li
               key={r.seat}
-              className={(r.me ? "is-me" : "") + (r.place === 1 ? " is-first" : "")}
-              style={{ ["--i" as string]: i }}
+              className={"mpc-row" + (r.me ? " is-me" : "") + (r.place === 1 ? " is-winner" : "")}
             >
-              <b className="mpf-standings-place">
-                {r.place === 1 && <Sparks count={10} />}
-                {r.place === 1 ? <Crown size={20} weight="fill" /> : r.place}
+              <b className="mpc-place">
+                {r.place === 1 ? <Crown size={18} weight="fill" /> : r.place}
               </b>
-              <Portrait
-                who={who(r.seat, r)}
-                size={40}
-                tone={r.place === 1 ? "gold" : r.me ? "steel" : "mute"}
-              />
-              <div className="mpf-standings-id">
+              <MpAvatar who={who(r.seat, r)} size={40} ring={r.place === 1} />
+              <div className="mpc-row-id">
                 <strong>
                   <PlayerName who={r} />
                   {r.me && <em>Tú</em>}
@@ -649,25 +599,18 @@ export function RoyalePodium({
                 </small>
               </div>
               <Lives lives={r.lives} size={14} />
-              <span className="mpf-standings-ok">
+              <b className="mpc-row-score">
                 {r.ok}
                 <small>{r.ok === 1 ? "acierto" : "aciertos"}</small>
-              </span>
+              </b>
             </li>
           ))}
         </ol>
-
-        <p className="mpf-note">Partida amistosa: no mueve tu rango ni tu RR.</p>
-        <footer className="mpf-result-foot">
-          <button type="button" className="mp-cta mpf-cta" onClick={onExit}>
-            <span>
-              <strong>Volver al lobby</strong>
-              <small>Arma otra sala</small>
-            </span>
-            <ArrowRight size={20} weight="bold" />
-          </button>
+        <p className="mpc-note">Partida amistosa: no mueve tu rango ni tu RR.</p>
+        <footer className="mpc-actions">
+          <CButton onClick={onExit}>Volver al lobby</CButton>
         </footer>
-      </div>
-    </section>
+      </Console>
+    </div>
   );
 }

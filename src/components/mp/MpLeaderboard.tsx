@@ -10,11 +10,11 @@ import {
   type MpLeaderRow,
 } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
-import { MotionLayer } from "./motion/MotionLayer";
-import { auraScene } from "./motion/scenes";
 import { MpAvatar, PlayerName } from "./pieces";
 import "./mp.css";
-import "./mp-play.css";
+import "@/components/flightdeck/flightdeck.css";
+import "@/components/compass/compass-game.css";
+import "./mp-lobby.css";
 
 function Tags({ r }: { r: MpLeaderRow }) {
   if (!r.esYo && r.streak < 3) return null;
@@ -35,17 +35,10 @@ function Podium({ r, i }: { r: MpLeaderRow; i: number }) {
   const rank = rankFromRp(r.rp);
   return (
     <li
-      className={"mpp-pod" + (r.esYo ? " is-me" : "")}
+      className={"fd-panel mpp-pod" + (r.esYo ? " is-me" : "")}
       data-place={r.position}
       style={{ ["--mp-tier" as string]: rank.tier.glow, ["--i" as string]: i }}
     >
-      <i className="mpp-pod-glow" aria-hidden="true" />
-      {r.position === 1 && (
-        <MotionLayer
-          scene={auraScene}
-          params={{ color: "#e3c98a", x: 0.5, y: 0.36, r: 62, level: 6 }}
-        />
-      )}
       <span className="mpp-pod-pos">
         {r.position === 1 && <Crown size={18} weight="fill" />}
         <b>{r.position}</b>
@@ -133,20 +126,17 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
 
   return (
     <section
-      className={"mp-root mpp-lb" + (compact ? " is-compact" : "")}
+      className={"mp-root fd-panel mpp-lb" + (compact ? " is-compact" : "")}
       id="multijugador"
       style={{ ["--mp-tier" as string]: rubi.glow }}
     >
       <header className="mpp-lb-head">
-        <span className="mpp-lb-crest">
-          <RankEmblem rp={1500} size={compact ? 58 : 92} />
-        </span>
         <div className="mpp-lb-title">
-          <p className="mpp-eyebrow">
+          <p className="fd-eyebrow">
             CLASIFICACIÓN · MULTIJUGADOR
             {data ? ` · TEMPORADA ${data.season.label.toUpperCase()}` : ""}
           </p>
-          <h2>{compact ? "Top de la arena" : "Los mejores de la arena"}</h2>
+          <h2>{compact ? "Los primeros de la tabla" : "Los mejores en duelo"}</h2>
           {!compact && (
             <p>
               Ranked 1 contra 1. Cada victoria suma RR; cada rango pide 100 RR por división, de
@@ -162,9 +152,8 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
             Ver ranking completo <ArrowRight size={14} weight="bold" />
           </Link>
         ) : (
-          <Link to="/dashboard/multijugador" className="mpp-btn is-gold mpp-lb-play">
+          <Link to="/dashboard/multijugador" className="cx-btn is-gold mpp-lb-play">
             Jugar ranked
-            <ArrowRight size={16} weight="bold" />
           </Link>
         )}
       </header>
@@ -234,7 +223,7 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
       )}
       {data && !compact && data.yo.length > 0 && (
         <>
-          <p className="mpp-eyebrow mpp-lb-zone">TU ZONA</p>
+          <p className="fd-eyebrow mpp-lb-zone">TU ZONA</p>
           <ol className="mpp-lb-rows">
             {data.yo.map((r, i) => (
               <Row key={r.userId} r={r} i={i} />
