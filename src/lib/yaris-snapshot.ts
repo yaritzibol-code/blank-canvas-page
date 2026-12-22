@@ -72,7 +72,7 @@ export function buildYarisSnapshot(user: User | null, queryClient?: QueryClient)
   const rt = safe(() => rtariStats(user.id));
   if (rt) {
     lines.push(
-      `RTARI: ${rt.sesiones} entrevistas, ${rt.minutos} min` +
+      `RTARI: ${rt.sesiones} prácticas (${rt.examenes} exámenes), ${rt.minutos} min` +
         (rt.mejorNivel !== null ? `, mejor nivel OACI ${rt.mejorNivel}` : "") +
         (rt.ultimoNivel !== null ? `, último ${rt.ultimoNivel}` : ""),
     );

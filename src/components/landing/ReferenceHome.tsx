@@ -690,11 +690,11 @@ export function ReferenceHome({
                   <h3 className="rd-57">{"Inglés OACI · RTARI"}</h3>
                   <p className="rd-58">
                     {
-                      "La entrevista en inglés se entrena hablando: un sinodal de voz te pregunta, te repregunta y te evalúa por las seis áreas OACI."
+                      "El inglés de cabina se entrena hablando: examen de práctica de 20 ítems y un sinodal de voz que te repregunta, con debrief por las seis áreas OACI."
                     }
                   </p>
                   <div className="rd-59">
-                    <span className="rd-60">{"Entrevista por voz"}</span>
+                    <span className="rd-60">{"Examen y entrevista"}</span>
                     <span className="rd-60">{"Debrief 6 áreas"}</span>
                     <span className="rd-60">{"Nivel 4+"}</span>
                   </div>

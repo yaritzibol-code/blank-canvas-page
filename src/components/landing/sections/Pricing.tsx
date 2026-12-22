@@ -93,7 +93,7 @@ export function Pricing() {
                     "Banco CIAAC 2,800+ explicado",
                     "Simulador real de 310 preguntas",
                     "Aptitudes COMPASS (Slalom, Memoria…)",
-                    "RTARI Inglés por voz ilimitado",
+                    "RTARI por voz, 60 min al mes",
                     "100+ manuales en biblioteca",
                     "Tutor Yaris AI 24/7 sin límites",
                   ].map((f, i) => (

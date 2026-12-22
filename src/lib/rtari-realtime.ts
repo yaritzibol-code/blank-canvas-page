@@ -16,6 +16,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { markPracticeSession } from "@/lib/fp/practice.functions";
 import { EMPTY_REALTIME_USAGE, type RealtimeUsage } from "@/lib/ai-cost";
+import { esEco, palabras, quedoAMedias, textoImposible } from "@/modules/rtari/calidad";
 import { RTARI_MAX_MINUTOS, type RtariNivel, type RtariVoice } from "@/modules/rtari/config";
 
 /** Cuánto se espera la transcripción del alumno antes de seguir sin ella. */
@@ -29,6 +30,11 @@ const ESPERA_CONEXION_MS = 30_000;
 const INTERRUPCION_MS = 1_500;
 /** Si la transcripción del alumno no llega, el sinodal contesta igual. */
 const ESPERA_PARA_CONTESTAR_MS = 6_000;
+/** La frase quedó a medias ("because…"): se le da aire antes de contestar. */
+const ESPERA_FRASE_A_MEDIAS_MS = 4_500;
+/** Voz que empieza sobre el sinodal, o pegada a su final, puede ser su propio eco. */
+const COLA_ECO_MS = 800;
+const PALABRAS_ECO_TARDIO = 5;
 /**
  * Entrada suave de cada turno del sinodal: tapa el chasquido con el que a veces
  * arranca el audio. Espera un instante, sube en una rampa corta, y si el aviso
@@ -43,9 +49,30 @@ const ENTRADA_RESPALDO_MS = 600;
  * alucinaciones clásicas de los modelos de voz. Un turno así no es respuesta.
  */
 const RUIDO = new Set([
-  "", "uh", "um", "umm", "uhm", "hmm", "hm", "mm", "mmm", "ah", "eh", "oh", "er", "erm",
-  "you", "bye", "thank you", "thanks", "thank you very much", "thanks for watching",
-  "thank you for watching", "subtitles by the amaraorg community", "so", "okay so",
+  "",
+  "uh",
+  "um",
+  "umm",
+  "uhm",
+  "hmm",
+  "hm",
+  "mm",
+  "mmm",
+  "ah",
+  "eh",
+  "oh",
+  "er",
+  "erm",
+  "you",
+  "bye",
+  "thank you",
+  "thanks",
+  "thank you very much",
+  "thanks for watching",
+  "thank you for watching",
+  "subtitles by the amaraorg community",
+  "so",
+  "okay so",
 ]);
 
 /** `true` si lo transcrito es ruido o muletilla y no una respuesta. */
@@ -63,12 +90,7 @@ export function esRuidoTranscrito(texto: string): boolean {
 }
 
 export type RtariEstado =
-  | "inactiva"
-  | "conectando"
-  | "en_curso"
-  | "terminando"
-  | "terminada"
-  | "error";
+  "inactiva" | "conectando" | "en_curso" | "terminando" | "terminada" | "error";
 
 export interface RtariTurn {
   role: "examiner" | "candidate";
@@ -78,13 +100,7 @@ export interface RtariTurn {
 }
 
 export type RtariErrorCode =
-  | "sin_sesion"
-  | "requiere_pro"
-  | "sin_minutos"
-  | "sin_configurar"
-  | "micro"
-  | "red"
-  | "openai";
+  "sin_sesion" | "requiere_pro" | "sin_minutos" | "sin_configurar" | "micro" | "red" | "openai";
 
 export class RtariError extends Error {
   code: RtariErrorCode;
@@ -248,6 +264,17 @@ export class RtariRealtimeSession {
   private contestadosSinTexto = new Set<string>();
   /** Hay que contestar en cuanto termine la respuesta en curso. */
   private contestarAlTerminar = false;
+  /** Lo último que dijo el sinodal, para reconocer su eco en el micrófono. */
+  private ultimoSinodal = "";
+  private inicioVoz = new Map<string, number>();
+  private duracionVoz = new Map<string, number>();
+  private pegadoAlSinodal = new Set<string>();
+  private finSinodal = 0;
+  private continuacionTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Turnos descartados por ser eco del sinodal o texto inventado por ruido. */
+  private ecos = 0;
+  private recAlumno: MediaRecorder | null = null;
+  private recAlumnoDone: Promise<Blob | null> | null = null;
   /** Minutos que el servidor reservó para esta entrevista. */
   maxMinutos = 0;
   /**
@@ -296,6 +323,10 @@ export class RtariRealtimeSession {
 
   getEstado(): RtariEstado {
     return this.estado;
+  }
+
+  ecosDescartados(): number {
+    return this.ecos;
   }
 
   /** ms transcurridos desde que arrancó la entrevista. */
@@ -396,6 +427,7 @@ export class RtariRealtimeSession {
       // escucharse después en la auditoría del panel.
       if (remoto) this.startRecording(mic, remoto);
     };
+    this.grabarAlumno(mic);
 
     const track = mic.getAudioTracks()[0];
     if (track) pc.addTrack(track, mic);
@@ -708,6 +740,7 @@ export class RtariRealtimeSession {
       clearTimeout(this.interrupcionTimer);
       this.interrupcionTimer = null;
     }
+    this.cancelarContinuacion();
     this.esperas.forEach((t) => clearTimeout(t));
     this.esperas.clear();
     this.contestadosSinTexto.clear();
@@ -795,7 +828,11 @@ export class RtariRealtimeSession {
     const id = String(evt.item_id ?? "");
 
     if (type === "input_audio_buffer.speech_started") {
+      this.cancelarContinuacion();
+      if (id) this.inicioVoz.set(id, Number(evt.audio_start_ms));
       const sobreSinodal = this.respuestaEnCurso || this.sinodalSonando;
+      if (id && (sobreSinodal || Date.now() - this.finSinodal < COLA_ECO_MS))
+        this.pegadoAlSinodal.add(id);
       this.hablaAlumno = { sobreSinodal };
       if (sobreSinodal) {
         if (this.interrupcionTimer) clearTimeout(this.interrupcionTimer);
@@ -811,6 +848,11 @@ export class RtariRealtimeSession {
     }
 
     if (type === "input_audio_buffer.speech_stopped") {
+      const inicio = this.inicioVoz.get(id);
+      if (inicio !== undefined) {
+        this.inicioVoz.delete(id);
+        this.duracionVoz.set(id, Number(evt.audio_end_ms) - inicio);
+      }
       if (this.interrupcionTimer) {
         clearTimeout(this.interrupcionTimer);
         this.interrupcionTimer = null;
@@ -853,7 +895,15 @@ export class RtariRealtimeSession {
       this.esperas.delete(id);
       const yaContestado = this.contestadosSinTexto.delete(id);
       const texto = String(evt.transcript ?? "");
-      if (esRuidoTranscrito(texto)) {
+      const duracion = this.duracionVoz.get(id) ?? NaN;
+      this.duracionVoz.delete(id);
+      const pegado = this.pegadoAlSinodal.delete(id);
+      const eco =
+        esEco(texto, this.ultimoSinodal) &&
+        (pegado || palabras(texto).length >= PALABRAS_ECO_TARDIO);
+      const falso = eco || textoImposible(texto, duracion);
+      if (falso) this.ecos++;
+      if (falso || esRuidoTranscrito(texto)) {
         // No era una respuesta: fuera de la conversación y de la transcripción.
         if (id) this.send({ type: "conversation.item.delete", item_id: id });
         const hueco = this.cola.findIndex((e) => e.itemId === id && e.turn === null);
@@ -861,7 +911,10 @@ export class RtariRealtimeSession {
         this.vaciarCola();
         return true;
       }
-      if (!yaContestado) this.contestar();
+      if (!yaContestado) {
+        if (quedoAMedias(texto)) this.esperarContinuacion();
+        else this.contestar();
+      }
       return false; // entra a la transcripción (manejo normal)
     }
 
@@ -878,8 +931,26 @@ export class RtariRealtimeSession {
     return false;
   }
 
+  /** El alumno se quedó pensando a media frase: si no sigue, contesta. */
+  private esperarContinuacion() {
+    this.cancelarContinuacion();
+    if (this.hablaAlumno) return;
+    this.cb.onAlumno?.("escuchando");
+    this.continuacionTimer = setTimeout(() => {
+      this.continuacionTimer = null;
+      this.cb.onAlumno?.("procesando");
+      this.contestar();
+    }, ESPERA_FRASE_A_MEDIAS_MS);
+  }
+
+  private cancelarContinuacion() {
+    if (this.continuacionTimer) clearTimeout(this.continuacionTimer);
+    this.continuacionTimer = null;
+  }
+
   /** Que el sinodal conteste; si está hablando, en cuanto termine. */
   private contestar() {
+    this.cancelarContinuacion();
     if (this.respuestaEnCurso) {
       this.contestarAlTerminar = true;
       return;
@@ -977,6 +1048,7 @@ export class RtariRealtimeSession {
       const text = String(evt.transcript ?? this.parciales.get(id) ?? "").trim();
       this.parciales.delete(id);
       if (text) {
+        this.ultimoSinodal = text;
         this.cola.push({
           turn: { role: "examiner", text, at: this.elapsed() },
           desde: Date.now(),
@@ -995,6 +1067,7 @@ export class RtariRealtimeSession {
       this.subirVoz(ENTRADA_RETRASO_MS);
     } else if (type === "output_audio_buffer.stopped" || type === "output_audio_buffer.cleared") {
       this.sinodalSonando = false;
+      this.finSinodal = Date.now();
     }
 
     if (type === "input_audio_buffer.speech_started") {
@@ -1003,7 +1076,10 @@ export class RtariRealtimeSession {
       this.cb.onAlumno?.(this.respuestaEnCurso || this.sinodalSonando ? null : "procesando");
     } else if (type === "response.created" || type === "output_audio_buffer.started") {
       this.cb.onAlumno?.(null);
-    } else if (type === "conversation.item.input_audio_transcription.completed" && !this.respuestaEnCurso) {
+    } else if (
+      type === "conversation.item.input_audio_transcription.completed" &&
+      !this.respuestaEnCurso
+    ) {
       // Si era ruido no habrá respuesta: se suelta el "procesando".
       if (esRuidoTranscrito(String(evt.transcript ?? ""))) this.cb.onAlumno?.(null);
     }
@@ -1173,7 +1249,40 @@ export class RtariRealtimeSession {
     }
   }
 
+  /** Pista limpia del alumno: es la que oye quien califica. */
+  private grabarAlumno(mic: MediaStream) {
+    if (this.recAlumno || typeof MediaRecorder === "undefined") return;
+    try {
+      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) =>
+        MediaRecorder.isTypeSupported(m),
+      );
+      const rec = new MediaRecorder(mic, {
+        ...(mime ? { mimeType: mime } : {}),
+        audioBitsPerSecond: 48_000,
+      });
+      const trozos: Blob[] = [];
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) trozos.push(e.data);
+      };
+      this.recAlumnoDone = new Promise((resolve) => {
+        rec.onstop = () =>
+          resolve(trozos.length ? new Blob(trozos, { type: rec.mimeType || "audio/webm" }) : null);
+      });
+      rec.start(2000);
+      this.recAlumno = rec;
+    } catch {
+      this.recAlumno = null;
+    }
+  }
+
   private stopRecorder() {
+    const alumno = this.recAlumno;
+    this.recAlumno = null;
+    try {
+      if (alumno && alumno.state !== "inactive") alumno.stop();
+    } catch {
+      /* ya estaba detenido */
+    }
     const rec = this.recorder;
     this.recorder = null;
     try {
@@ -1198,6 +1307,17 @@ export class RtariRealtimeSession {
       new Promise<null>((r) => setTimeout(() => r(null), 8000)),
     ]);
     this.recDone = null;
+    return blob;
+  }
+
+  /** Sólo la voz del alumno, una vez colgada. */
+  async takeCandidateRecording(): Promise<Blob | null> {
+    if (!this.recAlumnoDone) return null;
+    const blob = await Promise.race([
+      this.recAlumnoDone,
+      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+    ]);
+    this.recAlumnoDone = null;
     return blob;
   }
 

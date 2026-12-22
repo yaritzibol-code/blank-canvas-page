@@ -46,18 +46,17 @@ export const RTARI_NIVEL_DEFS: RtariNivelDef[] = [
   },
 ];
 
-/**
- * Modelo de voz por nivel de exigencia.
- *
- * El `mini` cuesta alrededor de un tercio y para el modo estándar —leer un
- * guion y escuchar— alcanza de sobra. El modo exigente improvisa repreguntas
- * sobre lo que acaba de decir el alumno y aguanta un prompt más estricto, así
- * que se queda en el modelo grande hasta que una prueba real diga otra cosa.
- */
 export const RTARI_MODELO_POR_NIVEL: Record<RtariNivel, string> = {
-  estandar: "gpt-realtime-mini",
-  exigente: "gpt-realtime",
+  estandar: "gpt-realtime-2.1-mini",
+  exigente: "gpt-realtime-2.1",
 };
+
+export const RTARI_EVAL_MODEL = "gpt-6.3-astra";
+export const RTARI_EVAL_MODEL_TEXTO = "gpt-5.6-luna";
+export const RTARI_EVAL_VERSION = 2;
+export const RTARI_EVAL_MAX_DIA = 24;
+
+export type RtariModo = "entrevista" | "examen";
 
 /** Preguntas por entrevista. */
 export const RTARI_MIN_PREGUNTAS = 4;

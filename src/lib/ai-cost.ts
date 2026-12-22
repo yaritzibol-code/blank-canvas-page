@@ -63,6 +63,22 @@ export interface RealtimeRates {
  * revisar contra el tarifario vigente.
  */
 export const REALTIME_RATES: Record<string, RealtimeRates> = {
+  "gpt-realtime-2.1": {
+    audioIn: 32,
+    audioCached: 0.4,
+    audioOut: 64,
+    textIn: 4,
+    textCached: 0.4,
+    textOut: 24,
+  },
+  "gpt-realtime-2.1-mini": {
+    audioIn: 10,
+    audioCached: 0.3,
+    audioOut: 20,
+    textIn: 0.6,
+    textCached: 0.06,
+    textOut: 2.4,
+  },
   "gpt-realtime": {
     audioIn: 32,
     audioCached: 0.4,
@@ -83,7 +99,7 @@ export const REALTIME_RATES: Record<string, RealtimeRates> = {
 
 /** Si el modelo no está en la tabla se cobra como el grande: nunca subestimar. */
 export function realtimeRates(model: string): RealtimeRates {
-  return REALTIME_RATES[model] ?? REALTIME_RATES["gpt-realtime"]!;
+  return REALTIME_RATES[model] ?? REALTIME_RATES["gpt-realtime-2.1"]!;
 }
 
 /**

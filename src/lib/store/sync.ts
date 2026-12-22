@@ -310,6 +310,7 @@ async function hydrateContent(): Promise<void> {
       // El banco de preguntas NO se hidrata aquí: se descarga bajo demanda
       // desde questions-cloud.ts (pesa más que la cuota del navegador).
       .neq("collection", "questions")
+      .neq("collection", "rtari_examen")
       .order("collection")
       .order("id")
       .range(from, to),

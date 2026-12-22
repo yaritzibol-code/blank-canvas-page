@@ -113,6 +113,10 @@ export interface InterviewResult {
   durationSec: number;
   /** Audio mezclado de la entrevista, para la auditoría. `null` si no se grabó. */
   audio: Blob | null;
+  /** Sólo el micrófono del alumno: es lo que oye quien califica. */
+  audioAlumno: Blob | null;
+  /** Turnos descartados por ser eco del sinodal o texto inventado por ruido. */
+  ecos: number;
   /** Duración y consumo reportado, para liquidar los minutos reservados. */
   cierre: RtariCierre;
   /**
@@ -246,15 +250,19 @@ export function InterviewStage({
     sesion.finish();
     // La grabación se cierra en cuanto se cuelga; se espera a que el navegador
     // entregue el último trozo antes de mandar el resultado.
-    void sesion.takeRecording().then((audio) => {
-      cfg.current.onFinish({
-        turns: turnsRef.current,
-        durationSec: cierre.durationSec,
-        cierre,
-        audio,
-        ...(motivo ? { motivo } : {}),
-      });
-    });
+    void Promise.all([sesion.takeRecording(), sesion.takeCandidateRecording()]).then(
+      ([audio, audioAlumno]) => {
+        cfg.current.onFinish({
+          turns: turnsRef.current,
+          durationSec: cierre.durationSec,
+          cierre,
+          audio,
+          audioAlumno,
+          ecos: sesion.ecosDescartados(),
+          ...(motivo ? { motivo } : {}),
+        });
+      },
+    );
   }, []);
 
   // La sesión se colgó sola (tope de minutos, caída de red o la pestaña se
@@ -268,7 +276,11 @@ export function InterviewStage({
     else cfg.current.onCancel();
   }, [estado, terminar]);
 
-  const respuestas = turns.filter((t) => t.role === "candidate").length;
+  const sinSubtitulos = nivel === "exigente";
+  const respuestas = Math.min(
+    questions.length,
+    actual + (turns.at(-1)?.role === "candidate" ? 1 : 0),
+  );
   const conectando = estado === "conectando";
   const colgada = cerrando || estado === "terminando" || estado === "terminada";
   // El tope real es el que el servidor reservó con el saldo del alumno, que
@@ -299,7 +311,12 @@ export function InterviewStage({
               width: 10,
               height: 10,
               borderRadius: "50%",
-              background: conectando || colgada || alumno === "procesando" ? "#E7C27D" : hablando ? ROSE : "#4ade80",
+              background:
+                conectando || colgada || alumno === "procesando"
+                  ? "#E7C27D"
+                  : hablando
+                    ? ROSE
+                    : "#4ade80",
               boxShadow: hablando
                 ? `0 0 0 6px ${ROSE}33`
                 : alumno === "escuchando"
@@ -395,12 +412,12 @@ export function InterviewStage({
                   color: t.role === "examiner" ? "white" : "rgba(255,255,255,0.78)",
                 }}
               >
-                {t.text}
+                {t.role === "examiner" && sinSubtitulos ? "Sólo audio, como en un examen." : t.text}
               </span>
             </div>
           ))}
 
-          {parcial && (
+          {parcial && !sinSubtitulos && (
             <div style={{ display: "flex", flexDirection: "column", gap: 3, opacity: 0.75 }}>
               <span
                 style={{
@@ -573,7 +590,7 @@ export function InterviewStage({
                     fontWeight: esActual ? 600 : 400,
                   }}
                 >
-                  {q.en}
+                  {i > actual || (sinSubtitulos && esActual) ? "La oirás del sinodal" : q.en}
                 </span>
               </div>
             );

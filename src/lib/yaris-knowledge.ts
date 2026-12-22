@@ -78,7 +78,7 @@ function englishSections(): KnowledgeSection[] {
       `Inglés tiene ${ENGLISH_EXERCISES.length} ejercicios (${ENGLISH_EXERCISES.map((e) => e.name).join(", ")}), ` +
       `práctica de 10 preguntas por nivel, examen por ejercicio y un Full Mock Test de ${Math.round(
         ENGLISH_MOCK.totalSec / 60,
-      )} min que combina todos. Niveles: ${levels}. Además está el RTARI: entrevista de voz en inglés con una IA que hace de entrevistador.`,
+      )} min que combina todos. Niveles: ${levels}. Además está el RTARI: un examen de práctica de 20 ítems y una entrevista de voz en inglés con una IA que hace de entrevistador.`,
   });
   return out;
 }
@@ -153,11 +153,13 @@ const FIXED: KnowledgeSection[] = [
   },
   {
     id: "rtari",
-    title: "RTARI · entrevista de inglés por voz",
+    title: "RTARI · examen y entrevista de inglés por voz",
     keywords: ["rtari", "ratari", "entrevista", "voz", "speaking", "icao", "oaci"],
     text:
-      "El RTARI simula la entrevista oral de inglés aeronáutico: hablas por micrófono con una IA entrevistadora que pregunta sobre aviación y situaciones operativas. " +
-      "Al final recibes un debrief con nivel OACI estimado por habilidad (pronunciación, estructura, vocabulario, fluidez, comprensión, interacción). " +
+      "En RTARI hay dos prácticas. El examen tiene 20 ítems en 3 secciones (comprensión auditiva, imágenes y opinión, situaciones operacionales), sin sinodal en vivo: oyes, piensas unos segundos y se graba tu respuesta. Sigue la estructura que publica la AFAC, pero el contenido de cada sección es de FlightPath. " +
+      "La entrevista es una conversación por micrófono con una IA que pregunta sobre aviación y situaciones operativas. " +
+      "Al final recibes un debrief con nivel OACI estimado por habilidad (pronunciación, estructura, vocabulario, fluidez, comprensión, interacción) basado en tu audio. Si hablaste muy poco o el audio falló, sale como no evaluable. Las prácticas calificadas con la rúbrica anterior se pueden recalificar desde el historial. " +
+      "El examen necesita 15 minutos disponibles y sólo descuenta los que hablas. " +
       "Necesitas micrófono y permitirlo en el navegador; usa audífonos y un lugar callado.",
   },
   {

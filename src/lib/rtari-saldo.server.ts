@@ -143,12 +143,15 @@ export async function reservarMinutos(
   esPro: boolean,
   sessionId: string,
   esAdmin = false,
+  limites: { maximo?: number; minimo?: number } = {},
 ): Promise<Reserva> {
+  const maximo = limites.maximo ?? RTARI_MAX_MINUTOS * 60;
+  const minimo = limites.minimo ?? RTARI_MINUTOS_MINIMOS * 60;
   // La administradora arranca siempre con la sesión completa y sin tocar el
   // ledger. Lo que sí queda registrado es el costo, en `ai_usage`.
   if (esAdmin) {
     return {
-      segundos: RTARI_MAX_MINUTOS * 60,
+      segundos: maximo,
       deIncluidos: 0,
       deComprados: 0,
       sinCargo: true,
@@ -156,11 +159,11 @@ export async function reservarMinutos(
   }
 
   const saldo = await asegurarSaldo(userId, esPro);
-  if (saldo.disponible < RTARI_MINUTOS_MINIMOS * 60) {
+  if (saldo.disponible < minimo) {
     return { segundos: 0, deIncluidos: 0, deComprados: 0 };
   }
 
-  const pedir = Math.min(saldo.disponible, RTARI_MAX_MINUTOS * 60);
+  const pedir = Math.min(saldo.disponible, maximo);
   const { data, error } = await supabaseAdmin.rpc("rtari_consumir", {
     p_user: userId,
     p_segundos: pedir,
@@ -244,4 +247,15 @@ export async function reservaPendiente(userId: string, sessionId: string): Promi
   const deIncluidos = Number(consumo.detalle?.incluidos) || 0;
   const deComprados = Number(consumo.detalle?.comprados) || 0;
   return { segundos: Math.abs(consumo.segundos), deIncluidos, deComprados };
+}
+
+export async function sesionReservada(userId: string, sessionId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("rtari_movimientos")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("ref", sessionId)
+    .eq("tipo", "consumo")
+    .limit(1);
+  return !error && (data?.length ?? 0) > 0;
 }

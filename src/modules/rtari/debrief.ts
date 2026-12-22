@@ -1,25 +1,16 @@
-/**
- * Forma del debrief de la entrevista RTARI.
- *
- * Vive aparte de `rtari.server.ts` porque la UI y el historial local necesitan
- * estos tipos, y ese módulo importa el cliente de servicio de Supabase: al
- * traerlo desde el navegador se llevaría medio servidor al bundle.
- */
-import type { IcaoSkill } from "./icao";
+import { icaoGlobal, icaoOverall, type IcaoSkill } from "./icao";
 
 export interface DebriefTurn {
   role: "examiner" | "candidate";
   text: string;
 }
 
-/** Una frase del alumno y cómo se dice bien. */
 export interface DebriefCorreccion {
   dijiste: string;
   mejor: string;
   porque: string;
 }
 
-/** Un área de la escala OACI que salió floja, con su evidencia. */
 export interface DebriefArea {
   skill: IcaoSkill;
   comentario: string;
@@ -32,6 +23,35 @@ export interface DebriefVocabulario {
   uso: string;
 }
 
+export interface DebriefEvidencia {
+  item: number;
+  cita: string;
+}
+
+export interface DebriefNivelArea {
+  skill: IcaoSkill;
+  nivel: number | null;
+  motivo: string;
+  evidencias: DebriefEvidencia[];
+  paraSubir: string;
+}
+
+export type CumplioItem = "si" | "parcial" | "no" | "sin_respuesta" | "no_evaluable";
+
+export interface DebriefItem {
+  n: number;
+  transcripcion: string;
+  cumplio: CumplioItem;
+  logrado: string[];
+  falto: string[];
+  consigna?: string;
+  oiste?: string;
+}
+
+export type MotivoNoEvaluable = "muestra" | "tecnico";
+
+export type ConfianzaDebrief = "alta" | "media" | "baja";
+
 export interface RtariDebrief {
   niveles: Partial<Record<IcaoSkill, number>>;
   veredicto: string;
@@ -40,6 +60,21 @@ export interface RtariDebrief {
   correcciones: DebriefCorreccion[];
   vocabulario: DebriefVocabulario[];
   siguientes: string[];
-  /** true cuando el alumno habló tan poco que la calificación no es confiable. */
   muestraCorta: boolean;
+  version?: number;
+  conAudio?: boolean;
+  confianza?: ConfianzaDebrief;
+  evaluadores?: number;
+  detalle?: DebriefNivelArea[];
+  items?: DebriefItem[];
+  noEvaluable?: { motivo: MotivoNoEvaluable; mensaje: string };
+}
+
+export function nivelGlobalDe(debrief: RtariDebrief | null | undefined): number | null {
+  if (!debrief || debrief.noEvaluable) return null;
+  return (debrief.version ?? 1) >= 2 ? icaoGlobal(debrief.niveles) : icaoOverall(debrief.niveles);
+}
+
+export function rubricaAnterior(debrief: RtariDebrief | null | undefined): boolean {
+  return !!debrief && (debrief.version ?? 1) < 2;
 }

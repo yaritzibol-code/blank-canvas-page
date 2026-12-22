@@ -148,42 +148,42 @@ export const MODULOS_LANDING: ModuloLanding[] = [
   {
     slug: "rtari",
     pill: "Inglés por voz",
-    nombre: "Entrevista RTARI",
+    nombre: "RTARI de práctica",
     titulo: "Tu inglés de cabina",
     tituloCoral: "se entrena hablando.",
     descripcion:
-      "Un sinodal de IA te entrevista por voz en inglés, te repregunta como en el examen real y te entrega un debrief por las seis áreas OACI. Disponible 24/7 — sin agendar y sin pena.",
+      "Haz un examen de práctica de 20 ítems o platica con un sinodal de IA. Contestas hablando en inglés y recibes un debrief por las seis áreas OACI basado en tu audio. A cualquier hora, sin agendar y sin pena.",
     keywords:
-      "modulo rtari flightpath, practicar entrevista rtari online, ingles aeronautico por voz, sinodal ia entrevista piloto",
+      "modulo rtari flightpath, examen rtari de practica, practicar entrevista rtari online, ingles aeronautico por voz, sinodal ia entrevista piloto",
     stats: [
       { n: "6", label: "áreas OACI evaluadas en el debrief" },
-      { n: "45", label: "preguntas reales con guía de respuesta" },
-      { n: "3", label: "sinodales de voz, dos exigencias" },
+      { n: "20", label: "ítems en el examen de práctica" },
+      { n: "45", label: "preguntas de entrevista con guía" },
     ],
     pasos: [
       {
-        t: "Configura la mesa",
-        d: "Eliges sinodal, exigencia (estándar o exigente) y de 4 a 15 preguntas. Sin agendar: la mesa siempre está libre.",
+        t: "Elige examen o entrevista",
+        d: "El examen trae 20 ítems en 3 secciones. La entrevista, de 4 a 15 preguntas con el sinodal y la exigencia que quieras.",
       },
       {
         t: "Habla en inglés",
-        d: "El sinodal entiende lo que dijiste y repregunta sobre tu respuesta — la parte que no puedes ensayar con flashcards.",
+        d: "En el examen escuchas, piensas unos segundos y se graba tu respuesta. En la entrevista, el sinodal repregunta sobre lo que dijiste.",
       },
       {
         t: "Recibe tu debrief",
-        d: "Nivel estimado por área OACI, correcciones sobre frases tuyas y la transcripción completa en tu historial.",
+        d: "Nivel estimado por área OACI con citas de lo que dijiste, correcciones y todo guardado en tu historial.",
       },
     ],
     features: [
       {
         icon: "audio",
-        t: "Entrevista real, por voz",
-        d: "Hablas y el sinodal entiende lo que dijiste: repregunta sobre tu respuesta, como en la mesa del examen. De 4 a 15 preguntas por sesión.",
+        t: "Examen de 20 ítems",
+        d: "Comprensión auditiva con mensajes de radio, imágenes para describir y situaciones operacionales. Sigue la estructura de 3 secciones que publica la AFAC; el contenido de cada una es nuestro.",
       },
       {
         icon: "user",
-        t: "Tres sinodales, dos exigencias",
-        d: "Voces distintas y modos estándar o exigente: del ritmo amable para arrancar al ritmo real de examen que casi no repite.",
+        t: "Entrevista con sinodal",
+        d: "Tres voces y dos exigencias: del ritmo amable para arrancar al que casi no repite y te lanza repreguntas.",
       },
       {
         icon: "chart",
@@ -193,7 +193,7 @@ export const MODULOS_LANDING: ModuloLanding[] = [
       {
         icon: "book",
         t: "Banco de 45 preguntas con guía",
-        d: "Los temas reales de la entrevista personal, cada uno con traducción y tips de qué debe contener una buena respuesta.",
+        d: "Tu trayectoria, tu operación y situaciones aeronáuticas, cada pregunta con traducción y tips de qué debe contener una buena respuesta.",
       },
     ],
     detalle: {
@@ -232,6 +232,7 @@ export const MODULOS_LANDING: ModuloLanding[] = [
       nota: "MARCO DE DESCRIPTORES OACI · NIVEL OPERACIONAL = 4+",
     },
     incluye: [
+      "Examen de práctica de 20 ítems",
       "Sinodal de voz con IA",
       "45 preguntas en 6 bloques",
       "Debrief por área OACI",
@@ -241,11 +242,11 @@ export const MODULOS_LANDING: ModuloLanding[] = [
     faqs: [
       {
         q: "¿Cómo es una sesión del módulo RTARI?",
-        a: "Eliges sinodal, exigencia y número de preguntas; la entrevista corre por voz y en inglés (hasta 20 minutos); al terminar recibes tu debrief por las seis áreas OACI, correcciones concretas y la transcripción completa. Todo queda en tu historial.",
+        a: "Eliges examen de práctica (20 ítems, unos 30 minutos) o entrevista con sinodal (hasta 20 minutos). Contestas en voz alta y en inglés, y al terminar recibes tu debrief por las seis áreas OACI con correcciones concretas. Todo queda en tu historial.",
       },
       {
         q: "¿Necesito pagar para probarlo?",
-        a: "La cuenta gratis te deja explorar el banco de 45 preguntas con su guía de respuesta. Las entrevistas por voz usan minutos incluidos en Pro (60 al mes, unas seis entrevistas de 10 minutos) con paquetes adicionales disponibles.",
+        a: "La cuenta gratis te deja explorar el banco de 45 preguntas con su guía de respuesta. El examen y las entrevistas por voz usan los minutos incluidos en Pro (60 al mes) y sólo descuentan lo que hablas, con paquetes adicionales disponibles.",
       },
       {
         q: "¿El nivel del debrief es una certificación?",

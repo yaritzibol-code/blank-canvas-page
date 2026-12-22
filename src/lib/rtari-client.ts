@@ -128,6 +128,7 @@ export async function requestDebrief(input: {
   questionIds: string[];
   turns: DebriefTurn[];
   durationSec: number;
+  ecos?: number;
 }): Promise<DebriefResultado> {
   const token = await bearer();
   if (!token) return { ok: false, fallo: "sin_sesion" };
@@ -147,6 +148,7 @@ export async function requestDebrief(input: {
         questionIds: input.questionIds,
         turns,
         durationSec: Math.max(0, Math.round(input.durationSec)),
+        ecos: Math.min(500, Math.max(0, Math.round(input.ecos ?? 0))),
       }),
     });
   } catch {

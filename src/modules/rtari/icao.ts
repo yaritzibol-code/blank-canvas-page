@@ -145,3 +145,54 @@ export function icaoOverall(scores: Partial<Record<IcaoSkill, number>>): number 
   if (vals.length === 0) return null;
   return Math.min(...vals);
 }
+
+export const ICAO_DESCRIPTORES: Record<IcaoSkill, Record<2 | 3 | 4 | 5 | 6, string>> = {
+  pronunciacion: {
+    2: "El acento y la entonación influyen mucho y casi siempre estorban para entenderle.",
+    3: "El acento, el ritmo y la entonación estorban con frecuencia para entenderle.",
+    4: "Se nota la lengua materna, pero sólo a veces estorba para entenderle.",
+    5: "Se nota la lengua materna, pero casi nunca estorba para entenderle.",
+    6: "Aunque se note el origen, prácticamente nunca estorba para entenderle.",
+  },
+  estructura: {
+    2: "Controla apenas unas cuantas estructuras simples y memorizadas.",
+    3: "No siempre controla las estructuras básicas de situaciones predecibles; los errores cambian el significado con frecuencia.",
+    4: "Usa las estructuras básicas con creatividad y casi siempre las controla; hay errores, sobre todo ante lo inesperado, pero rara vez cambian el significado.",
+    5: "Controla de forma constante las estructuras básicas; intenta las complejas con errores que a veces cambian el significado.",
+    6: "Controla de forma constante tanto las estructuras básicas como las complejas.",
+  },
+  vocabulario: {
+    2: "Sólo palabras aisladas y frases memorizadas.",
+    3: "Suele alcanzarle para temas comunes o de trabajo, pero el repertorio es limitado, escoge mal las palabras y muchas veces no logra parafrasear.",
+    4: "Le alcanza casi siempre para comunicarse en temas comunes, concretos y de trabajo; cuando le falta una palabra suele parafrasear con éxito.",
+    5: "Le alcanza para comunicarse con eficacia en temas comunes, concretos y de trabajo; parafrasea siempre bien y a veces usa modismos.",
+    6: "Le alcanza para una gran variedad de temas, conocidos o no; usa modismos y matices.",
+  },
+  fluidez: {
+    2: "Enunciados muy cortos, aislados o memorizados, con pausas y muletillas que distraen.",
+    3: "Produce tramos de habla, pero con pausas mal puestas; los titubeos o la lentitud pueden impedir la comunicación y las muletillas a veces distraen.",
+    4: "Produce tramos de habla a un ritmo adecuado; puede perder fluidez al pasar de lo ensayado a lo espontáneo sin que eso impida comunicarse; usa algunos conectores y las muletillas no distraen.",
+    5: "Habla largo con relativa facilidad de temas conocidos y usa conectores adecuados.",
+    6: "Habla largo, natural y sin esfuerzo; varía el ritmo a propósito.",
+  },
+  comprension: {
+    2: "Sólo entiende frases aisladas y memorizadas, dichas despacio y con cuidado.",
+    3: "Suele entender temas comunes o de trabajo con acentos inteligibles, pero puede fallar ante una complicación o algo inesperado.",
+    4: "Entiende con bastante exactitud temas comunes, concretos y de trabajo con acentos inteligibles; ante una complicación puede tardar más o necesitar pedir aclaración.",
+    5: "Entiende con exactitud temas comunes, concretos y de trabajo, y casi siempre también las complicaciones; maneja distintos acentos y registros.",
+    6: "Entiende con exactitud en casi cualquier contexto, incluidas las sutilezas.",
+  },
+  interaccion: {
+    2: "Responde lento y muchas veces de forma inadecuada; sólo intercambios rutinarios simples.",
+    3: "A veces responde de inmediato y de forma adecuada e informativa; sostiene el intercambio en temas conocidos y predecibles, pero no resuelve lo inesperado.",
+    4: "Casi siempre responde de inmediato y de forma adecuada e informativa; inicia y sostiene el intercambio aun con algo inesperado y resuelve malentendidos comprobando, confirmando o pidiendo aclaración.",
+    5: "Responde de inmediato, de forma adecuada e informativa, y maneja bien la relación entre quien habla y quien escucha.",
+    6: "Interactúa con facilidad en casi cualquier situación, atento a las señales del otro.",
+  },
+};
+
+export function icaoGlobal(scores: Partial<Record<IcaoSkill, number | null>>): number | null {
+  const vals = ICAO_SKILLS.map((s) => scores[s.id]);
+  if (vals.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
+  return Math.min(...(vals as number[]));
+}

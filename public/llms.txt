@@ -22,9 +22,9 @@ FlightPath es una plataforma SaaS mexicana e independiente enfocada en la prepar
 - [Banco de preguntas CIAAC](/banco-de-preguntas-ciaac): 2,800+ reactivos propios con explicación y fuente, con muestras auditables.
 - [Simulador CIAAC](/simulador-ciaac): 310 preguntas, 5 horas, reparto real por materia y calificación con desglose.
 - [Calculadora de estudio CIAAC](/calculadora-ciaac): Herramienta gratuita: fecha de examen + disponibilidad → plan de horas por materia.
-- [Examen RTARI](/examen-rtari): Qué es el certificado RTARI, las 6 áreas OACI de la entrevista en inglés y la práctica por voz con sinodal de IA.
+- [Examen RTARI](/examen-rtari): Qué es el certificado RTARI, las 6 áreas OACI que evalúa y la práctica por voz: examen de 20 ítems y entrevista con sinodal de IA.
 - [Examen COMPASS](/examen-compass): Qué es la prueba de aptitud para pilotos y los 6 ejercicios en línea para entrenarla (teclado, mouse o touch).
-- [Módulos de la plataforma](/modulos/ciaac): Landings de producto que muestran cómo se ve cada módulo — CIAAC (/modulos/ciaac), entrevista RTARI (/modulos/rtari), aptitudes (/modulos/compass), línea aérea (/modulos/linea-aerea) y biblioteca/análisis (/modulos/biblioteca).
+- [Módulos de la plataforma](/modulos/ciaac): Landings de producto que muestran cómo se ve cada módulo — CIAAC (/modulos/ciaac), RTARI de práctica (/modulos/rtari), aptitudes (/modulos/compass), línea aérea (/modulos/linea-aerea) y biblioteca/análisis (/modulos/biblioteca).
 - [Precios](/precios): FlightPath Básica (gratis) y Pro, comparativa y preguntas de pago.
 - [Preguntas frecuentes](/faq): Respuestas sobre el examen CIAAC, la plataforma y los planes.
 - [Blog](/blog): Guías de la carrera de piloto en México y datos propios sobre preparación.
