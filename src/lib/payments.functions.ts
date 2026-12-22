@@ -32,7 +32,6 @@ import { logBillingEvent } from "@/lib/billing-audit.server";
 import type { Attribution } from "@/lib/meta";
 import {
   OFERTA_PRO_VIGENCIA_MS,
-  oferta20Vigente,
   type OfertaProEstado,
 } from "@/lib/oferta-pro";
 
@@ -210,16 +209,22 @@ export const startFlashOffer = createServerFn({ method: "POST" })
     if (errorPerfil || !row || conSuscripcion) return { none: true };
     const perfil = (row.data ?? {}) as Record<string, unknown>;
     if (perfil.inscripcionPagada === true) return { none: true };
-    const previa = perfil['flashOffer'] as FlashOfferRow | undefined;
-    if ((previa?.startedAt ?? 0) >= ENROLLMENT_FLASH_LAUNCH_MS && previa) {
+    const { lastEnrollmentOffer, recordEnrollmentOffer, trustedOfferStart } =
+      await import("@/lib/enrollment-offers.server");
+    const guardada = perfil["flashOffer"] as FlashOfferRow | undefined;
+    const abierta = trustedOfferStart(
+      await lastEnrollmentOffer(userId, "flash"),
+      guardada?.startedAt,
+    );
+    if (abierta !== null && abierta >= ENROLLMENT_FLASH_LAUNCH_MS) {
       // Ya se ofreció antes: si sigue viva, se respeta; si no, no vuelve.
-      if (!previa.done && (previa.expiresAt ?? 0) > Date.now()) {
-        return { expiresAt: previa.expiresAt as number };
-      }
+      const expiresAt = abierta + FLASH_WINDOW_MS;
+      if (!guardada?.done && expiresAt > Date.now()) return { expiresAt };
       return { none: true };
     }
     const startedAt = Date.now();
     const expiresAt = startedAt + FLASH_WINDOW_MS;
+    if (!(await recordEnrollmentOffer(userId, "flash"))) return { none: true };
     const { error } = await supabase
       .from("profiles")
       .update({ data: { ...perfil, flashOffer: { startedAt, expiresAt } } as never })
@@ -404,8 +409,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
       // ¿Ya pagó la inscripción? Primero la marca guardada en el perfil (sin
       // llamadas a Stripe); si no la hay, una sola consulta con las líneas
-      // expandidas —antes eran hasta 21 llamadas antes de abrir el checkout—
-      // y guardamos la marca para las siguientes veces.
+      // expandidas —antes eran hasta 21 llamadas antes de abrir el checkout—.
       const { data: perfilPrevio } = await context.supabase
         .from("profiles")
         .select("data")
@@ -436,13 +440,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
               prev.payment_status === "paid" &&
               (prev.line_items?.data ?? []).some((li) => li.price?.id === setupPriceId),
           );
-          if (yaPagada) {
-            setupPriceId = null;
-            await context.supabase
-              .from("profiles")
-              .update({ data: { ...perfilData, inscripcionPagada: true } as never })
-              .eq("id", context.userId);
-          }
+          if (yaPagada) setupPriceId = null;
         } catch {
           // Si Stripe falla aquí preferimos abrir el checkout a bloquear la
           // compra; el cupón/soporte resuelve un cobro duplicado excepcional.
@@ -473,22 +471,38 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       // no hay cupón automático y el checkout conserva `allow_promotion_codes`.
       const ahora = Date.now();
       const ofertaPro = perfilData.ofertaPro as OfertaProEstado | undefined;
-      const ultimoPopup = ofertaPro?.intentos?.at(-1);
+      const { lastEnrollmentOffer, trustedOfferStart } =
+        await import("@/lib/enrollment-offers.server");
+      const [flashRegistrada, popupRegistrado] = await Promise.all([
+        lastEnrollmentOffer(context.userId, "flash"),
+        lastEnrollmentOffer(context.userId, "popup"),
+      ]);
+      const flashDesde = trustedOfferStart(
+        flashRegistrada,
+        (perfilData["flashOffer"] as FlashOfferRow | undefined)?.startedAt,
+      );
+      const popupDesde = trustedOfferStart(popupRegistrado, ofertaPro?.intentos?.at(-1)?.en);
       const enrollmentOffer = pickEnrollmentOffer({
         hasEnrollmentLine: !!setupPriceId,
         promoCode: !!data.promoCode,
         flashRequested: !!data.flash,
-        flashLive: flashWindowLive(perfilData['flashOffer'] as FlashOfferRow | undefined, ahora),
+        flashLive:
+          flashDesde !== null &&
+          flashDesde <= ahora &&
+          flashWindowLive({ expiresAt: flashDesde + FLASH_WINDOW_MS }, ahora),
         popupRequested: !!data.oferta20,
-        popupLive: !!ultimoPopup && oferta20Vigente(ofertaPro, ahora),
+        popupLive:
+          popupDesde !== null &&
+          popupDesde <= ahora &&
+          ahora - popupDesde < OFERTA_PRO_VIGENCIA_MS,
       });
       if (setupPriceId && enrollmentOffer) {
         let couponId: string | null = null;
         try {
           couponId = await enrollmentCoupon(stripe, setupPriceId, enrollmentOffer, {
             now: ahora,
-            ...(enrollmentOffer === "popup" && ultimoPopup
-              ? { venceEn: ultimoPopup.en + OFERTA_PRO_VIGENCIA_MS }
+            ...(enrollmentOffer === "popup" && popupDesde !== null
+              ? { venceEn: popupDesde + OFERTA_PRO_VIGENCIA_MS }
               : {}),
           });
         } catch {
