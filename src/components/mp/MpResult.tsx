@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CaretDoubleDown, CaretDoubleUp, Gift } from "@phosphor-icons/react";
+import { CaretDoubleDown, CaretDoubleUp, Gift, Sparkle } from "@phosphor-icons/react";
 import { WINGS_ART } from "@/components/aon/art";
 import { HeroLoop } from "@/components/aon/HeroLoop";
 import { CButton } from "@/components/compass/ui";
@@ -311,6 +311,12 @@ export function MpResult({
           </div>
         ) : (
           <p className="mpc-note">Partida amistosa: no mueve tu rango ni tu RR.</p>
+        )}
+        {result.fp > 0 && (
+          <p className="mpc-fp">
+            <Sparkle size={16} weight="duotone" />
+            <b>+{result.fp} FlightPoints</b> por jugar ranked
+          </p>
         )}
         <footer className="mpc-actions">
           <CButton variant="ghost" onClick={onExit}>

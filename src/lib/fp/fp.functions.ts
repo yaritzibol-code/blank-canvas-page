@@ -720,6 +720,10 @@ export const adminFpRevert = createServerFn({ method: "POST" })
     const admin = (await clienteAdmin(context as never)) as unknown as { from: (t: string) => any };
     const { data: tx } = await admin.from("fp_transactions").select("*").eq("id", data.txId).maybeSingle();
     if (!tx) throw new Error("Transacción no encontrada");
+    if (tx.status === "canjeada") {
+      await admin.from("fp_transactions").update({ status: "revertida" }).eq("id", tx.id);
+      return { ok: true };
+    }
     await admin.from("fp_transactions").insert({
       user_id: tx.user_id,
       event_key: `reversa:${tx.id}`,

@@ -132,6 +132,7 @@ import { Route as ApiRtariSettleRouteImport } from './routes/api/rtari/settle'
 import { Route as ApiYarisStreamRouteImport } from './routes/api/yaris/stream'
 import { Route as DashboardMateriasIndexRouteImport } from './routes/dashboard/materias/index'
 import { Route as DashboardMateriasSubjectIdRouteImport } from './routes/dashboard/materias/$subjectId'
+import { Route as DashboardMultijugadorModuloRouteImport } from './routes/dashboard/multijugador.$modulo'
 import { Route as DashboardRutasIndexRouteImport } from './routes/dashboard/rutas/index'
 import { Route as AdminIngresosDiaDayRouteImport } from './routes/admin/ingresos/dia.$day'
 import { Route as AdminOperacionesDiaDayRouteImport } from './routes/admin/operaciones/dia.$day'
@@ -770,6 +771,12 @@ const DashboardMateriasSubjectIdRoute =
     path: '/materias/$subjectId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardMultijugadorModuloRoute =
+  DashboardMultijugadorModuloRouteImport.update({
+    id: '/$modulo',
+    path: '/$modulo',
+    getParentRoute: () => DashboardMultijugadorRoute,
+  } as any)
 const DashboardRutasIndexRoute = DashboardRutasIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -897,7 +904,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
-  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRouteWithChildren
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -942,6 +949,7 @@ export interface FileRoutesByFullPath {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/dashboard/multijugador/$modulo': typeof DashboardMultijugadorModuloRoute
   '/admin/ajustes/': typeof AdminAjustesIndexRoute
   '/admin/analitica/': typeof AdminAnaliticaIndexRoute
   '/admin/comunicacion/': typeof AdminComunicacionIndexRoute
@@ -1023,7 +1031,7 @@ export interface FileRoutesByTo {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
-  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRouteWithChildren
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -1067,6 +1075,7 @@ export interface FileRoutesByTo {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/dashboard/multijugador/$modulo': typeof DashboardMultijugadorModuloRoute
   '/admin/ajustes': typeof AdminAjustesIndexRoute
   '/admin/analitica': typeof AdminAnaliticaIndexRoute
   '/admin/comunicacion': typeof AdminComunicacionIndexRoute
@@ -1158,7 +1167,7 @@ export interface FileRoutesById {
   '/dashboard/facturacion': typeof DashboardFacturacionRoute
   '/dashboard/flashcards': typeof DashboardFlashcardsRoute
   '/dashboard/linea-aerea': typeof DashboardLineaAereaRoute
-  '/dashboard/multijugador': typeof DashboardMultijugadorRoute
+  '/dashboard/multijugador': typeof DashboardMultijugadorRouteWithChildren
   '/dashboard/perfil': typeof DashboardPerfilRoute
   '/dashboard/planes': typeof DashboardPlanesRoute
   '/dashboard/prueba': typeof DashboardPruebaRoute
@@ -1203,6 +1212,7 @@ export interface FileRoutesById {
   '/api/rtari/settle': typeof ApiRtariSettleRoute
   '/api/yaris/stream': typeof ApiYarisStreamRoute
   '/dashboard/materias/$subjectId': typeof DashboardMateriasSubjectIdRoute
+  '/dashboard/multijugador/$modulo': typeof DashboardMultijugadorModuloRoute
   '/admin/ajustes/': typeof AdminAjustesIndexRoute
   '/admin/analitica/': typeof AdminAnaliticaIndexRoute
   '/admin/comunicacion/': typeof AdminComunicacionIndexRoute
@@ -1340,6 +1350,7 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/dashboard/multijugador/$modulo'
     | '/admin/ajustes/'
     | '/admin/analitica/'
     | '/admin/comunicacion/'
@@ -1465,6 +1476,7 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/dashboard/multijugador/$modulo'
     | '/admin/ajustes'
     | '/admin/analitica'
     | '/admin/comunicacion'
@@ -1600,6 +1612,7 @@ export interface FileRouteTypes {
     | '/api/rtari/settle'
     | '/api/yaris/stream'
     | '/dashboard/materias/$subjectId'
+    | '/dashboard/multijugador/$modulo'
     | '/admin/ajustes/'
     | '/admin/analitica/'
     | '/admin/comunicacion/'
@@ -2541,6 +2554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardMateriasSubjectIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/multijugador/$modulo': {
+      id: '/dashboard/multijugador/$modulo'
+      path: '/$modulo'
+      fullPath: '/dashboard/multijugador/$modulo'
+      preLoaderRoute: typeof DashboardMultijugadorModuloRouteImport
+      parentRoute: typeof DashboardMultijugadorRoute
+    }
     '/dashboard/rutas/': {
       id: '/dashboard/rutas/'
       path: '/'
@@ -2793,6 +2813,19 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
   AdminRouteRouteChildren,
 )
 
+interface DashboardMultijugadorRouteChildren {
+  DashboardMultijugadorModuloRoute: typeof DashboardMultijugadorModuloRoute
+}
+
+const DashboardMultijugadorRouteChildren: DashboardMultijugadorRouteChildren = {
+  DashboardMultijugadorModuloRoute: DashboardMultijugadorModuloRoute,
+}
+
+const DashboardMultijugadorRouteWithChildren =
+  DashboardMultijugadorRoute._addFileChildren(
+    DashboardMultijugadorRouteChildren,
+  )
+
 interface DashboardRutasRouteChildren {
   DashboardRutasIndexRoute: typeof DashboardRutasIndexRoute
   DashboardRutasCategoriaIndexRoute: typeof DashboardRutasCategoriaIndexRoute
@@ -2831,7 +2864,7 @@ interface DashboardRouteChildren {
   DashboardFacturacionRoute: typeof DashboardFacturacionRoute
   DashboardFlashcardsRoute: typeof DashboardFlashcardsRoute
   DashboardLineaAereaRoute: typeof DashboardLineaAereaRoute
-  DashboardMultijugadorRoute: typeof DashboardMultijugadorRoute
+  DashboardMultijugadorRoute: typeof DashboardMultijugadorRouteWithChildren
   DashboardPerfilRoute: typeof DashboardPerfilRoute
   DashboardPlanesRoute: typeof DashboardPlanesRoute
   DashboardPruebaRoute: typeof DashboardPruebaRoute
@@ -2858,7 +2891,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardFacturacionRoute: DashboardFacturacionRoute,
   DashboardFlashcardsRoute: DashboardFlashcardsRoute,
   DashboardLineaAereaRoute: DashboardLineaAereaRoute,
-  DashboardMultijugadorRoute: DashboardMultijugadorRoute,
+  DashboardMultijugadorRoute: DashboardMultijugadorRouteWithChildren,
   DashboardPerfilRoute: DashboardPerfilRoute,
   DashboardPlanesRoute: DashboardPlanesRoute,
   DashboardPruebaRoute: DashboardPruebaRoute,

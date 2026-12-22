@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Crown, Fire } from "@phosphor-icons/react";
+import { Crown, Fire } from "@phosphor-icons/react";
+import { cardUrl } from "@/lib/mp/cards";
 import { mpLeaderboard } from "@/lib/mp/mp.functions";
 import {
   MP_TIERS,
@@ -15,6 +16,7 @@ import "./mp.css";
 import "@/components/flightdeck/flightdeck.css";
 import "@/components/compass/compass-game.css";
 import "./mp-lobby.css";
+import "./mp-modules.css";
 
 function Tags({ r }: { r: MpLeaderRow }) {
   if (!r.esYo && r.streak < 3) return null;
@@ -31,7 +33,13 @@ function Tags({ r }: { r: MpLeaderRow }) {
   );
 }
 
-function Podium({ r, i }: { r: MpLeaderRow; i: number }) {
+interface Props {
+  r: MpLeaderRow;
+  i: number;
+  onPilot?: (pilotId: string) => void;
+}
+
+function Podium({ r, i, onPilot }: Props) {
   const rank = rankFromRp(r.rp);
   return (
     <li
@@ -39,6 +47,15 @@ function Podium({ r, i }: { r: MpLeaderRow; i: number }) {
       data-place={r.position}
       style={{ ["--mp-tier" as string]: rank.tier.glow, ["--i" as string]: i }}
     >
+      <img className="mpp-pod-art" src={cardUrl(r.card)} alt="" loading="lazy" />
+      {onPilot && (
+        <button
+          type="button"
+          className="mpk-hit"
+          aria-label={`Ver perfil de ${r.display}`}
+          onClick={() => onPilot(r.userId)}
+        />
+      )}
       <span className="mpp-pod-pos">
         {r.position === 1 && <Crown size={18} weight="fill" />}
         <b>{r.position}</b>
@@ -68,7 +85,7 @@ function Podium({ r, i }: { r: MpLeaderRow; i: number }) {
   );
 }
 
-function Row({ r, i }: { r: MpLeaderRow; i: number }) {
+function Row({ r, i, onPilot }: Props) {
   const rank = rankFromRp(r.rp);
   return (
     <li
@@ -76,6 +93,14 @@ function Row({ r, i }: { r: MpLeaderRow; i: number }) {
       data-top={r.position <= 3 ? r.position : undefined}
       style={{ ["--i" as string]: i, ["--mp-tier" as string]: rank.tier.glow }}
     >
+      {onPilot && (
+        <button
+          type="button"
+          className="mpk-hit"
+          aria-label={`Ver perfil de ${r.display}`}
+          onClick={() => onPilot(r.userId)}
+        />
+      )}
       <span className="mpp-lb-pos">{r.position}</span>
       <span className="mpp-lb-player">
         <MpAvatar who={r} size={38} ring={r.position <= 3 || r.esYo} />
@@ -102,7 +127,7 @@ function Row({ r, i }: { r: MpLeaderRow; i: number }) {
   );
 }
 
-export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
+export function MpLeaderboard({ onPilot }: { onPilot?: (pilotId: string) => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -116,17 +141,16 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
     };
   }, []);
 
-  const top = data ? (compact ? data.top.slice(0, 5) : data.top) : [];
-  const podium = compact ? [] : top.slice(0, 3);
-  const rest = compact ? top : top.slice(3);
+  const top = data?.top ?? [];
+  const podium = top.slice(0, 3);
+  const rest = top.slice(3);
   const rubi = MP_TIERS[MP_TIERS.length - 1]!;
-  const mine =
-    !compact && data ? (data.yo.find((r) => r.esYo) ?? data.top.find((r) => r.esYo) ?? null) : null;
+  const mine = data ? (data.yo.find((r) => r.esYo) ?? data.top.find((r) => r.esYo) ?? null) : null;
   const mineRank = mine ? rankFromRp(mine.rp) : null;
 
   return (
     <section
-      className={"mp-root fd-panel mpp-lb" + (compact ? " is-compact" : "")}
+      className={"mp-root fd-panel mpp-lb" + (onPilot ? " is-module" : "")}
       id="multijugador"
       style={{ ["--mp-tier" as string]: rubi.glow }}
     >
@@ -136,26 +160,18 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
             CLASIFICACIÓN · MULTIJUGADOR
             {data ? ` · TEMPORADA ${data.season.label.toUpperCase()}` : ""}
           </p>
-          <h2>{compact ? "Los primeros de la tabla" : "Los mejores en duelo"}</h2>
-          {!compact && (
-            <p>
-              Ranked 1 contra 1. Cada victoria suma RR; cada rango pide 100 RR por división, de
-              Hierro a Rubí.
-              {data
-                ? ` ${data.total} ${data.total === 1 ? "piloto clasificado" : "pilotos clasificados"} esta temporada, que cierra en ${Math.max(0, Math.ceil((data.season.endsAt - Date.now()) / 86400000))} días.`
-                : ""}
-            </p>
-          )}
+          <h2>Los mejores en duelo</h2>
+          <p>
+            Ranked 1 contra 1. Cada victoria suma RR; cada rango pide 100 RR por división, de Hierro
+            a Rubí.
+            {data
+              ? ` ${data.total} ${data.total === 1 ? "piloto clasificado" : "pilotos clasificados"} esta temporada, que cierra en ${Math.max(0, Math.ceil((data.season.endsAt - Date.now()) / 86400000))} días.`
+              : ""}
+          </p>
         </div>
-        {compact ? (
-          <Link to="/dashboard/comunidad" hash="multijugador" className="mpp-lb-more">
-            Ver ranking completo <ArrowRight size={14} weight="bold" />
-          </Link>
-        ) : (
-          <Link to="/dashboard/multijugador" className="cx-btn is-gold mpp-lb-play">
-            Jugar ranked
-          </Link>
-        )}
+        <Link to="/dashboard/multijugador" className="cx-btn is-gold mpp-lb-play">
+          Jugar ranked
+        </Link>
       </header>
 
       {mine && mineRank && (
@@ -183,7 +199,7 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
       )}
       {data === null && !failed && (
         <ol className="mpp-lb-rows" aria-busy="true">
-          {Array.from({ length: compact ? 3 : 6 }, (_, i) => (
+          {Array.from({ length: 6 }, (_, i) => (
             <li key={i} className="mpp-lb-row is-skeleton" style={{ ["--i" as string]: i }} />
           ))}
         </ol>
@@ -201,11 +217,11 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
       {podium.length > 0 && (
         <ol className="mpp-podium">
           {podium.map((r, i) => (
-            <Podium key={r.userId} r={r} i={i} />
+            <Podium key={r.userId} r={r} i={i} onPilot={onPilot} />
           ))}
         </ol>
       )}
-      {!compact && rest.length > 0 && (
+      {rest.length > 0 && (
         <div className="mpp-lb-cols" aria-hidden="true">
           <span>Puesto</span>
           <span>Piloto</span>
@@ -217,24 +233,19 @@ export function MpLeaderboard({ compact = false }: { compact?: boolean }) {
       {rest.length > 0 && (
         <ol className="mpp-lb-rows">
           {rest.map((r, i) => (
-            <Row key={r.userId} r={r} i={i} />
+            <Row key={r.userId} r={r} i={i} onPilot={onPilot} />
           ))}
         </ol>
       )}
-      {data && !compact && data.yo.length > 0 && (
+      {data && data.yo.length > 0 && (
         <>
           <p className="fd-eyebrow mpp-lb-zone">TU ZONA</p>
           <ol className="mpp-lb-rows">
             {data.yo.map((r, i) => (
-              <Row key={r.userId} r={r} i={i} />
+              <Row key={r.userId} r={r} i={i} onPilot={onPilot} />
             ))}
           </ol>
         </>
-      )}
-      {data?.esAdmin && !compact && (
-        <p className="mpp-lb-empty">
-          Las cuentas de administración ven la tabla pero no aparecen en ella.
-        </p>
       )}
     </section>
   );

@@ -78,8 +78,13 @@ export function FlightDeck({
   const dest = destinationForPath(location.pathname);
   const settings = SETTINGS_SECTIONS.some((s) => location.pathname === s.path);
   const sections = dest?.sections ?? (settings ? SETTINGS_SECTIONS : ACCOUNT_SECTIONS);
-  const active = sections.findIndex(
-    (s) => location.pathname === s.path || location.pathname.startsWith(s.path + "/"),
+  const active = sections.reduce(
+    (best, s, i) =>
+      (location.pathname === s.path || location.pathname.startsWith(s.path + "/")) &&
+      (best < 0 || s.path.length > sections[best]!.path.length)
+        ? i
+        : best,
+    -1,
   );
   const stats = useStore(() => (user ? studentStats(user.id) : null));
   const reminders = useStore(() => (user ? getReminders(user.id).filter((r) => r.enabled) : []));
@@ -188,6 +193,12 @@ export function FlightDeck({
                 <Link
                   key={s.path}
                   to={s.path as "/dashboard"}
+                  activeOptions={{ exact: true }}
+                  ref={(el) => {
+                    const nav = active === i ? el?.parentElement : null;
+                    if (!el || !nav || nav.scrollWidth <= nav.clientWidth) return;
+                    nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
+                  }}
                   aria-current={active === i ? "page" : undefined}
                 >
                   {s.label}

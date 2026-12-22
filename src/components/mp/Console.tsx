@@ -3,6 +3,7 @@ import "@/components/compass/compass-game.css";
 import "@/components/aon/aon.css";
 import { AON_STAGE_ART } from "@/components/aon/art";
 import { SoundControl } from "@/components/aon/SoundControl";
+import { cardUrl } from "@/lib/mp/cards";
 import { rankFromRp, type MpIdentity } from "@/lib/mp/shared";
 import { RankEmblem } from "./RankEmblem";
 import { MpAvatar, PlayerName, Unranked } from "./pieces";
@@ -116,18 +117,16 @@ export function RankTag({ who, size = 34 }: { who: MpIdentity; size?: number }) 
 export function PilotCard({
   who,
   side,
-  photo,
   big = false,
 }: {
   who: MpIdentity;
   side: "me" | "opp";
-  photo: string;
   big?: boolean;
 }) {
   return (
     <div
       className={`mpc-pilot is-${side}` + (big ? " is-big" : "")}
-      style={{ ["--photo" as string]: `url("/flightdeck/${photo}")` }}
+      style={{ ["--photo" as string]: `url("${cardUrl(who.card)}")` }}
     >
       <i className="mpc-pilot-photo" aria-hidden="true" />
       <span className="mpc-pilot-id">

@@ -48,7 +48,7 @@ export function VsScreen({
         }
       >
         <div className="mpc-vs-grid" aria-live="assertive">
-          <PilotCard who={info.me} side="me" photo="foto-piloto-cabina.webp" big />
+          <PilotCard who={info.me} side="me" big />
           <div className="mpc-vs-mid">
             <p className="cx-count-label">{count === null ? "Rival encontrado" : "Despegue"}</p>
             <div className={"cx-count" + (count === null ? " is-vs" : "")}>
@@ -60,7 +60,7 @@ export function VsScreen({
               {def?.kind === "quiz" ? `${info.total} preguntas` : "Ejercicio AON"}
             </p>
           </div>
-          <PilotCard who={info.opp} side="opp" photo="foto-avion-pista.webp" big />
+          <PilotCard who={info.opp} side="opp" big />
           <MotionLayer scene={vsScene} params={{ count }} />
         </div>
       </Console>

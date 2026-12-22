@@ -190,6 +190,31 @@ export function Matchmaking({
   );
 }
 
+export function Connecting({ code, onCancel }: { code?: string; onCancel?: () => void }) {
+  return (
+    <Stage label="Entrando a la sala">
+      <Notice
+        eyebrow={code ? `Sala ${code}` : "Sala privada"}
+        title={code ? "Entrando a la sala…" : "Abriendo la sala…"}
+        busy
+      >
+        <p>
+          {code
+            ? "Estamos localizando a tu rival y preparando la misma partida para los dos."
+            : "Generando el código para compartir."}
+        </p>
+        {onCancel && (
+          <div className="mpc-actions">
+            <button type="button" className="cx-btn" onClick={onCancel}>
+              Cancelar
+            </button>
+          </div>
+        )}
+      </Notice>
+    </Stage>
+  );
+}
+
 export function MpArena({
   matchId,
   onExit,

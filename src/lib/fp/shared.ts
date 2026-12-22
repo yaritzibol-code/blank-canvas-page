@@ -168,6 +168,8 @@ export const FP_ACTIVITY_LABEL: Record<string, string> = {
   cuestionario: "Cuestionarios",
   flashcards: "Flashcards",
   pathy: "Estudia con Pathy",
+  multijugador: "Multijugador",
+  tienda: "Tienda",
   racha: "Rachas",
   logro: "Logros",
   ajuste: "Ajustes manuales",

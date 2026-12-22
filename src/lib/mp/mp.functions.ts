@@ -7,9 +7,12 @@ import {
   queueDef,
   type MpAdminHistory,
   type MpAnswerReply,
+  type MpCareer,
   type MpHome,
   type MpLeaderboard,
   type MpMatchInfo,
+  type MpPilot,
+  type MpStore,
   type MpSync,
 } from "./shared";
 
@@ -224,4 +227,66 @@ export const mpLeaderboard = createServerFn({ method: "GET" })
     const { leaderboard } = await import("./mp.server");
     const p = await plan(context);
     return leaderboard(context.userId, p.admin);
+  });
+
+export const mpCareer = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<MpCareer> => {
+    const { career } = await import("./mp.server");
+    return career(context.userId);
+  });
+
+export const mpPilot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({ matchId: id.optional(), pilotId: z.string().max(36).optional() })
+      .refine((v) => !!v.matchId || !!v.pilotId)
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<MpPilot> => {
+    const { pilot } = await import("./mp.server");
+    return pilot(context.userId, data);
+  });
+
+export const mpPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        pilotId: z
+          .string()
+          .regex(/^[0-9a-f-]{36}$/)
+          .nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { pinPilot } = await import("./mp.server");
+    return pinPilot(context.userId, data.pilotId);
+  });
+
+export const mpStore = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<MpStore> => {
+    const { store } = await import("./mp.server");
+    return store(context.userId);
+  });
+
+const card = z.object({ cardId: z.string().max(24) });
+
+export const mpBuyCard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => card.parse(d))
+  .handler(async ({ data, context }): Promise<MpStore> => {
+    const { buyCard } = await import("./mp.server");
+    return buyCard(context.userId, data.cardId);
+  });
+
+export const mpEquipCard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => card.parse(d))
+  .handler(async ({ data, context }): Promise<MpStore> => {
+    const { equipCard } = await import("./mp.server");
+    return equipCard(context.userId, data.cardId);
   });
