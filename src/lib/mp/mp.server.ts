@@ -47,6 +47,16 @@ import {
   skillFromScore,
   type PlacementGame,
 } from "./rating";
+import { MP_CARDS, cardOf, dailyCards, defaultCard, featuredCard, isCard, weekOf } from "./cards";
+import {
+  LADDER_FILL,
+  ROSTER_SIZE,
+  roster,
+  rosterIndex,
+  rosterPilot,
+  rosterRival,
+  type RosterPilot,
+} from "./roster";
 import {
   ROYALE_GRACE_MS,
   ROYALE_MAX,
@@ -84,6 +94,19 @@ import {
   MP_PLACEMENT,
   MP_REAL_SEARCH_MS,
   type MpAdminHistory,
+  type MpCareer,
+  type MpCareerMatch,
+  type MpPilot,
+  type MpStore,
+  MP_AON_EXERCISES,
+  MP_BANKS,
+  MP_FP_DAILY,
+  MP_QUICK_QUEUE,
+  aonLevel,
+  aonQueueKey,
+  quizQueueKey,
+  rankedFp,
+  type MpSize,
   type MpAdminMatch,
   mpStake,
   type MpRoyaleStanding,
@@ -118,6 +141,7 @@ interface Chain extends PromiseLike<DbResult> {
   gt(c: string, v: unknown): Chain;
   gte(c: string, v: unknown): Chain;
   in(c: string, v: unknown[]): Chain;
+  upsert(v: unknown, o?: Record<string, unknown>): Chain;
   order(c: string, o?: Record<string, unknown>): Chain;
   limit(n: number): Chain;
   maybeSingle(): Chain;
@@ -148,6 +172,8 @@ interface Ident {
   anonimo: boolean;
   avatar: string | null;
   placed?: boolean;
+  card?: string;
+  ref?: string;
 }
 
 interface ScoreState {
@@ -187,6 +213,7 @@ interface StoredSide extends MpResultSide {
   rpAfter: number;
   dRr: number;
   bonus?: number;
+  fp?: number;
   placement?: number;
 }
 interface StoredResult {
@@ -252,10 +279,90 @@ function shuffled<T>(items: readonly T[], rng: () => number): T[] {
   return out;
 }
 
-async function identitiesOf(ids: string[]): Promise<Map<string, IdentidadComunidad>> {
-  const map = new Map<string, IdentidadComunidad>();
+interface Prefs {
+  card: string | null;
+  pin: string | null;
+}
+
+const PREFS = "mp_prefs";
+
+function prefsFrom(data: unknown): Prefs {
+  const d = (data ?? {}) as Row;
+  const card = typeof d["card"] === "string" && isCard(d["card"]) ? d["card"] : null;
+  const pin = typeof d["pin"] === "string" && /^[0-9a-f-]{36}$/.test(d["pin"]) ? d["pin"] : null;
+  return { card, pin };
+}
+
+async function prefsOf(userId: string): Promise<Prefs> {
+  const res = await db
+    .from("user_state")
+    .select("data")
+    .eq("user_id", userId)
+    .eq("collection", PREFS)
+    .maybeSingle();
+  return prefsFrom((res.data as Row | null)?.["data"]);
+}
+
+async function savePrefs(userId: string, patch: Partial<Prefs>): Promise<void> {
+  const next = { ...(await prefsOf(userId)), ...patch };
+  const res = await db.from("user_state").upsert(
+    {
+      user_id: userId,
+      collection: PREFS,
+      data: next,
+      updated_at: new Date(Date.now()).toISOString(),
+    },
+    { onConflict: "user_id,collection" },
+  );
+  if (res.error) fail("No se pudo guardar");
+}
+
+async function cardsOf(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map(ids.map((id) => [id, defaultCard(id)]));
+  if (ids.length === 0) return out;
+  const res = await db
+    .from("user_state")
+    .select("user_id,data")
+    .eq("collection", PREFS)
+    .in("user_id", ids);
+  const wanted = new Map<string, string>();
+  for (const r of (res.data ?? []) as Row[]) {
+    const card = prefsFrom(r["data"]).card;
+    if (card) wanted.set(String(r["user_id"]), card);
+  }
+  if (wanted.size === 0) return out;
+  const who = [...wanted.keys()];
+  const [bought, saldos] = await Promise.all([
+    db
+      .from("fp_transactions")
+      .select("user_id,activity_id")
+      .eq("activity_type", "tienda")
+      .eq("status", "canjeada")
+      .in("user_id", who),
+    db.from("fp_balances").select("user_id,total").in("user_id", who),
+  ]);
+  const owned = new Set(
+    ((bought.data ?? []) as Row[]).map((b) => `${b["user_id"]}:${b["activity_id"]}`),
+  );
+  const earned = new Map(
+    ((saldos.data ?? []) as Row[]).map((b) => [String(b["user_id"]), Number(b["total"] ?? 0)]),
+  );
+  for (const [id, cardId] of wanted) {
+    const card = cardOf(cardId);
+    const okCard =
+      card.price > 0 ? owned.has(`${id}:${cardId}`) : (earned.get(id) ?? 0) >= card.level;
+    if (okCard) out.set(id, cardId);
+  }
+  return out;
+}
+
+type PilotIdentity = IdentidadComunidad & { card: string };
+
+async function identitiesOf(ids: string[]): Promise<Map<string, PilotIdentity>> {
+  const map = new Map<string, PilotIdentity>();
   if (ids.length === 0) return map;
-  const [cuentas, comunidad] = await Promise.all([
+  const [cartas, cuentas, comunidad] = await Promise.all([
+    cardsOf(ids),
     db
       .from("profiles")
       .select("id,email,nombre:data->>nombre,avatar:data->>avatarPath")
@@ -282,6 +389,7 @@ async function identitiesOf(ids: string[]): Promise<Map<string, IdentidadComunid
       callsign: (p?.["callsign"] as string | null) || base.callsign,
       privacidad: p?.["privacidad"] === "nombre" || (!hidden && real) ? "nombre" : "folio",
       avatar: (c?.["avatar"] as string | null) || null,
+      card: cartas.get(id) ?? defaultCard(id),
     });
   }
   return map;
@@ -304,7 +412,7 @@ async function signAvatars(paths: (string | null)[]): Promise<Map<string, string
   return out;
 }
 
-function toIdent(i: IdentidadComunidad, mmr: number, rp: number, placed = true): Ident {
+function toIdent(i: PilotIdentity, mmr: number, rp: number, placed = true): Ident {
   const anonimo = i.privacidad !== "nombre";
   const callsign = i.callsign ?? i.folio;
   return {
@@ -315,6 +423,7 @@ function toIdent(i: IdentidadComunidad, mmr: number, rp: number, placed = true):
     callsign,
     anonimo,
     avatar: anonimo ? null : i.avatar,
+    card: i.card,
   };
 }
 
@@ -326,6 +435,7 @@ function publicIdent(i: Ident, fotos: Map<string, string>): MpIdentity {
     avatarUrl: !i.anonimo && i.avatar ? (fotos.get(i.avatar) ?? null) : null,
     rp: i.rp,
     placed: i.placed !== false,
+    card: i.card && isCard(i.card) ? i.card : defaultCard(i.callsign),
   };
 }
 
@@ -524,12 +634,13 @@ async function buildContent(def: MpQueueDef, rp: number, seed: number): Promise<
   const tier = rankFromRp(rp).tierIndex;
   if (def.kind === "score") {
     const rng = seeded(seed);
-    const ex = AON_EXERCISES[Math.floor(rng() * AON_EXERCISES.length)]!;
+    const drawn = AON_EXERCISES[Math.floor(rng() * AON_EXERCISES.length)]!;
+    const ex = AON_EXERCISES.find((e) => e.id === def.topic) ?? drawn;
     const estSec = AON_EST_SEC[ex.id] ?? 150;
     const capSec = Math.round(estSec * 2.5 + 90);
     const aon: MpAonConfig = {
       exercise: ex.id,
-      level: LEVEL_BY_TIER[Math.min(tier, LEVEL_BY_TIER.length - 1)]!,
+      level: aonLevel(tier),
       seed: seed >>> 0,
       capSec,
       estSec,
@@ -555,17 +666,21 @@ function freshState(kind: "quiz" | "score", start: number): DuelPlayer | ScoreSt
   return { done: null, score: null, sec: null, quit: false, seen: 0 };
 }
 
-async function freeCallsign(seed: number, mmr: number, rp: number) {
-  for (let salt = 0; salt < 6; salt++) {
-    const profile = botProfile(seed, mmr, rp, salt);
-    const res = await db
-      .from("fp_community_profiles")
-      .select("user_id")
-      .eq("callsign", profile.callsign)
-      .limit(1);
-    if (((res.data ?? []) as Row[]).length === 0) return profile;
-  }
-  return botProfile(seed, mmr, rp, 7);
+async function recentRivals(userId: string): Promise<Set<string>> {
+  const mine = await db
+    .from("mp_players")
+    .select("match_id")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(4);
+  const ids = ((mine.data ?? []) as Row[]).map((r) => String(r["match_id"]));
+  if (ids.length === 0) return new Set();
+  const res = await db.from("mp_players").select("ident").eq("slot", 2).in("match_id", ids);
+  return new Set(
+    ((res.data ?? []) as Row[])
+      .map((r) => (r["ident"] as Ident | null)?.ref)
+      .filter((v): v is string => !!v),
+  );
 }
 
 async function openRanked(
@@ -590,20 +705,26 @@ async function openRanked(
     i2 = toIdent(ids.get(oppId)!, theirs.mmr, theirs.rp, theirsPlaced);
     content = await buildContent(def, Math.round((mine.rp + theirs.rp) / 2), seed);
   } else {
-    const [ids, profile] = await Promise.all([
-      identitiesOf([userId]),
-      freeCallsign(seed, mine.mmr, mine.rp),
-    ]);
+    const [ids, recent] = await Promise.all([identitiesOf([userId]), recentRivals(userId)]);
+    const profile = botProfile(seed, mine.mmr, mine.rp);
+    const rival = rosterRival(
+      minePlaced ? mine.rp : profile.mmr,
+      seed,
+      recent,
+      today(),
+      Date.now(),
+    );
     i1 = toIdent(ids.get(userId)!, mine.mmr, mine.rp, minePlaced);
-    const rivalPlaced = minePlaced || seeded(seed ^ 0x51ed270b)() < 0.35;
     i2 = {
       mmr: profile.mmr,
-      rp: rivalPlaced ? Math.max(profile.rp, minePlaced ? 0 : placementRp(profile.mmr)) : 0,
-      placed: rivalPlaced,
-      display: profile.callsign,
-      callsign: profile.callsign,
+      rp: rival.rp,
+      placed: true,
+      display: rival.callsign,
+      callsign: rival.callsign,
       anonimo: true,
       avatar: null,
+      card: rival.card,
+      ref: rival.user_id,
     };
     content = await buildContent(def, mine.rp, seed);
     brain =
@@ -636,6 +757,64 @@ async function openRanked(
   return out?.match ?? null;
 }
 
+function quickPick(): MpQueueDef {
+  const roll = (n: number) => rnd32() % n;
+  const key =
+    roll(2) === 0
+      ? aonQueueKey(MP_AON_EXERCISES[roll(MP_AON_EXERCISES.length)]!.id)
+      : quizQueueKey(
+          MP_BANKS[roll(MP_BANKS.length)]!.id,
+          (["10", "20", "30"] as MpSize[])[roll(3)]!,
+        );
+  return queueDef(key)!;
+}
+
+async function moveQueue(userId: string, from: string, to: string): Promise<boolean> {
+  const res = await db
+    .from("mp_queue")
+    .update({ queue: to })
+    .eq("user_id", userId)
+    .eq("queue", from)
+    .select("user_id");
+  return !res.error && ((res.data ?? []) as Row[]).length === 1;
+}
+
+async function crossPair(
+  userId: string,
+  def: MpQueueDef,
+  mmr: number,
+  waitedMs: number,
+): Promise<string | null> {
+  const quick = def.key === MP_QUICK_QUEUE;
+  if (!quick && !rankedQueue(def.key)) return null;
+  const base = db
+    .from("mp_queue")
+    .select("user_id,queue,mmr,enqueued_at")
+    .neq("user_id", userId)
+    .gt("seen_at", new Date(Date.now() - 6000).toISOString());
+  const res = await (
+    quick ? base.neq("queue", MP_QUICK_QUEUE) : base.eq("queue", MP_QUICK_QUEUE)
+  ).limit(60);
+  const now = Date.now();
+  const options = ((res.data ?? []) as Row[])
+    .map((q) => ({
+      id: String(q["user_id"]),
+      def: queueDef(String(q["queue"])),
+      gap: Math.abs(Number(q["mmr"] ?? 0) - mmr),
+      waited: Math.max(waitedMs, now - ms(q["enqueued_at"])) / 1000,
+    }))
+    .filter((q) => q.def && (!quick || rankedQueue(q.def.key)) && q.gap <= 150 + 30 * q.waited)
+    .sort((a, b) => a.gap - b.gap);
+  const opp = options[0];
+  if (!opp) return null;
+  const target = quick ? opp.def! : def;
+  const mover = quick ? userId : opp.id;
+  if (!(await moveQueue(mover, MP_QUICK_QUEUE, target.key))) return null;
+  const id = await openRanked(target, userId, opp.id);
+  if (!id) await moveQueue(mover, target.key, MP_QUICK_QUEUE);
+  return id;
+}
+
 export interface QueueTick {
   state: "searching" | "matched" | "locked";
   matchId: string | null;
@@ -664,10 +843,29 @@ export async function queueTick(userId: string, key: string, paid: boolean): Pro
     await db.from("mp_queue").delete().eq("user_id", userId);
     return { state: "locked", matchId: null, waitedMs: 0 };
   }
+  const quick = def.key === MP_QUICK_QUEUE;
   if (r.state === "pair" && r.opponent) {
-    const id = await openRanked(def, userId, r.opponent);
+    const pick = quick ? quickPick() : def;
+    if (quick) {
+      const both = [
+        await moveQueue(userId, MP_QUICK_QUEUE, pick.key),
+        await moveQueue(r.opponent, MP_QUICK_QUEUE, pick.key),
+      ];
+      if (!both[0] || !both[1]) {
+        if (both[0]) await moveQueue(userId, pick.key, MP_QUICK_QUEUE);
+        if (both[1]) await moveQueue(r.opponent, pick.key, MP_QUICK_QUEUE);
+        return { state: "searching", matchId: null, waitedMs };
+      }
+    }
+    const id = await openRanked(pick, userId, r.opponent);
     if (id) return { state: "matched", matchId: id, waitedMs };
+    if (quick) {
+      await moveQueue(userId, pick.key, MP_QUICK_QUEUE);
+      await moveQueue(r.opponent, pick.key, MP_QUICK_QUEUE);
+    }
   } else if (r.state === "wait") {
+    const crossed = await crossPair(userId, def, rating.mmr, waitedMs);
+    if (crossed) return { state: "matched", matchId: crossed, waitedMs };
     let bot = r.bot === true;
     if (!bot && waitedMs >= MP_REAL_SEARCH_MS) {
       const row = await db
@@ -680,8 +878,12 @@ export async function queueTick(userId: string, key: string, paid: boolean): Pro
       bot = waitedMs >= MP_REAL_SEARCH_MS + Math.max(0, Math.min(10000, extra));
     }
     if (bot) {
-      const id = await openRanked(def, userId, null);
+      const pick = quick ? quickPick() : def;
+      if (quick && !(await moveQueue(userId, MP_QUICK_QUEUE, pick.key)))
+        return { state: "searching", matchId: null, waitedMs };
+      const id = await openRanked(pick, userId, null);
       if (id) return { state: "matched", matchId: id, waitedMs };
+      if (quick) await moveQueue(userId, pick.key, MP_QUICK_QUEUE);
     }
   }
   return { state: "searching", matchId: null, waitedMs };
@@ -697,6 +899,7 @@ export async function createLobby(
   paid: boolean,
 ): Promise<{ matchId: string; code: string } | { locked: true }> {
   const def = queueDef(key) ?? fail("Modo no disponible");
+  if (def.key === MP_QUICK_QUEUE) fail("Elige un modo para la sala");
   if (!paid && (await duelsToday(userId)) >= MP_BASICA_DUELS_PER_DAY) return { locked: true };
   const [rating, ids] = await Promise.all([ratingOf(userId), identitiesOf([userId])]);
   const ident = toIdent(
@@ -838,6 +1041,7 @@ function resultFor(m: MatchRow, slot: Slot): MpResult | null {
       rpAfter: 0,
       dRr: 0,
       bonus: 0,
+      fp: 0,
       placement: null,
       royale: {
         place: mine?.place ?? st.length,
@@ -864,6 +1068,7 @@ function resultFor(m: MatchRow, slot: Slot): MpResult | null {
     rpAfter: mine.rpAfter,
     dRr: mine.dRr,
     bonus: mine.bonus ?? 0,
+    fp: mine.fp ?? 0,
     placement: mine.placement ? { played: mine.placement, total: MP_PLACEMENT } : null,
   };
 }
@@ -959,6 +1164,19 @@ async function finalize(
       });
     }
   }
+  const paidToday = new Map<string, number>();
+  if (ctx.m.ranked) {
+    const since = new Date(`${day}T00:00:00-06:00`).toISOString();
+    for (const u of humans) {
+      const res = await db
+        .from("fp_transactions")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", u)
+        .eq("activity_type", "multijugador")
+        .gte("occurred_at", since);
+      paidToday.set(u, Number(res.count ?? 0));
+    }
+  }
   for (const key of ["1", "2"] as const) {
     const p = players[key];
     const other = players[key === "1" ? "2" : "1"];
@@ -1001,8 +1219,28 @@ async function finalize(
       ctx.m.ranked && p.user_id && outcome === 1 && d?.bonus !== day && placement === 0
         ? dailyBonus(nextDays(d?.last ?? null, d?.days ?? 0, day))
         : 0;
+    const total = Number(ctx.m.config.total ?? 0);
+    const share =
+      ctx.m.kind === "quiz"
+        ? total > 0
+          ? (side.ok + side.bad) / total
+          : 0
+        : (side.score ?? 0) > 0
+          ? 1
+          : 0;
+    const early = reason === "score" && outcome === 1 && share >= 0.5;
+    const fp =
+      ctx.m.ranked && p.user_id && (paidToday.get(p.user_id) ?? 0) < MP_FP_DAILY
+        ? rankedFp(
+            ctx.m.queue,
+            outcome === 1 ? "win" : outcome === 0 ? "loss" : "draw",
+            early ? 1 : share,
+            states[key].quit === true,
+          )
+        : 0;
     sides[key] = {
       ...side,
+      fp,
       rpBefore: p.ident.rp,
       rpAfter: change.rp + bonus,
       dRr: change.dRr + bonus,
@@ -1030,6 +1268,42 @@ async function finalize(
   if (!res.error && res.data === true) {
     ctx.m.status = "finished";
     ctx.m.result = result;
+    for (const key of ["1", "2"] as const) {
+      const user = players[key].user_id;
+      const fp = sides[key].fp ?? 0;
+      if (user && fp > 0) await payFp(user, ctx.m, sides[key], fp, winner === Number(key));
+    }
+  }
+}
+
+async function payFp(
+  userId: string,
+  m: MatchRow,
+  side: StoredSide,
+  amount: number,
+  won: boolean,
+): Promise<void> {
+  const def = queueDef(m.queue);
+  const program =
+    def?.bank === "ciaac" ? "CIAAC" : def?.bank === "linea" ? "LINEA_AEREA" : "GENERAL";
+  try {
+    const res = await db.from("fp_transactions").insert({
+      user_id: userId,
+      event_key: `mp:${m.id}`,
+      rule_key: "mp_ranked",
+      kind: "base",
+      amount,
+      program,
+      activity_type: "multijugador",
+      activity_id: m.id,
+      activity_label: won ? "Victoria en ranked" : "Partida ranked",
+      detail: `${def?.title ?? m.queue} · ${m.kind === "quiz" ? `${side.ok} aciertos` : `${side.score ?? 0} puntos`}`,
+      status: "procesada",
+      occurred_at: new Date(Date.now()).toISOString(),
+    });
+    if (!res.error) await db.rpc("fp_reconcile_balance", { p_user: userId });
+  } catch (error) {
+    console.error("[Multijugador] No se pudieron pagar los FlightPoints", error);
   }
 }
 
@@ -1734,42 +2008,61 @@ export async function matchInfo(userId: string, matchId: string): Promise<MpMatc
   };
 }
 
-async function adminIds(): Promise<Set<string>> {
-  const res = await db.from("profiles").select("id").eq("role", "admin");
-  return new Set(((res.data ?? []) as Row[]).map((r) => String(r["id"])));
-}
-
 interface Ranked {
   user_id: string;
   rp: number;
   games: number;
   wins: number;
   streak: number;
+  pilot: RosterPilot | null;
 }
 
 async function ladder(): Promise<Ranked[]> {
-  const [res, admins] = await Promise.all([
-    db
-      .from("mp_ratings")
-      .select("user_id,rp,mmr,games,wins,streak")
-      .eq("season", seasonOf(today()).id)
-      .gt("games", 0)
-      .gt("peak_rp", 0)
-      .order("rp", { ascending: false })
-      .order("mmr", { ascending: false })
-      .order("updated_at", { ascending: true })
-      .limit(1000),
-    adminIds(),
-  ]);
-  return ((res.data ?? []) as Row[])
-    .filter((r) => !admins.has(String(r["user_id"])))
-    .map((r) => ({
-      user_id: String(r["user_id"]),
-      rp: Number(r["rp"] ?? 0),
-      games: Number(r["games"] ?? 0),
-      wins: Number(r["wins"] ?? 0),
-      streak: Number(r["streak"] ?? 0),
+  const day = today();
+  const res = await db
+    .from("mp_ratings")
+    .select("user_id,rp,mmr,games,wins,streak")
+    .eq("season", seasonOf(day).id)
+    .gt("games", 0)
+    .gt("peak_rp", 0)
+    .order("rp", { ascending: false })
+    .order("mmr", { ascending: false })
+    .order("updated_at", { ascending: true })
+    .limit(1000);
+  const real: Ranked[] = ((res.data ?? []) as Row[]).map((r) => ({
+    user_id: String(r["user_id"]),
+    rp: Number(r["rp"] ?? 0),
+    games: Number(r["games"] ?? 0),
+    wins: Number(r["wins"] ?? 0),
+    streak: Number(r["streak"] ?? 0),
+    pilot: null,
+  }));
+  const room = Math.max(0, Math.min(ROSTER_SIZE, LADDER_FILL - real.length));
+  const fill: Ranked[] = roster(day, Date.now())
+    .slice(ROSTER_SIZE - room)
+    .map((p) => ({
+      user_id: p.user_id,
+      rp: p.rp,
+      games: p.games,
+      wins: p.wins,
+      streak: p.streak,
+      pilot: p,
     }));
+  return [...real, ...fill].sort((a, b) => b.rp - a.rp || (a.pilot ? 1 : 0) - (b.pilot ? 1 : 0));
+}
+
+function rosterIdent(p: RosterPilot): Ident {
+  return {
+    mmr: 0,
+    rp: p.rp,
+    placed: true,
+    display: p.callsign,
+    callsign: p.callsign,
+    anonimo: true,
+    avatar: null,
+    card: p.card,
+    ref: p.user_id,
+  };
 }
 
 export async function leaderboard(
@@ -1781,14 +2074,20 @@ export async function leaderboard(
   const idx = rows.findIndex((r) => r.user_id === userId);
   const top = rows.slice(0, limit);
   const zone = idx >= limit ? rows.slice(Math.max(0, idx - 2), idx + 3) : [];
-  const visible = [...new Set([...top, ...zone].map((r) => r.user_id))];
+  const visible = [...new Set([...top, ...zone].filter((r) => !r.pilot).map((r) => r.user_id))];
   const ids = await identitiesOf(visible);
   const fotos = await signAvatars(
     [...ids.values()].filter((i) => i.privacidad === "nombre").map((i) => i.avatar),
   );
   const pos = new Map(rows.map((r, i) => [r.user_id, i + 1]));
   const map = (r: Ranked): MpLeaderRow => {
-    const ident = toIdent(ids.get(r.user_id) ?? identidadPorDefecto(r.user_id), 0, r.rp);
+    const ident = r.pilot
+      ? rosterIdent(r.pilot)
+      : toIdent(
+          ids.get(r.user_id) ?? { ...identidadPorDefecto(r.user_id), card: defaultCard(r.user_id) },
+          0,
+          r.rp,
+        );
     const pub = publicIdent(ident, fotos);
     return {
       position: pos.get(r.user_id) ?? 0,
@@ -1797,6 +2096,7 @@ export async function leaderboard(
       callsign: pub.callsign,
       anonimo: pub.anonimo,
       avatarUrl: pub.avatarUrl,
+      card: pub.card,
       esYo: r.user_id === userId,
       rp: r.rp,
       games: r.games,
@@ -1826,10 +2126,16 @@ async function activeMatchOf(userId: string): Promise<string | null> {
   return row ? String(row["match_id"]) : null;
 }
 
-async function historyRows(userId: string, limit: number): Promise<MpAdminMatch[]> {
+interface CareerRow extends MpCareerMatch {
+  rivalId: string | null;
+  rivalIdent: Ident | null;
+  simulated: boolean;
+}
+
+async function careerRows(userId: string, limit: number): Promise<CareerRow[]> {
   const mine = await db
     .from("mp_players")
-    .select("match_id,slot,mp_matches!inner(id,queue,kind,ranked,status,result,finished_at)")
+    .select("match_id,slot,mp_matches!inner(id,queue,kind,ranked,status,config,result,finished_at)")
     .eq("user_id", userId)
     .eq("mp_matches.status", "finished")
     .order("created_at", { ascending: false })
@@ -1843,58 +2149,343 @@ async function historyRows(userId: string, limit: number): Promise<MpAdminMatch[
       "match_id",
       rows.map((r) => String(r["match_id"])),
     );
-  const rivals = new Map<string, { name: string; simulated: boolean }>();
+  const slots = new Map(rows.map((r) => [String(r["match_id"]), r["slot"]]));
+  const rivals = new Map<string, { ident: Ident; user: string | null }>();
   ((others.data ?? []) as Row[]).forEach((o) => {
-    const mineSlot = rows.find((r) => r["match_id"] === o["match_id"])?.["slot"];
-    if (o["slot"] !== mineSlot)
+    if (o["slot"] !== slots.get(String(o["match_id"])))
       rivals.set(String(o["match_id"]), {
-        name: String((o["ident"] as Ident).display ?? ""),
-        simulated: o["user_id"] === null,
+        ident: o["ident"] as Ident,
+        user: (o["user_id"] as string | null) ?? null,
       });
   });
-  const out: MpAdminMatch[] = [];
+  const out: CareerRow[] = [];
   for (const r of rows) {
     const m = r["mp_matches"] as unknown as MatchRow & { finished_at: string | null };
     const slot = Number(r["slot"]) as Slot;
     m.ranked = m.ranked && rankedQueue(m.queue);
     const res = resultFor(m, slot);
     if (!res) continue;
-    const title = queueDef(m.queue)?.title ?? m.queue;
+    const ex = MP_AON_EXERCISES.find((e) => e.id === m.config?.aon?.exercise);
+    const title = ex ? `AON · ${ex.label}` : (queueDef(m.queue)?.title ?? m.queue);
+    const base = {
+      id: m.id,
+      queue: m.queue,
+      outcome: res.outcome,
+      at: m.finished_at ?? "",
+      reason: res.reason,
+      title,
+      kind: m.kind,
+      me: res.me,
+      them: res.opp,
+      total: Number(m.config?.total ?? 0),
+    };
     if (res.royale) {
       out.push({
-        id: m.id,
-        queue: m.queue,
+        ...base,
         ranked: false,
-        outcome: res.outcome,
         dRr: 0,
+        fp: 0,
+        rpAfter: 0,
         opp: `${res.royale.standings.length} pilotos`,
-        at: m.finished_at ?? "",
         mine: `${res.royale.place}.º`,
         theirs: `${res.royale.standings.length}`,
+        place: res.royale.place,
+        rival: null,
+        rivalId: null,
+        rivalIdent: null,
         simulated: false,
-        reason: res.reason,
-        title,
       });
       continue;
     }
-    const fmt = (s: MpResultSide) => (m.kind === "quiz" ? `${s.ok}` : `${s.score ?? 0}`);
+    const fmt = (x: MpResultSide) => (m.kind === "quiz" ? `${x.ok}` : `${x.score ?? 0}`);
     const rival = rivals.get(m.id);
     out.push({
-      id: m.id,
-      queue: m.queue,
+      ...base,
       ranked: m.ranked,
-      outcome: res.outcome,
       dRr: res.dRr,
-      opp: rival?.name ?? "",
-      at: m.finished_at ?? "",
+      fp: res.fp,
+      rpAfter: res.rpAfter,
+      opp: rival?.ident.display ?? "",
       mine: fmt(res.me),
       theirs: fmt(res.opp),
-      simulated: rival?.simulated ?? false,
-      reason: res.reason,
-      title,
+      place: null,
+      rival: rival ? publicIdent(rival.ident, NO_PHOTOS) : null,
+      rivalId: rival ? (rival.user ?? rival.ident.ref ?? null) : null,
+      rivalIdent: rival?.ident ?? null,
+      simulated: !!rival && rival.user === null,
     });
   }
   return out;
+}
+
+async function historyRows(userId: string, limit: number): Promise<MpAdminMatch[]> {
+  return (await careerRows(userId, limit)).map((r) => ({
+    id: r.id,
+    queue: r.queue,
+    ranked: r.ranked,
+    outcome: r.outcome,
+    dRr: r.dRr,
+    opp: r.opp,
+    at: r.at,
+    mine: r.mine,
+    theirs: r.theirs,
+    simulated: r.simulated,
+    reason: r.reason,
+    title: r.title,
+  }));
+}
+
+export async function career(userId: string): Promise<MpCareer> {
+  const [rows, rating, past] = await Promise.all([
+    careerRows(userId, 200),
+    ratingOf(userId),
+    db
+      .from("mp_seasons")
+      .select("season,peak_rp,games,wins")
+      .eq("user_id", userId)
+      .order("season", { ascending: false })
+      .limit(12),
+  ]);
+  const fotos = await signAvatars([...new Set(rows.map((r) => r.rivalIdent?.avatar ?? null))]);
+  return {
+    matches: rows.map(({ rivalId: _id, rivalIdent, simulated: _s, ...r }) => ({
+      ...r,
+      rival: rivalIdent ? publicIdent(rivalIdent, fotos) : null,
+    })),
+    peakRp: rating.peak_rp,
+    seasons: ((past.data ?? []) as Row[]).map((x) => ({
+      label: seasonLabel(String(x["season"])),
+      rp: Number(x["peak_rp"] ?? 0),
+      games: Number(x["games"] ?? 0),
+      wins: Number(x["wins"] ?? 0),
+    })),
+  };
+}
+
+function pilotMatches(rows: CareerRow[]): MpPilot["matches"] {
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    outcome: r.outcome,
+    mine: r.mine,
+    theirs: r.theirs,
+    dRr: r.dRr,
+    at: r.at,
+  }));
+}
+
+const FLIP = { win: "loss", loss: "win", draw: "draw" } as const;
+
+export async function pilot(
+  viewerId: string,
+  target: { matchId?: string; pilotId?: string },
+  known?: { rows?: Ranked[]; pin?: string | null },
+): Promise<MpPilot> {
+  const own = await careerRows(viewerId, 200);
+  let id = target.pilotId ?? null;
+  let loose: Ident | null = null;
+  if (target.matchId) {
+    const row = own.find((r) => r.id === target.matchId);
+    if (!row?.rivalIdent) fail("Piloto no encontrado");
+    id = row.rivalId;
+    if (!id) loose = row.rivalIdent;
+  }
+  const day = today();
+  const now = Date.now();
+  const rows = known?.rows ?? (await ladder());
+  const pin = known?.pin !== undefined ? known.pin : (await prefsOf(viewerId)).pin;
+  const faced = own.filter((r) =>
+    loose ? r.rivalIdent?.callsign === loose.callsign : !!id && r.rivalId === id,
+  );
+  const vs = {
+    wins: faced.filter((r) => r.outcome === "win").length,
+    losses: faced.filter((r) => r.outcome === "loss").length,
+    draws: faced.filter((r) => r.outcome === "draw").length,
+  };
+  const at = id ? rows.findIndex((r) => r.user_id === id) : -1;
+  const common = {
+    id,
+    me: id === viewerId,
+    pinned: !!id && pin === id,
+    position: at >= 0 ? at + 1 : null,
+    vs,
+  };
+  const slot = loose
+    ? Math.abs(loose.callsign.length * 7 + loose.rp) % ROSTER_SIZE
+    : rosterIndex(id ?? "");
+  if (slot >= 0) {
+    const p = rosterPilot(slot, day, now);
+    const who = publicIdent(loose ?? rosterIdent(p), NO_PHOTOS);
+    const mirrored = pilotMatches(faced).map((x) => ({
+      ...x,
+      outcome: FLIP[x.outcome],
+      mine: x.theirs,
+      theirs: x.mine,
+      dRr: x.dRr === 0 ? 0 : x.outcome === "win" ? -Math.abs(x.dRr) : Math.abs(x.dRr),
+    }));
+    return {
+      ...common,
+      who,
+      peakRp: Math.max(who.rp, loose ? 0 : p.peak),
+      games: p.games,
+      wins: p.wins,
+      losses: p.losses,
+      streak: p.streak,
+      fp: p.fp,
+      days: p.days,
+      logros: p.logros,
+      today: p.today,
+      matches: [...mirrored, ...(loose ? [] : p.matches)]
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, 12),
+    };
+  }
+  if (!id) return fail("Piloto no encontrado");
+  const [raw, ids, saldo, com, theirs] = await Promise.all([
+    db.from("mp_ratings").select(RATING_COLS).eq("user_id", id).maybeSingle(),
+    identitiesOf([id]),
+    db.from("fp_balances").select("total").eq("user_id", id).maybeSingle(),
+    db.from("fp_community_profiles").select("racha_actual,logros").eq("user_id", id).maybeSingle(),
+    id === viewerId ? Promise.resolve(own.slice(0, 12)) : careerRows(id, 12),
+  ]);
+  if (!raw.data && id !== viewerId) fail("Piloto no encontrado");
+  const rating = await ratingOf(id);
+  const ident = toIdent(
+    ids.get(id)!,
+    0,
+    rating.rp,
+    (await placedGames(id, rating)) >= MP_PLACEMENT,
+  );
+  const fotos = await signAvatars([ident.avatar]);
+  const c = com.data as Row | null;
+  return {
+    ...common,
+    who: publicIdent(ident, fotos),
+    peakRp: rating.peak_rp,
+    games: rating.games,
+    wins: rating.wins,
+    losses: rating.losses,
+    streak: rating.streak,
+    fp: Number((saldo.data as Row | null)?.["total"] ?? 0),
+    days: Number(c?.["racha_actual"] ?? 0),
+    logros: Number(c?.["logros"] ?? 0),
+    today: theirs
+      .filter((r) => r.ranked && now - Date.parse(r.at) < 86400000)
+      .reduce((a, r) => a + r.dRr, 0),
+    matches: pilotMatches(theirs),
+  };
+}
+
+export async function pinPilot(userId: string, pilotId: string | null): Promise<{ ok: true }> {
+  if (pilotId) {
+    if (pilotId === userId) fail("No puedes fijarte a ti mismo");
+    if (rosterIndex(pilotId) < 0) {
+      const res = await db
+        .from("mp_ratings")
+        .select("user_id")
+        .eq("user_id", pilotId)
+        .maybeSingle();
+      if (!res.data) fail("Piloto no encontrado");
+    }
+  }
+  await savePrefs(userId, { pin: pilotId });
+  return { ok: true };
+}
+
+interface Wallet {
+  earned: number;
+  balance: number;
+  bought: Map<string, string>;
+}
+
+async function walletOf(userId: string): Promise<Wallet> {
+  const [saldo, compras] = await Promise.all([
+    db.from("fp_balances").select("total").eq("user_id", userId).maybeSingle(),
+    db
+      .from("fp_transactions")
+      .select("activity_id,amount,occurred_at")
+      .eq("user_id", userId)
+      .eq("activity_type", "tienda")
+      .eq("status", "canjeada"),
+  ]);
+  if (compras.error) fail("La tienda no está disponible por ahora");
+  const earned = Number((saldo.data as Row | null)?.["total"] ?? 0);
+  const rows = (compras.data ?? []) as Row[];
+  return {
+    earned,
+    balance: earned + rows.reduce((a, r) => a + Number(r["amount"] ?? 0), 0),
+    bought: new Map(
+      rows.map((r) => [String(r["activity_id"]), diaMx(new Date(ms(r["occurred_at"])))]),
+    ),
+  };
+}
+
+export async function store(userId: string): Promise<MpStore> {
+  const day = today();
+  const [wallet, cartas] = await Promise.all([walletOf(userId), cardsOf([userId])]);
+  const before = new Set([...wallet.bought].filter(([, d]) => d < day).map(([id]) => id));
+  const f = featuredCard(day);
+  const midnight = Date.parse(`${day}T00:00:00-06:00`) + 86400000;
+  return {
+    earned: wallet.earned,
+    balance: wallet.balance,
+    equipped: cartas.get(userId)!,
+    owned: MP_CARDS.filter((c) =>
+      c.price > 0 ? wallet.bought.has(c.id) : wallet.earned >= c.level,
+    ).map((c) => c.id),
+    featured: {
+      id: f.card.id,
+      price: f.price,
+      full: f.card.price,
+      owned: wallet.bought.has(f.card.id),
+      endsAt: Date.parse(`${weekOf(day)}T00:00:00-06:00`) + 7 * 86400000,
+    },
+    daily: dailyCards(userId, day, before).map((c) => ({
+      id: c.id,
+      price: c.price,
+      owned: wallet.bought.has(c.id),
+    })),
+    dailyEndsAt: midnight,
+  };
+}
+
+export async function buyCard(userId: string, cardId: string): Promise<MpStore> {
+  const now = await store(userId);
+  const offer = [now.featured, ...now.daily].find((o) => o.id === cardId);
+  if (!offer) fail("Esa card ya no está en tu tienda de hoy");
+  if (offer.owned) fail("Ya tienes esa card");
+  if (now.balance < offer.price) fail("No te alcanzan los FlightPoints");
+  const card = cardOf(cardId);
+  const eventKey = `tienda:card:${cardId}`;
+  const res = await db.from("fp_transactions").insert({
+    user_id: userId,
+    event_key: eventKey,
+    rule_key: "tienda",
+    kind: "canje",
+    amount: -offer.price,
+    program: null,
+    activity_type: "tienda",
+    activity_id: cardId,
+    activity_label: `Calling card: ${card.name}`,
+    detail: card.style,
+    status: "canjeada",
+    occurred_at: new Date(Date.now()).toISOString(),
+  });
+  if (res.error?.code === "23505") fail("Ya tienes esa card");
+  if (res.error) fail("No se pudo completar la compra");
+  if ((await walletOf(userId)).balance < 0) {
+    await db.from("fp_transactions").delete().eq("user_id", userId).eq("event_key", eventKey);
+    fail("No te alcanzan los FlightPoints");
+  }
+  await savePrefs(userId, { card: cardId });
+  return store(userId);
+}
+
+export async function equipCard(userId: string, cardId: string): Promise<MpStore> {
+  const now = await store(userId);
+  if (!now.owned.includes(cardId)) fail("Todavía no tienes esa card");
+  await savePrefs(userId, { card: cardId });
+  return { ...now, equipped: cardId };
 }
 
 async function historyOf(userId: string): Promise<MpHistoryRow[]> {
@@ -2012,7 +2603,12 @@ export async function home(userId: string, paid: boolean): Promise<MpHome> {
       .maybeSingle(),
   ]);
   const idx = rows.findIndex((r) => r.user_id === userId);
+  const pin = (await prefsOf(userId)).pin;
+  const target = pin
+    ? await pilot(userId, { pilotId: pin }, { rows, pin }).catch(() => null)
+    : null;
   return {
+    target,
     identity: {
       chosen: (pref.data as Row | null)?.["privacidad_elegida"] === true,
       nombre: own.nombre,

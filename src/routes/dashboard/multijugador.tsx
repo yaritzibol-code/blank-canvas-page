@@ -1,20 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle } from "@phosphor-icons/react";
 import { LaunchButton } from "@/components/flightdeck/FlightDeck";
-import { MpArena, Matchmaking } from "@/components/mp/MpArena";
+import { Connecting, MpArena, Matchmaking } from "@/components/mp/MpArena";
 import { MpLeaderboard } from "@/components/mp/MpLeaderboard";
+import { CardArt } from "@/components/mp/modules/CallingCard";
+import { Career } from "@/components/mp/modules/Career";
+import { PilotSheet, type PilotRef } from "@/components/mp/modules/PilotSheet";
+import { Powers } from "@/components/mp/modules/Powers";
+import { Profile } from "@/components/mp/modules/Profile";
+import { Store } from "@/components/mp/modules/Store";
+import { TargetPanel } from "@/components/mp/modules/TargetPanel";
+import { OUTCOME, ago, daysLeft, signed, untilText } from "@/components/mp/modules/format";
 import { RankEmblem } from "@/components/mp/RankEmblem";
-import {
-  MpAvatar,
-  POWER_ICON,
-  PlayerName,
-  Unranked,
-  play,
-  useCountUp,
-} from "@/components/mp/pieces";
+import { MpAvatar, PlayerName, play, useCountUp } from "@/components/mp/pieces";
 import { UpgradeModal } from "@/components/shared/UpgradeModal";
-import { setCommunityPrefs } from "@/lib/fp/fp.functions";
+import { getFlightPoints, setCommunityPrefs } from "@/lib/fp/fp.functions";
 import {
   mpAbandon,
   mpHome,
@@ -24,24 +26,23 @@ import {
   mpScore,
 } from "@/lib/mp/mp.functions";
 import {
-  MP_AON_QUEUE,
+  MP_AON_EXERCISES,
   MP_BANKS,
   MP_BASICA_DUELS_PER_DAY,
   MP_DAILY_CAP,
   dailyBonus,
   rankedQueue,
-  MP_POWER_LADDER,
-  MP_POWERS,
+  MP_QUICK_QUEUE,
   MP_RR_PER_DIVISION,
   MP_SIZES,
-  MP_TIERS,
   MP_TOPICS,
+  aonLevel,
+  aonQueueKey,
   queueDef,
   mpStake,
   quizQueueKey,
   royaleKey,
   rankFromRp,
-  winRate,
   type MpBank,
   type MpHome,
   type MpSize,
@@ -49,6 +50,7 @@ import {
 import { useSessionUser } from "@/lib/store";
 import "@/components/mp/mp.css";
 import "@/components/mp/mp-lobby.css";
+import "@/components/mp/mp-modules.css";
 
 export const Route = createFileRoute("/dashboard/multijugador")({
   component: MultijugadorPage,
@@ -66,6 +68,14 @@ export const Route = createFileRoute("/dashboard/multijugador")({
 
 const MODES = [
   {
+    id: "quick",
+    tag: "AL AZAR",
+    title: "Partida Rápida",
+    photo: "foto-multijugador.webp",
+    text: "Cualquier cuestionario o ejercicio AON, contra quien esté buscando.",
+    features: ["Encuentra rival más rápido", "Cuenta para tu rango"],
+  },
+  {
     id: "quiz",
     tag: "CONOCIMIENTOS",
     title: "Cuestionarios",
@@ -78,34 +88,29 @@ const MODES = [
     tag: "APTITUDES",
     title: "AON",
     photo: "foto-aptitudes.webp",
-    text: "Un ejercicio al azar, idéntico para los dos.",
-    features: ["Gana la mejor puntuación", "Nivel ajustado a tu rango"],
+    text: "Elige el ejercicio. Los dos juegan exactamente el mismo.",
+    features: ["Gana la mejor puntuación", "Nivel 2, y 3 desde Diamante"],
   },
 ] as const;
 
-type Screen = { t: "lobby" } | { t: "search"; queue: string } | { t: "match"; id: string };
+type Mode = (typeof MODES)[number]["id"];
 
-function ago(iso: string): string {
-  const ms = Date.now() - Date.parse(iso);
-  if (!Number.isFinite(ms)) return "";
-  const min = Math.floor(ms / 60000);
-  if (min < 1) return "ahora";
-  if (min < 60) return `hace ${min} min`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `hace ${h} h`;
-  return `hace ${Math.floor(h / 24)} d`;
-}
+type Screen =
+  | { t: "lobby" }
+  | { t: "joining"; code: string }
+  | { t: "opening" }
+  | { t: "search"; queue: string }
+  | { t: "match"; id: string };
 
-function untilText(ms: number): string {
-  const min = Math.max(1, Math.ceil(ms / 60000));
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  return `${h} h ${min % 60} min`;
-}
+const MODULES = ["carrera", "ranking", "perfil", "powerups", "tienda"] as const;
 
-function daysLeft(endsAt: number): string {
-  const d = Math.max(0, Math.ceil((endsAt - Date.now()) / 86400000));
-  return d <= 1 ? "termina hoy" : `termina en ${d} días`;
+function anyQueue(): string {
+  const roll = (n: number) => Math.floor(Math.random() * n);
+  if (roll(2) === 0) return aonQueueKey(MP_AON_EXERCISES[roll(MP_AON_EXERCISES.length)]!.id);
+  return quizQueueKey(
+    MP_BANKS[roll(MP_BANKS.length)]!.id,
+    (["10", "20", "30"] as MpSize[])[roll(3)]!,
+  );
 }
 
 function MultijugadorPage() {
@@ -113,7 +118,13 @@ function MultijugadorPage() {
   const [home, setHome] = useState<MpHome | null>(null);
   const [failed, setFailed] = useState(false);
   const [screen, setScreen] = useState<Screen>({ t: "lobby" });
-  const [mode, setMode] = useState<"quiz" | "aon">("quiz");
+  const [mode, setMode] = useState<Mode>("quick");
+  const [exercise, setExercise] = useState<string | null>(null);
+  const [target, setTarget] = useState<PilotRef | null>(null);
+  const joining = useRef(0);
+  const wanted = useRef<string>(MP_QUICK_QUEUE);
+  const slug = useRouterState({ select: (s) => s.location.pathname.split("/")[3] ?? "" });
+  const module = MODULES.find((m) => m === slug) ?? null;
   const [bank, setBank] = useState<MpBank>("ciaac");
   const [size, setSize] = useState<MpSize>("30");
   const [topic, setTopic] = useState<string | null>(null);
@@ -161,7 +172,18 @@ function MultijugadorPage() {
   const topics = MP_TOPICS[bank];
   const activeTopic = topic && topics.some((t) => t.id === topic) ? topic : null;
   const topicSize: MpSize = activeTopic && effectiveSize === "full" ? "100" : effectiveSize;
-  const queue = mode === "aon" ? MP_AON_QUEUE : quizQueueKey(bank, topicSize, activeTopic);
+  const queue =
+    mode === "quick"
+      ? MP_QUICK_QUEUE
+      : mode === "aon"
+        ? aonQueueKey(exercise)
+        : quizQueueKey(bank, topicSize, activeTopic);
+  const points = useQuery({
+    queryKey: ["flightdeck-points", userId],
+    queryFn: () => getFlightPoints(),
+    enabled: false,
+  });
+  const closeSheet = useCallback(() => setTarget(null), []);
   const def = queueDef(queue);
   const sizes = MP_SIZES.filter((s) => s.id !== "full" || (bankDef.full > 0 && !activeTopic));
   const sizeDef = sizes.find((s) => s.id === topicSize);
@@ -193,6 +215,7 @@ function MultijugadorPage() {
     }
     play("ui_confirm");
     setNotice(null);
+    wanted.current = queue;
     setScreen({ t: "search", queue });
   };
 
@@ -204,11 +227,15 @@ function MultijugadorPage() {
     }
     setBusy(true);
     setNotice(null);
+    setScreen({ t: "opening" });
     try {
-      const r = await mpLobbyCreate({ data: { queue } });
-      if ("locked" in r) setUpgrade(true);
-      else setScreen({ t: "match", id: r.matchId });
+      const r = await mpLobbyCreate({ data: { queue: mode === "quick" ? anyQueue() : queue } });
+      if ("locked" in r) {
+        setUpgrade(true);
+        setScreen({ t: "lobby" });
+      } else setScreen({ t: "match", id: r.matchId });
     } catch (e) {
+      setScreen({ t: "lobby" });
       setNotice(e instanceof Error ? e.message : "No se pudo crear la sala");
     } finally {
       setBusy(false);
@@ -216,18 +243,26 @@ function MultijugadorPage() {
   };
 
   const createRoyale = async () => {
-    if (busy || mode !== "quiz") return;
+    if (busy || mode === "aon") return;
     if (locked) {
       setUpgrade(true);
       return;
     }
     setBusy(true);
     setNotice(null);
+    setScreen({ t: "opening" });
     try {
-      const r = await mpRoyaleCreate({ data: { queue: royaleKey(bank, topicSize, activeTopic) } });
-      if ("locked" in r) setUpgrade(true);
-      else setScreen({ t: "match", id: r.matchId });
+      const r = await mpRoyaleCreate({
+        data: {
+          queue: mode === "quick" ? royaleKey(bank, "30") : royaleKey(bank, topicSize, activeTopic),
+        },
+      });
+      if ("locked" in r) {
+        setUpgrade(true);
+        setScreen({ t: "lobby" });
+      } else setScreen({ t: "match", id: r.matchId });
     } catch (e) {
+      setScreen({ t: "lobby" });
       setNotice(e instanceof Error ? e.message : "No se pudo crear la sala");
     } finally {
       setBusy(false);
@@ -236,16 +271,32 @@ function MultijugadorPage() {
 
   const joinRoom = async () => {
     if (busy || code.trim().length < 6) return;
+    if (locked) {
+      setUpgrade(true);
+      return;
+    }
+    const turn = ++joining.current;
+    const since = Date.now();
     setBusy(true);
     setNotice(null);
+    play("ui_confirm");
+    setScreen({ t: "joining", code });
     try {
       const r = await mpLobbyJoin({ data: { code } });
-      if ("locked" in r) setUpgrade(true);
-      else {
+      const rest = 900 - (Date.now() - since);
+      if (rest > 0) await new Promise((done) => window.setTimeout(done, rest));
+      if (turn !== joining.current) return;
+      if ("locked" in r) {
+        setUpgrade(true);
+        setScreen({ t: "lobby" });
+      } else {
         setCode("");
         setScreen({ t: "match", id: r.matchId });
       }
     } catch (e) {
+      if (turn !== joining.current) return;
+      play("ui_back");
+      setScreen({ t: "lobby" });
       setNotice(e instanceof Error ? e.message : "No se pudo entrar a la sala");
     } finally {
       setBusy(false);
@@ -275,7 +326,11 @@ function MultijugadorPage() {
     void load();
   };
 
-  const tierIndex = placing ? -1 : rank.tierIndex;
+  const level = aonLevel(home ? rank.tierIndex : 0);
+  const openPilot = (t: PilotRef) => {
+    play("ui_select");
+    setTarget(t);
+  };
 
   return (
     <div className="mp-root mp-lobby">
@@ -307,375 +362,377 @@ function MultijugadorPage() {
         </p>
       )}
 
-      <div className="fd-bank-layout mpl-layout">
-        <section className="fd-bank-intro">
-          <p className="fd-eyebrow">DUELOS EN VIVO · 1 CONTRA 1</p>
-          <h1>Multijugador</h1>
-          <p>
-            Mide lo que sabes contra otro piloto en tiempo real. Gana partidas, suma RR y sube de
-            Hierro a Rubí.
-          </p>
-          <div className="fd-bank-score">
-            <div
-              className="fd-score-ring"
-              style={
-                {
-                  "--score": `${placing ? (home.placement.played / home.placement.total) * 100 : rank.top ? 100 : rank.rr}%`,
-                } as React.CSSProperties
-              }
-            >
-              {placing ? <Unranked size={64} /> : <RankEmblem rank={rank} size={88} />}
-            </div>
-            <div>
-              <small className="fd-eyebrow">{placing ? "POSICIONAMIENTO" : "TU RANGO"}</small>
-              <h2>{placing ? "Sin rango" : rank.label}</h2>
-              <p className="mpl-rr">
-                {placing
-                  ? `${home.placement.played} de ${home.placement.total} partidas`
-                  : `${rankFromRp(rp).rr}${rank.top ? " RR" : ` / ${MP_RR_PER_DIVISION} RR`}`}
-              </p>
-            </div>
-          </div>
-          <div className="fd-bank-resume">
-            <div className="fd-panel mpl-id">
-              <dl>
-                <div>
-                  <dt>Partidas</dt>
-                  <dd>{home?.games ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Ganadas</dt>
-                  <dd>{home && home.games > 0 ? `${winRate(home.wins, home.games)}%` : "—"}</dd>
-                </div>
-                <div>
-                  <dt>Racha</dt>
-                  <dd>{home ? Math.max(0, home.streak) : "—"}</dd>
-                </div>
-                <div>
-                  <dt>Puesto</dt>
-                  <dd>{home?.position && !placing ? `#${home.position}` : "—"}</dd>
-                </div>
-              </dl>
-              {placing && (
-                <p>
-                  Juega {home.placement.total} partidas ranked. Tu rango se asigna según tu
-                  precisión y tus resultados, no solo por ganar.
-                </p>
-              )}
+      {module === "ranking" && (
+        <MpLeaderboard onPilot={(id: string) => openPilot({ pilotId: id })} />
+      )}
+      {module === "powerups" && <Powers />}
+      {module === "tienda" && <Store onEquipped={() => void load()} />}
+      {module === "carrera" && home && <Career home={home} onPilot={openPilot} />}
+      {module === "perfil" && home && (
+        <Profile home={home} onIdentity={() => setPicking(true)} onEquipped={() => void load()} />
+      )}
+      {(module === "carrera" || module === "perfil") && !home && !failed && (
+        <p className="mpk-muted">Cargando…</p>
+      )}
+
+      {!module && (
+        <div className="fd-bank-layout mpl-layout">
+          <section className="fd-bank-intro">
+            <p className="fd-eyebrow">
+              {home ? `TEMPORADA ${home.season.label.toUpperCase()}` : "DUELOS EN VIVO"}
+            </p>
+            <h1>Multijugador</h1>
+            <Link className="mpk-lobbycard" to={"/dashboard/multijugador/perfil" as "/dashboard"}>
+              <CardArt id={home?.me.card ?? "horizonte"}>
+                <span className="mpk-sheet-id">
+                  {home && <MpAvatar who={home.me} size={52} ring />}
+                  <strong>{home ? <PlayerName who={home.me} /> : "Cargando…"}</strong>
+                  <span className="mpk-rank">
+                    {home && !placing && <RankEmblem rank={rank} size={44} />}
+                    <span>
+                      {placing ? "En posicionamiento" : rank.label}
+                      <small>
+                        {placing
+                          ? `${home.placement.played} de ${home.placement.total} partidas`
+                          : `${rankFromRp(rp).rr}${rank.top ? " RR" : ` / ${MP_RR_PER_DIVISION} RR`}`}
+                        {home?.position && !placing ? ` · #${home.position}` : ""}
+                      </small>
+                    </span>
+                  </span>
+                </span>
+              </CardArt>
+            </Link>
+            <div className="fd-bank-resume">
+              {home && <TargetPanel home={home} onOpen={(id) => openPilot({ pilotId: id })} />}
               {home && (
-                <div className="mpl-me">
-                  <MpAvatar who={home.me} size={34} />
-                  <span>
-                    <small>Apareces como</small>
-                    <strong>
-                      <PlayerName who={home.me} />
-                    </strong>
-                  </span>
-                  <button type="button" onClick={() => setPicking(true)}>
-                    Cambiar
-                  </button>
+                <div className="fd-panel mpl-daily">
+                  <p className="fd-eyebrow">PRIMERA VICTORIA DEL DÍA</p>
+                  <strong>
+                    {home.daily.available ? `+${home.daily.bonus} RR extra` : "Bono de hoy cobrado"}
+                  </strong>
+                  <p>
+                    {home.daily.available
+                      ? home.daily.days > 0
+                        ? `Llevas ${home.daily.days} ${home.daily.days === 1 ? "día" : "días"} seguidos. Gana hoy una ranked y no pierdas la racha.`
+                        : "Gana una ranked hoy. Si juegas días seguidos, el bono sube hasta +20 RR."
+                      : `Vuelve en ${untilText(home.daily.resetAt - Date.now())}: mañana vale +${dailyBonus(home.daily.days + 1)} RR.`}
+                  </p>
+                  <ol aria-label={`Racha de ${home.daily.days} días`}>
+                    {Array.from({ length: MP_DAILY_CAP + 1 }, (_, i) => (
+                      <li
+                        key={i}
+                        className={
+                          i < home.daily.days
+                            ? "is-on"
+                            : home.daily.available && i === Math.min(home.daily.days, MP_DAILY_CAP)
+                              ? "is-next"
+                              : ""
+                        }
+                      >
+                        +{dailyBonus(i + 1)}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
             </div>
-            {home && (
-              <div className="fd-panel mpl-daily">
-                <p className="fd-eyebrow">PRIMERA VICTORIA DEL DÍA</p>
-                <strong>
-                  {home.daily.available ? `+${home.daily.bonus} RR extra` : "Bono de hoy cobrado"}
-                </strong>
-                <p>
-                  {home.daily.available
-                    ? home.daily.days > 0
-                      ? `Llevas ${home.daily.days} ${home.daily.days === 1 ? "día" : "días"} seguidos. Gana hoy una ranked y no pierdas la racha.`
-                      : "Gana una ranked hoy. Si juegas días seguidos, el bono sube hasta +20 RR."
-                    : `Vuelve en ${untilText(home.daily.resetAt - Date.now())}: mañana vale +${dailyBonus(home.daily.days + 1)} RR.`}
-                </p>
-                <ol aria-label={`Racha de ${home.daily.days} días`}>
-                  {Array.from({ length: MP_DAILY_CAP + 1 }, (_, i) => (
-                    <li
-                      key={i}
-                      className={
-                        i < home.daily.days
-                          ? "is-on"
-                          : home.daily.available && i === Math.min(home.daily.days, MP_DAILY_CAP)
-                            ? "is-next"
-                            : ""
-                      }
-                    >
-                      +{dailyBonus(i + 1)}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-          </div>
-        </section>
+          </section>
 
-        <section className="fd-bank-center" aria-label="Elige tu duelo">
-          <div className="fd-mode-cards" role="group" aria-label="Seleccionar modo">
-            {MODES.map((m, index) => (
-              <button
-                key={m.id}
-                type="button"
-                className={"fd-mode-card" + (mode === m.id ? " is-selected" : "")}
-                aria-pressed={mode === m.id}
-                onClick={() => {
-                  setMode(m.id);
-                  play("ui_select");
-                }}
-                style={{
-                  backgroundImage: `linear-gradient(180deg,rgba(2,7,15,.12),rgba(2,7,15,.96) 68%),url(/flightdeck/${m.photo})`,
-                }}
-              >
-                <span className="fd-mode-number">
-                  <kbd>{index + 1}</kbd>
-                  {m.tag}
-                </span>
-                <span className="fd-mode-copy">
-                  <small className="fd-eyebrow">DUELO</small>
-                  <strong>{m.title}</strong>
-                  <span>{m.text}</span>
-                  <span className="fd-mode-features">
-                    {m.features.map((f) => (
-                      <span key={f}>
-                        <CheckCircle size={14} weight="duotone" />
-                        {f}
-                      </span>
-                    ))}
+          <section className="fd-bank-center" aria-label="Elige tu duelo">
+            <div className="fd-mode-cards" role="group" aria-label="Seleccionar modo">
+              {MODES.map((m, index) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={"fd-mode-card" + (mode === m.id ? " is-selected" : "")}
+                  aria-pressed={mode === m.id}
+                  onClick={() => {
+                    setMode(m.id);
+                    play("ui_select");
+                  }}
+                  style={{
+                    backgroundImage: `linear-gradient(180deg,rgba(2,7,15,.12),rgba(2,7,15,.96) 68%),url(/flightdeck/${m.photo})`,
+                  }}
+                >
+                  <span className="fd-mode-number">
+                    <kbd>{index + 1}</kbd>
+                    {m.tag}
                   </span>
-                </span>
-              </button>
-            ))}
-          </div>
+                  <span className="fd-mode-copy">
+                    <small className="fd-eyebrow">DUELO</small>
+                    <strong>{m.title}</strong>
+                    <span>{m.text}</span>
+                    <span className="fd-mode-features">
+                      {m.features.map((f) => (
+                        <span key={f}>
+                          <CheckCircle size={14} weight="duotone" />
+                          {f}
+                        </span>
+                      ))}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
 
-          {mode === "quiz" ? (
-            <div className="fd-panel mpl-config">
-              <div>
-                <p className="fd-eyebrow">BANCO</p>
-                <div className="mpl-seg">
-                  {MP_BANKS.map((b) => (
+            {mode === "quiz" ? (
+              <div className="fd-panel mpl-config">
+                <div>
+                  <p className="fd-eyebrow">BANCO</p>
+                  <div className="mpl-seg">
+                    {MP_BANKS.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        aria-pressed={bank === b.id}
+                        title={b.detail}
+                        onClick={() => {
+                          setBank(b.id);
+                          setTopic(null);
+                          play("ui_click");
+                        }}
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="fd-eyebrow">PREGUNTAS · {sizeDef?.detail}</p>
+                  <div className="mpl-seg">
+                    {sizes.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-pressed={topicSize === s.id}
+                        title={s.detail}
+                        onClick={() => {
+                          setSize(s.id);
+                          play("ui_click");
+                        }}
+                      >
+                        {s.id === "full" ? `Todas · ${bankDef.full}` : s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="fd-eyebrow">CUESTIONARIO</p>
+                  <div className="mpl-topics">
                     <button
-                      key={b.id}
                       type="button"
-                      aria-pressed={bank === b.id}
-                      title={b.detail}
+                      aria-pressed={activeTopic === null}
                       onClick={() => {
-                        setBank(b.id);
                         setTopic(null);
                         play("ui_click");
                       }}
                     >
-                      {b.label}
+                      Todo {bankDef.label}
                     </button>
-                  ))}
+                    {topics.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={activeTopic === t.id}
+                        onClick={() => {
+                          setTopic(t.id);
+                          play("ui_click");
+                        }}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-              <div>
-                <p className="fd-eyebrow">PREGUNTAS · {sizeDef?.detail}</p>
-                <div className="mpl-seg">
-                  {sizes.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={topicSize === s.id}
-                      title={s.detail}
-                      onClick={() => {
-                        setSize(s.id);
-                        play("ui_click");
-                      }}
-                    >
-                      {s.id === "full" ? `Todas · ${bankDef.full}` : s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <p className="fd-eyebrow">CUESTIONARIO</p>
-                <div className="mpl-topics">
-                  <button
-                    type="button"
-                    aria-pressed={activeTopic === null}
-                    onClick={() => {
-                      setTopic(null);
-                      play("ui_click");
-                    }}
-                  >
-                    Todo {bankDef.label}
-                  </button>
-                  {topics.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={activeTopic === t.id}
-                      onClick={() => {
-                        setTopic(t.id);
-                        play("ui_click");
-                      }}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="fd-panel mpl-config">
-              <p className="mpl-config-note">
-                El ejercicio se sortea al emparejar y el nivel se ajusta a tu rango. Los dos juegan
-                la misma semilla.
-              </p>
-            </div>
-          )}
-        </section>
-
-        <aside className="fd-bank-log">
-          <section className="fd-panel mpl-history">
-            <p className="fd-eyebrow">BITÁCORA DE DUELOS</p>
-            {(home?.history ?? []).slice(0, 4).map((h) => (
-              <div className="fd-log-summary" key={h.id} data-outcome={h.outcome}>
+            ) : mode === "aon" ? (
+              <div className="fd-panel mpl-config">
                 <div>
-                  <strong>
-                    {h.outcome === "win" ? "Victoria" : h.outcome === "loss" ? "Derrota" : "Empate"}{" "}
-                    {h.mine}–{h.theirs}
-                  </strong>
-                  <small>
-                    vs {h.opp} · {ago(h.at)}
-                  </small>
-                  <small>{queueDef(h.queue)?.title ?? h.queue}</small>
+                  <p className="fd-eyebrow">EJERCICIO · NIVEL {level}</p>
+                  <div className="mpk-exercises">
+                    <button
+                      type="button"
+                      aria-pressed={exercise === null}
+                      onClick={() => {
+                        setExercise(null);
+                        play("ui_click");
+                      }}
+                    >
+                      <strong>Al azar</strong>
+                      <small>Se sortea al encontrar rival</small>
+                    </button>
+                    {MP_AON_EXERCISES.map((x) => (
+                      <button
+                        key={x.id}
+                        type="button"
+                        aria-pressed={exercise === x.id}
+                        onClick={() => {
+                          setExercise(x.id);
+                          play("ui_click");
+                        }}
+                      >
+                        <strong>{x.label}</strong>
+                        <small>{x.skill}</small>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <span>{h.ranked ? `${h.dRr > 0 ? "+" : ""}${h.dRr}` : "—"}</span>
+                <p className="mpl-config-note">
+                  Todos los ejercicios se juegan en nivel 2. Desde Diamante suben a nivel 3.
+                </p>
               </div>
-            ))}
-            {(!home || home.history.length === 0) && (
-              <p>Aún no tienes partidas. La primera define tu punto de partida.</p>
+            ) : (
+              <div className="fd-panel mpl-config">
+                <p className="mpl-config-note">
+                  Te emparejamos con cualquiera que esté buscando partida, sin importar qué haya
+                  elegido. Si no hay nadie, sorteamos entre los cuestionarios de CIAAC, Línea Aérea
+                  e Inglés (10, 20 o 30 preguntas) y los 10 ejercicios AON.
+                </p>
+              </div>
             )}
           </section>
-          <div className="mpl-launch">
-            <LaunchButton
-              onClick={search}
-              disabled={!home || !!pending}
-              subtitle={`${
-                rankedQueue(queue)
-                  ? mode === "quiz"
-                    ? `RANKED · RR ×${mpStake(queue)}`
-                    : "RANKED"
-                  : "AMISTOSO · SIN RR"
-              } · ${def?.kind === "quiz" ? `${def.total} PREGUNTAS` : "EJERCICIO AL AZAR"}`}
-            >
-              Buscar rival
-            </LaunchButton>
-            {notice && <p className="mpl-alert is-bad">{notice}</p>}
-            {home && home.dailyLimit !== null && (
-              <p className="mpl-alert">
-                Plan Básica: {Math.min(home.duelsToday, home.dailyLimit)} de {home.dailyLimit}{" "}
-                duelos de hoy.{" "}
-                <button type="button" onClick={() => setUpgrade(true)}>
-                  Duelos sin límite con Pro
-                </button>
-              </p>
-            )}
-          </div>
-          <section className="fd-panel mpl-friends">
-            <p className="fd-eyebrow">CON AMIGOS · AMISTOSO</p>
-            <button
-              type="button"
-              className="cx-btn"
-              onClick={() => void createRoom()}
-              disabled={busy || !home || !!pending}
-            >
-              Duelo 1 vs 1
-            </button>
-            <button
-              type="button"
-              className="cx-btn"
-              onClick={() => void createRoyale()}
-              disabled={busy || !home || !!pending || mode !== "quiz"}
-              title={
-                mode === "quiz"
-                  ? "Sala de 2 a 5 pilotos: 3 vidas, último en pie gana"
-                  : "El Battle Royale se juega con cuestionarios"
-              }
-            >
-              Battle Royale · 2 a 5
-            </button>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void joinRoom();
-              }}
-            >
-              <input
-                value={code}
-                onChange={(e) =>
-                  setCode(
-                    e.target.value
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, "")
-                      .slice(0, 6),
-                  )
-                }
-                placeholder="CÓDIGO"
-                aria-label="Código de sala"
-                autoComplete="off"
-                spellCheck={false}
-                inputMode="text"
-              />
-              <button type="submit" disabled={busy || code.length < 6}>
-                Unirme
-              </button>
-            </form>
-          </section>
-        </aside>
-      </div>
 
-      <div className="mpl-lower">
-        <section>
-          <p className="fd-eyebrow">
-            RANGOS{home ? ` · TEMPORADA ${home.season.label.toUpperCase()}` : ""}
-          </p>
-          <ol className="mpl-tiers" aria-label="Rangos">
-            {MP_TIERS.map((t, i) => (
-              <li
-                key={t.id}
-                className={i === tierIndex ? "is-current" : i < tierIndex ? "is-past" : ""}
-              >
-                <RankEmblem
-                  rp={i * 300 + (i === 5 ? 0 : 200)}
-                  size={44}
-                  animated={i === tierIndex}
-                />
-                <span>{t.label}</span>
-              </li>
-            ))}
-          </ol>
-          {home && (
-            <p className="mpl-season">
-              La temporada {daysLeft(home.season.endsAt)}. Al cerrar, tu RR baja 35% y arrancas de
-              nuevo.
-              {home.last && ` La pasada cerraste con pico en ${rankFromRp(home.last.rp).label}.`}
-            </p>
-          )}
-          <p className="fd-eyebrow">POWERUPS · RACHA DE ACIERTOS SEGUIDOS</p>
-          <ol className="mpl-powers">
-            {MP_POWER_LADDER.map((id) => {
-              const p = MP_POWERS[id];
-              const Glyph = POWER_ICON[id];
-              return (
-                <li key={id}>
-                  <b>{p.streak}</b>
-                  <Glyph size={20} weight="duotone" />
+          <aside className="fd-bank-log">
+            <section className="fd-panel mpl-history">
+              <p className="fd-eyebrow">BITÁCORA DE DUELOS</p>
+              {(home?.history ?? []).slice(0, 3).map((h) => (
+                <button
+                  type="button"
+                  className="fd-log-summary"
+                  key={h.id}
+                  data-outcome={h.outcome}
+                  disabled={h.opp.endsWith("pilotos")}
+                  onClick={() => openPilot({ matchId: h.id })}
+                >
                   <span>
-                    <strong>{p.label}</strong>
-                    <small>{p.detail}</small>
+                    <strong>
+                      {OUTCOME[h.outcome]} {h.mine}–{h.theirs}
+                    </strong>
+                    <small>
+                      vs {h.opp} · {ago(h.at)}
+                    </small>
+                    <small>{queueDef(h.queue)?.title ?? h.queue}</small>
                   </span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-        <MpLeaderboard compact />
-      </div>
+                  <span>{h.ranked ? signed(h.dRr) : "—"}</span>
+                </button>
+              ))}
+              {(!home || home.history.length === 0) && (
+                <p>Aún no tienes partidas. La primera define tu punto de partida.</p>
+              )}
+              {!!home?.history.length && (
+                <Link className="mpk-all" to={"/dashboard/multijugador/carrera" as "/dashboard"}>
+                  Ver toda mi bitácora
+                </Link>
+              )}
+            </section>
+            <div className="mpl-launch">
+              <LaunchButton
+                onClick={search}
+                disabled={!home || !!pending}
+                subtitle={
+                  mode === "quick"
+                    ? "RANKED · CUALQUIER MODO"
+                    : mode === "aon"
+                      ? `RANKED · ${exercise ? def?.title.toUpperCase() : "EJERCICIO AL AZAR"}`
+                      : rankedQueue(queue)
+                        ? `RANKED · RR ×${mpStake(queue)} · ${def?.total} PREGUNTAS`
+                        : `AMISTOSO · SIN RR · ${def?.total} PREGUNTAS`
+                }
+              >
+                Buscar rival
+              </LaunchButton>
+              {notice && <p className="mpl-alert is-bad">{notice}</p>}
+              {home && home.dailyLimit !== null && (
+                <p className="mpl-alert">
+                  Plan Básica: {Math.min(home.duelsToday, home.dailyLimit)} de {home.dailyLimit}{" "}
+                  duelos de hoy.{" "}
+                  <button type="button" onClick={() => setUpgrade(true)}>
+                    Duelos sin límite con Pro
+                  </button>
+                </p>
+              )}
+            </div>
+            <section className="fd-panel mpl-friends">
+              <p className="fd-eyebrow">CON AMIGOS · AMISTOSO</p>
+              <button
+                type="button"
+                className="cx-btn"
+                onClick={() => void createRoom()}
+                disabled={busy || !home || !!pending}
+              >
+                Duelo 1 vs 1
+              </button>
+              <button
+                type="button"
+                className="cx-btn"
+                onClick={() => void createRoyale()}
+                disabled={busy || !home || !!pending || mode === "aon"}
+                title={
+                  mode !== "aon"
+                    ? "Sala de 2 a 5 pilotos: 3 vidas, último en pie gana"
+                    : "El Battle Royale se juega con cuestionarios"
+                }
+              >
+                Battle Royale · 2 a 5
+              </button>
+              <small className="mpk-muted">
+                {mode === "quick"
+                  ? `El duelo se sortea; el Battle Royale usa ${bankDef.label}, 30 preguntas.`
+                  : mode === "aon"
+                    ? "El Battle Royale se juega con Cuestionarios."
+                    : `Se juega ${def?.title}, ${def?.total} preguntas.`}
+              </small>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void joinRoom();
+                }}
+              >
+                <input
+                  value={code}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, "")
+                        .slice(0, 6),
+                    )
+                  }
+                  placeholder="CÓDIGO"
+                  aria-label="Código de sala"
+                  autoComplete="off"
+                  spellCheck={false}
+                  inputMode="text"
+                />
+                <button type="submit" disabled={busy || code.length < 6}>
+                  Unirme
+                </button>
+              </form>
+            </section>
+          </aside>
+        </div>
+      )}
 
+      {screen.t === "joining" && (
+        <Connecting
+          code={screen.code}
+          onCancel={() => {
+            joining.current++;
+            play("ui_back");
+            setScreen({ t: "lobby" });
+          }}
+        />
+      )}
+      {screen.t === "opening" && <Connecting />}
+      {target && home && screen.t === "lobby" && (
+        <PilotSheet
+          target={target}
+          home={home}
+          fp={points.data?.total ?? 0}
+          onClose={closeSheet}
+          onPinned={() => void load()}
+        />
+      )}
       {screen.t === "search" && home && (
         <Matchmaking
           queue={screen.queue}
@@ -699,7 +756,11 @@ function MultijugadorPage() {
           onExit={back}
           onAgain={(q, ranked) => {
             void load();
-            if (ranked) setScreen({ t: "search", queue: q });
+            if (ranked)
+              setScreen({
+                t: "search",
+                queue: wanted.current === MP_QUICK_QUEUE ? MP_QUICK_QUEUE : q,
+              });
             else setScreen({ t: "lobby" });
           }}
         />

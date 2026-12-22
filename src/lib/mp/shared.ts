@@ -167,13 +167,35 @@ export function mpStake(key: string): number {
 export const MP_REAL_SEARCH_MS = 30000;
 
 export const MP_AON_QUEUE = "aon";
+export const MP_QUICK_QUEUE = "quick";
+
+export const MP_AON_EXERCISES: { id: string; label: string; skill: string }[] = [
+  { id: "calculos", label: "Cálculos", skill: "Conversiones y porcentajes" },
+  { id: "conteo", label: "Conteo en movimiento", skill: "Atención visual" },
+  { id: "figuras", label: "Coincidencia de figuras", skill: "Velocidad de reacción" },
+  { id: "flechas", label: "Dirección con flechas", skill: "Orientación direccional" },
+  { id: "instrumentos", label: "Instrumentos y posición", skill: "Orientación espacial" },
+  { id: "multitarea", label: "Multitarea", skill: "Atención dividida" },
+  { id: "tunel", label: "Túnel 3D", skill: "Coordinación mano-ojo" },
+  { id: "memoria", label: "Memoria y simetría", skill: "Memoria espacial" },
+  { id: "sudoku", label: "Sudoku de figuras", skill: "Razonamiento deductivo" },
+  { id: "razonamiento", label: "Razonamiento", skill: "Razonamiento inductivo" },
+];
+
+export function aonQueueKey(exercise: string | null): string {
+  return exercise ? `${MP_AON_QUEUE}:${exercise}` : MP_AON_QUEUE;
+}
+
+export function aonLevel(tierIndex: number): number {
+  return tierIndex >= 4 ? 3 : 2;
+}
 
 export function quizQueueKey(bank: MpBank, size: MpSize, topic?: string | null): string {
   return topic && size !== "full" ? `quiz:${bank}:${size}:${topic}` : `quiz:${bank}:${size}`;
 }
 
 export const MP_QUEUE_RE =
-  /^(aon|quiz:(ciaac|linea|ingles):(10|20|30|50|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
+  /^(quick|aon(:[a-z]{4,16})?|quiz:(ciaac|linea|ingles):(10|20|30|50|100|full)(:[A-Za-z0-9_-]{2,32})?)$/;
 
 export const MP_ROYALE_RE =
   /^royale:(ciaac|linea|ingles):(10|20|30|50|100)(:[A-Za-z0-9_-]{2,32})?$/;
@@ -202,13 +224,28 @@ export function rankedQueue(key: string): boolean {
 }
 
 export function queueDef(key: string): MpQueueDef | null {
-  if (key === MP_AON_QUEUE) {
+  if (key === MP_QUICK_QUEUE) {
+    return {
+      key,
+      kind: "quiz",
+      total: 0,
+      title: "Partida Rápida",
+      detail: "Cualquier cuestionario o ejercicio AON, contra quien esté buscando partida",
+    };
+  }
+  if (key === MP_AON_QUEUE || key.startsWith(`${MP_AON_QUEUE}:`)) {
+    const id = key.slice(MP_AON_QUEUE.length + 1);
+    const ex = id ? MP_AON_EXERCISES.find((e) => e.id === id) : undefined;
+    if (id && !ex) return null;
     return {
       key,
       kind: "score",
+      topic: ex?.id,
       total: 0,
-      title: "AON",
-      detail: "Ejercicio al azar · mejor puntuación gana",
+      title: ex ? `AON · ${ex.label}` : "AON",
+      detail: ex
+        ? `${ex.skill} · mejor puntuación gana`
+        : "Ejercicio al azar · mejor puntuación gana",
     };
   }
   if (isRoyale(key)) {
@@ -438,14 +475,23 @@ export interface MpSeason {
   endsAt: number;
 }
 
+const FIRST_SEASON_END = "2027-04-01";
+
 export function seasonOf(day: string): MpSeason {
+  if (day < FIRST_SEASON_END)
+    return {
+      id: "2026-12",
+      label: "1 · Enero–Marzo 2027",
+      endsAt: Date.parse(`${FIRST_SEASON_END}T00:00:00-06:00`),
+    };
   const y = Number(day.slice(0, 4));
-  const m = Number(day.slice(5, 7));
-  const ny = m === 12 ? y + 1 : y;
-  const nm = m === 12 ? 1 : m + 1;
+  const q = Math.floor((Number(day.slice(5, 7)) - 1) / 3);
+  const last = q * 3 + 3;
+  const ny = q === 3 ? y + 1 : y;
+  const nm = q === 3 ? 1 : last + 1;
   return {
-    id: day.slice(0, 7),
-    label: `${MONTHS[m - 1] ?? ""} ${y}`,
+    id: `${y}-${String(last).padStart(2, "0")}`,
+    label: `${(y - 2027) * 4 + q + 1} · ${MONTHS[last - 3]}–${MONTHS[last - 1]} ${y}`,
     endsAt: Date.parse(`${ny}-${String(nm).padStart(2, "0")}-01T00:00:00-06:00`),
   };
 }
@@ -467,6 +513,34 @@ export interface MpIdentity {
   avatarUrl: string | null;
   rp: number;
   placed: boolean;
+  card: string;
+}
+
+export const MP_FP_BY_SIZE: Record<MpSize, number> = {
+  "10": 5,
+  "20": 10,
+  "30": 15,
+  "50": 25,
+  "100": 30,
+  full: 0,
+};
+export const MP_FP_AON = 10;
+export const MP_FP_WIN = 10;
+export const MP_FP_DRAW = 5;
+export const MP_FP_DAILY = 12;
+
+export function rankedFp(
+  key: string,
+  outcome: "win" | "loss" | "draw",
+  share: number,
+  quit: boolean,
+): number {
+  if (quit || !rankedQueue(key)) return 0;
+  const def = queueDef(key);
+  if (!def) return 0;
+  const base = def.kind === "score" ? MP_FP_AON : MP_FP_BY_SIZE[def.size ?? "10"];
+  const extra = outcome === "win" ? MP_FP_WIN : outcome === "draw" ? MP_FP_DRAW : 0;
+  return Math.round((base + extra) * Math.max(0, Math.min(1, share)));
 }
 
 export interface MpQuestion {
@@ -587,6 +661,7 @@ export interface MpResult {
   rpAfter: number;
   dRr: number;
   bonus: number;
+  fp: number;
   placement: { played: number; total: number } | null;
   royale?: { place: number; standings: MpRoyaleStanding[] } | null;
 }
@@ -666,6 +741,70 @@ export interface MpHistoryRow {
   theirs: string;
 }
 
+export interface MpCareerMatch extends MpHistoryRow {
+  title: string;
+  reason: MpResult["reason"];
+  fp: number;
+  rpAfter: number;
+  rival: MpIdentity | null;
+  me: MpResultSide;
+  them: MpResultSide;
+  kind: MpKind;
+  place: number | null;
+  total: number;
+}
+
+export interface MpCareer {
+  matches: MpCareerMatch[];
+  peakRp: number;
+  seasons: { label: string; rp: number; games: number; wins: number }[];
+}
+
+export interface MpPilotMatch {
+  id: string;
+  title: string;
+  outcome: "win" | "loss" | "draw";
+  mine: string;
+  theirs: string;
+  dRr: number;
+  at: string;
+}
+
+export interface MpPilot {
+  id: string | null;
+  who: MpIdentity;
+  me: boolean;
+  pinned: boolean;
+  position: number | null;
+  peakRp: number;
+  games: number;
+  wins: number;
+  losses: number;
+  streak: number;
+  fp: number;
+  days: number;
+  logros: number;
+  today: number;
+  vs: { wins: number; losses: number; draws: number };
+  matches: MpPilotMatch[];
+}
+
+export interface MpStoreCard {
+  id: string;
+  price: number;
+  owned: boolean;
+}
+
+export interface MpStore {
+  earned: number;
+  balance: number;
+  equipped: string;
+  owned: string[];
+  featured: MpStoreCard & { full: number; endsAt: number };
+  daily: MpStoreCard[];
+  dailyEndsAt: number;
+}
+
 export interface MpAdminMatch extends MpHistoryRow {
   simulated: boolean;
   reason: string;
@@ -708,6 +847,7 @@ export interface MpHome {
   daily: { available: boolean; bonus: number; days: number; resetAt: number };
   placement: { played: number; total: number };
   last: { label: string; rp: number } | null;
+  target: MpPilot | null;
 }
 
 export interface MpLeaderRow {
@@ -717,6 +857,7 @@ export interface MpLeaderRow {
   callsign: string;
   anonimo: boolean;
   avatarUrl: string | null;
+  card: string;
   esYo: boolean;
   rp: number;
   games: number;

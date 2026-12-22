@@ -14,6 +14,7 @@ const esbuild = process.env.FP_TEST_ESBUILD
         export * from "@/lib/mp/rating";
         export * from "@/lib/mp/duel";
         export * from "@/lib/mp/bot";
+        export * from "@/lib/mp/cards";
         export * from "@/lib/mp/royale";
       `,
       resolveDir: root,
@@ -601,8 +602,24 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(m.nextDays("2026-12-18", 9, "2026-12-21"), 1);
   assert.equal(m.dayBefore("2027-01-01"), "2026-12-31");
   assert.equal(m.seasonOf("2026-12-21").id, "2026-12");
-  assert.equal(m.seasonOf("2026-12-21").label, "Diciembre 2026");
-  assert.equal(m.seasonOf("2026-12-21").endsAt, Date.parse("2027-01-01T06:00:00Z"));
+  assert.equal(m.seasonOf("2026-12-21").label, "1 · Enero–Marzo 2027");
+  assert.equal(m.seasonOf("2026-12-21").endsAt, Date.parse("2027-04-01T06:00:00Z"));
+  assert.equal(m.seasonOf("2027-03-31").id, "2026-12");
+  assert.equal(m.seasonOf("2027-04-01").id, "2027-06");
+  assert.equal(m.seasonOf("2027-04-01").label, "2 · Abril–Junio 2027");
+  assert.equal(m.seasonOf("2027-12-31").endsAt, Date.parse("2028-01-01T06:00:00Z"));
+  assert.equal(m.seasonOf("2028-01-01").id, "2028-03");
+  assert.equal(m.seasonLabel("2027-06"), "2 · Abril–Junio 2027");
+  assert.equal(m.queueDef("aon:tunel").title, "AON · Túnel 3D");
+  assert.equal(m.queueDef("aon:nada"), null);
+  assert.equal(m.aonLevel(3), 2);
+  assert.equal(m.aonLevel(4), 3);
+  assert.equal(m.rankedFp("quiz:ciaac:30", "win", 1, false), 25);
+  assert.equal(m.rankedFp("quiz:ciaac:30", "loss", 1, false), 15);
+  assert.equal(m.rankedFp("quiz:ciaac:30", "win", 1, true), 0);
+  assert.equal(m.rankedFp("quiz:ciaac:full", "win", 1, false), 0);
+  assert.equal(m.MP_CARDS.length, 30);
+  assert.equal(m.dailyCards("u", "2026-12-22", new Set()).length, 4);
   assert.equal(m.answer(p, 3, true, t + 100, total).accepted, false);
 
   const q = m.newDuelPlayer(T0);

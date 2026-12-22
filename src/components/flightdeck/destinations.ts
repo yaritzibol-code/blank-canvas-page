@@ -19,6 +19,10 @@ import {
   UsersThree,
   Wallet,
   type Icon,
+  ClockCounterClockwise,
+  IdentificationCard,
+  Lightning,
+  Storefront,
 } from "@phosphor-icons/react";
 
 export type Section = { label: string; path: string; description: string; icon: Icon };
@@ -197,10 +201,40 @@ export const DESTINATIONS: Destination[] = [
     icon: Sword,
     sections: [
       {
-        label: "Arena",
+        label: "Jugar",
         path: "/dashboard/multijugador",
-        description: "Ranked, powerups y duelos con amigos",
+        description: "Ranked, partida rápida y duelos con amigos",
         icon: Sword,
+      },
+      {
+        label: "Carrera",
+        path: "/dashboard/multijugador/carrera",
+        description: "Tu bitácora de duelos completa",
+        icon: ClockCounterClockwise,
+      },
+      {
+        label: "Ranking",
+        path: "/dashboard/multijugador/ranking",
+        description: "La clasificación de la temporada",
+        icon: Trophy,
+      },
+      {
+        label: "Tienda",
+        path: "/dashboard/multijugador/tienda",
+        description: "Calling cards por FlightPoints",
+        icon: Storefront,
+      },
+      {
+        label: "Perfil",
+        path: "/dashboard/multijugador/perfil",
+        description: "Tu rango y tus calling cards",
+        icon: IdentificationCard,
+      },
+      {
+        label: "Powerups",
+        path: "/dashboard/multijugador/powerups",
+        description: "Qué hace cada uno y con qué racha llega",
+        icon: Lightning,
       },
     ],
   },
