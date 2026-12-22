@@ -25,6 +25,8 @@ import {
   type DossierView,
   type StudentDossier,
 } from "@/lib/admin/dossier";
+import { EXAMEN_TOTAL, type SeccionExamen } from "@/modules/rtari/examen-formato";
+import { carpetaItems, numeroDeItem } from "@/modules/rtari/rutas";
 
 type Res<T> = T | { error: string };
 
@@ -191,5 +193,77 @@ export const adminStudentDossier = createServerFn({ method: "POST" })
       // Yaris se pagina aparte con `adminYarisLogs` (puede ser mucho texto).
       yaris: [],
       errors,
+    };
+  });
+
+export interface AdminExamenItem {
+  n: number;
+  seccion: SeccionExamen | null;
+  consigna: string;
+  oyo: string | null;
+  estimuloUrl: string | null;
+  imagen: string | null;
+  tarjeta: string[];
+  respuestaUrl: string | null;
+}
+
+export const adminRtariExamen = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; sessionId: string; itemIds?: string[] }) => {
+    if (!UUID.test(data?.userId ?? "")) throw new Error("userId inválido.");
+    if (!UUID.test(data?.sessionId ?? "")) throw new Error("sessionId inválido.");
+    const itemIds = Array.isArray(data.itemIds)
+      ? data.itemIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, EXAMEN_TOTAL)
+      : [];
+    return { userId: data.userId, sessionId: data.sessionId, itemIds };
+  })
+  .handler(async ({ data, context }): Promise<Res<{ items: AdminExamenItem[] }>> => {
+    const guard = await assertAdmin(context.supabase);
+    if (guard) return { error: guard };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { cargarBancoExamen } = await import("@/lib/rtari-examen.server");
+    const { armarExamen } = await import("@/modules/rtari/examen");
+    const bucket = supabaseAdmin.storage.from("rtari-audio");
+    const carpeta = carpetaItems(data.userId, data.sessionId);
+    const [archivos, banco] = await Promise.all([
+      bucket.list(carpeta, { limit: 100 }),
+      data.itemIds.length === EXAMEN_TOTAL ? cargarBancoExamen() : null,
+    ]);
+    if (archivos.error) return { error: `Audio del examen: ${archivos.error.message}` };
+    const rutas = new Map<number, string>();
+    for (const f of archivos.data ?? []) {
+      const n = numeroDeItem(f.name);
+      if (n !== null) rutas.set(n, `${carpeta}/${f.name}`);
+    }
+    const firmadas = new Map<string, string>();
+    if (rutas.size > 0) {
+      const { data: urls, error } = await bucket.createSignedUrls([...rutas.values()], 60 * 60);
+      if (error) return { error: `Audio del examen: ${error.message}` };
+      for (const u of urls ?? []) if (u.path && u.signedUrl) firmadas.set(u.path, u.signedUrl);
+    }
+    const armados = banco ? armarExamen(data.itemIds, banco) : null;
+    const numeros = armados
+      ? armados.map((x) => x.publico.n)
+      : [...rutas.keys()].sort((a, b) => a - b);
+    return {
+      items: numeros.map((n) => {
+        const x = armados?.[n - 1];
+        return {
+          n,
+          seccion: x?.publico.seccion ?? null,
+          consigna: x?.clave.tarea ?? "",
+          oyo: x?.clave.oiste ?? null,
+          estimuloUrl: x?.publico.radio?.audio ?? null,
+          imagen: x?.publico.imagen ?? null,
+          tarjeta: x
+            ? [
+                ...(x.publico.indicativo ? [x.publico.indicativo] : []),
+                ...(x.publico.tarjeta ?? []),
+                ...(x.publico.datos ?? []),
+              ]
+            : [],
+          respuestaUrl: firmadas.get(rutas.get(n) ?? "") ?? null,
+        };
+      }),
     };
   });

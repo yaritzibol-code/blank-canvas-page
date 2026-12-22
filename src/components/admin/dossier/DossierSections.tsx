@@ -571,7 +571,7 @@ function RtariVoiceKpis({ userId }: { userId: string }) {
           compact
           icon="audio"
           tone="gold"
-          label="Entrevistas grabadas"
+          label="Prácticas grabadas"
           value={rows.length}
           hint="Todo el historial"
         />
@@ -586,7 +586,7 @@ function RtariVoiceKpis({ userId }: { userId: string }) {
           compact
           icon="stats"
           tone="neutral"
-          label="Costo real de voz"
+          label="Costo de voz (entrevistas)"
           value={costo > 0 ? `US$${costo.toFixed(2)}` : "—"}
           hint={costo > 0 ? undefined : "Sin registro"}
         />

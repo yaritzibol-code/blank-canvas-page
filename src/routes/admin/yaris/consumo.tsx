@@ -260,18 +260,18 @@ function ConsumoIaPage() {
                 label="RTARI · minutos (30 días)"
                 value={dash(!!rtari, () => rtari!.minutos.toLocaleString("es-MX"))}
                 hint={
-                  rtari ? `${rtari.sesiones} entrevistas · ${rtari.con_audio} con audio` : undefined
+                  rtari ? `${rtari.sesiones} prácticas · ${rtari.con_audio} con audio` : undefined
                 }
               />
               <KpiTile
                 compact
                 icon="audio"
                 tone="warning"
-                label="RTARI · costo de voz"
+                label="RTARI · costo de IA"
                 value={dash(!!rtari, () => fmtMxn(rtari!.costo_real_usd * USD_MXN))}
                 hint={
                   rtari
-                    ? `${fmtUsd(rtari.costo_real_usd)} real · ${rtari.llamadas} sesiones cobradas`
+                    ? `${fmtUsd(rtari.costo_real_usd)} real, voz y calificación · ${rtari.llamadas} registros`
                     : undefined
                 }
               />

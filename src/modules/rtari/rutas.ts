@@ -21,3 +21,12 @@ export function rutaItem(
 ): string {
   return `${userId}/${sessionId}/${String(n).padStart(2, "0")}.${ext}`;
 }
+
+export function carpetaItems(userId: string, sessionId: string): string {
+  return `${userId}/${sessionId}`;
+}
+
+export function numeroDeItem(archivo: string): number | null {
+  const m = /^(\d{2})\.(webm|mp4)$/.exec(archivo);
+  return m ? Number(m[1]) : null;
+}

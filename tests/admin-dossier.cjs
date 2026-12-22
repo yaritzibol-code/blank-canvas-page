@@ -308,6 +308,31 @@ const esbuild = process.env.FP_TEST_ESBUILD
         debrief: null,
         nivelGlobal: 3,
       },
+      {
+        id: "ex1",
+        serverSessionId: "srvEx",
+        userId: U,
+        date: iso(70),
+        durationSec: 480,
+        nivel: "exigente",
+        voice: "marin",
+        modo: "examen",
+        questionIds: [],
+        turns: [],
+        clips: [
+          { n: 1, ext: "webm", seg: 20, voz: true },
+          { n: 2, ext: "webm", seg: 4, voz: false },
+        ],
+        debrief: {
+          version: 2,
+          niveles: {},
+          noEvaluable: { motivo: "muestra", mensaje: "x" },
+          items: [
+            { n: 1, transcripcion: "the hydraulic failure", cumplio: "si", logrado: [], falto: [] },
+          ],
+        },
+        nivelGlobal: null,
+      },
     ],
     recordings: [
       {
@@ -376,7 +401,20 @@ const esbuild = process.env.FP_TEST_ESBUILD
   assert.equal(kinds.paginas, 2);
   assert.equal(kinds.quiz, 1);
   assert.equal(kinds.otros, 1, "el log genérico solo aporta lo que no tiene colección propia");
-  assert.equal(kinds.rtari, 2, "entrevista + grabación huérfana");
+  assert.equal(kinds.rtari, 3, "entrevista + examen + grabación huérfana");
+  const examen = tl.find((e) => e.id === "rtari-ex1");
+  assert.equal(examen.title, "RTARI · examen de práctica");
+  assert.equal(examen.group, "rtari:examen");
+  assert.ok(
+    examen.subtitle.startsWith("1 respuesta del estudiante"),
+    "sólo cuentan las que tienen voz",
+  );
+  assert.ok(examen.subtitle.endsWith("no evaluable"));
+  assert.deepEqual(
+    m.filterTimeline(tl, { q: "hydraulic" }).map((e) => e.id),
+    ["rtari-ex1"],
+    "se busca en lo que contestó",
+  );
   const q = tl.find((e) => e.kind === "quiz");
   assert.equal(q.title, "Cuestionario · Meteorología");
   assert.equal(q.groupLabel, "Meteorología");
