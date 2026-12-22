@@ -1,0 +1,137 @@
+.ftr-bar {
+  position: relative;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 48px;
+  padding: 6px 20px;
+  background: linear-gradient(90deg, #b98f3f, #e3c98a 45%, #c7a052);
+  color: #081a35;
+  font-family: Manrope, sans-serif;
+}
+.ftr-bar-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.ftr-clock {
+  display: inline-flex;
+  gap: 6px;
+}
+.ftr-clock > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 50px;
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #081a35;
+  color: #fff;
+}
+.ftr-clock b {
+  font: 700 15px/1 "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.ftr-clock small {
+  font-size: 11px;
+  color: #e3c98a;
+}
+.ftr-bar button {
+  min-height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 5px;
+  background: #081a35;
+  color: #fff;
+  font: 700 13px Manrope, sans-serif;
+  cursor: pointer;
+}
+.ftr-bar button:hover {
+  background: #163d70;
+}
+.ftr-bar button:focus-visible,
+.ftr-card button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.ftr-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9980;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(2, 7, 15, 0.82);
+  backdrop-filter: blur(6px);
+  font-family: Manrope, sans-serif;
+}
+.ftr-card {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 34px 28px 28px;
+  border: 1px solid rgba(227, 201, 138, 0.4);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #0a1f40, #050f22);
+  color: #fff;
+  text-align: center;
+}
+.ftr-eyebrow {
+  margin: 0;
+  color: #e3c98a;
+  font: 700 12px "JetBrains Mono", monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ftr-card h2 {
+  margin: 12px 0;
+  color: #fff;
+  font: 400 clamp(32px, 8vw, 40px)/1.08 "Instrument Serif", serif;
+}
+.ftr-card p:not(.ftr-eyebrow) {
+  margin: 0 0 24px;
+  color: #c8d4e6;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.ftr-cta {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #c7a052, #e3c98a);
+  color: #081a35;
+  font: 800 15px Manrope, sans-serif;
+  cursor: pointer;
+}
+.ftr-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #c8d4e6;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .ftr-bar {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 8px 12px;
+  }
+  .ftr-bar-text {
+    width: 100%;
+    justify-content: center;
+  }
+  .ftr-bar button {
+    min-height: 40px;
+  }
+}

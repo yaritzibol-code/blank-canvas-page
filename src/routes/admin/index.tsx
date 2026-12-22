@@ -47,7 +47,7 @@ import {
 } from "@/lib/admin/admin-presentation";
 import { fmtMoney } from "@/lib/admin/ops-presentation";
 import { estimateAiCost, USD_MXN } from "@/lib/ai-cost";
-import { observarPresencia, presenciaActual, presenciaConectada } from "@/lib/presence";
+import { useEnVivo } from "@/hooks/use-en-vivo";
 import {
   getUserById,
   getUsers,
@@ -88,24 +88,9 @@ const SEVERITY_LABEL: Record<AttentionSeverity, string> = {
   info: "Seguimiento",
 };
 
-/** Estudiantes conectados ahora (canal de presencia en vivo). */
 function useLiveStudents(): { connected: boolean; count: number } {
-  const [state, setState] = useState({ connected: false, count: 0 });
-  useEffect(() => {
-    const refresh = () =>
-      setState({
-        connected: presenciaConectada(),
-        count: presenciaActual().filter((p) => p.role !== "admin" && !p.inactivo).length,
-      });
-    const off = observarPresencia(refresh);
-    refresh();
-    const id = window.setInterval(refresh, 15_000);
-    return () => {
-      off();
-      window.clearInterval(id);
-    };
-  }, []);
-  return state;
+  const { conectado, estudiantesActivos } = useEnVivo();
+  return { connected: conectado, count: estudiantesActivos };
 }
 
 function AttentionItem({ row }: { row: AttentionRow }) {
@@ -494,9 +479,7 @@ function AdminHoyPage() {
                     >
                       <Dot tone={r.tone} />
                       <span className="adm-plan-name">
-                        {r.seg === "prueba_activa"
-                          ? "Prueba 14FLYFREE activa"
-                          : SEGMENT_LABEL[r.seg]}
+                        {r.seg === "prueba_activa" ? "Prueba gratis activa" : SEGMENT_LABEL[r.seg]}
                       </span>
                       <span className="adm-num adm-muted adm-plan-pct">
                         {pct(segCount[r.seg])}%

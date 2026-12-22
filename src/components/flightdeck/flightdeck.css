@@ -4380,6 +4380,21 @@ html[data-motion="reduced"] .fd-tour *::after {
     box-shadow: 0 0 0 8px rgba(240, 90, 90, 0);
   }
 }
+.fd-tower-liveatc {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e3c98a;
+  font: 600 0.72rem Manrope, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fd-tower-liveatc:focus-visible {
+  outline: 2px solid #e3c98a;
+  outline-offset: 2px;
+}
 .fd-tower-modes {
   display: inline-flex;
   border: 1px solid rgba(227, 201, 138, 0.25);

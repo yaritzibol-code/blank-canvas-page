@@ -32,6 +32,27 @@ export interface PresenceState {
   desde: string;
   /** ISO de la última interacción real (teclado, puntero, foco). */
   ultimaInteraccion: string;
+  activo?: boolean;
+}
+
+let ultimaInteraccionMs = 0;
+
+export function marcarInteraccion(): void {
+  ultimaInteraccionMs = Date.now();
+}
+
+export function ultimaInteraccion(): number {
+  return ultimaInteraccionMs;
+}
+
+function viendoVideo(): boolean {
+  if (document.activeElement?.tagName === "IFRAME" && document.hasFocus()) return true;
+  return [...document.querySelectorAll("video")].some((v) => !v.paused && !v.muted);
+}
+
+export function estaActivo(): boolean {
+  if (typeof document === "undefined" || document.visibilityState !== "visible") return false;
+  return Date.now() - ultimaInteraccionMs <= IDLE_MS || viendoVideo();
 }
 
 /* ---------------------------------------------------------------- actividad */
@@ -112,6 +133,7 @@ export function tabId(): string {
 }
 
 let canal: RealtimeChannel | null = null;
+let reintento = 0;
 let estadoPropio: PresenceState | null = null;
 let estadoCanal = "idle";
 const oyentes = new Set<() => void>();
@@ -130,7 +152,15 @@ function asegurarCanal(): RealtimeChannel | null {
     .on("presence", { event: "join" }, avisar)
     .on("presence", { event: "leave" }, avisar)
     .subscribe((status) => {
+      if (canal !== c) return;
       estadoCanal = status;
+      if (status === "CLOSED") {
+        canal = null;
+        window.clearTimeout(reintento);
+        reintento = window.setTimeout(() => {
+          if (estadoPropio || oyentes.size > 0) asegurarCanal();
+        }, 5000);
+      }
       if (status === "SUBSCRIBED" && estadoPropio) void c.track(estadoPropio);
       avisar();
     });
@@ -162,13 +192,14 @@ export function observarPresencia(fn: () => void): () => void {
 /** Lista agregada por persona con el estado actual del canal. */
 export function presenciaActual(): PresenciaUsuario[] {
   if (!canal) return [];
-  return agruparPorUsuario(aplanarPresencia(canal.presenceState() as unknown as Record<string, unknown[]>));
+  return agruparPorUsuario(
+    aplanarPresencia(canal.presenceState() as unknown as Record<string, unknown[]>),
+  );
 }
 
 export function presenciaConectada(): boolean {
   return estadoCanal === "SUBSCRIBED";
 }
-
 
 /** Aplana el objeto de presencia de Supabase a una lista de estados. */
 export function aplanarPresencia(raw: Record<string, unknown[]>): PresenceState[] {
@@ -199,11 +230,17 @@ export interface PresenciaUsuario {
   inactivo: boolean;
 }
 
-export function agruparPorUsuario(estados: PresenceState[], ahora = Date.now()): PresenciaUsuario[] {
+export function agruparPorUsuario(
+  estados: PresenceState[],
+  ahora = Date.now(),
+): PresenciaUsuario[] {
   const mapa = new Map<string, PresenciaUsuario>();
   for (const e of estados) {
     const previo = mapa.get(e.userId);
-    const inactivo = ahora - new Date(e.ultimaInteraccion).getTime() > IDLE_MS;
+    const inactivo =
+      typeof e.activo === "boolean"
+        ? !e.activo
+        : ahora - new Date(e.ultimaInteraccion).getTime() > IDLE_MS;
     if (!previo) {
       mapa.set(e.userId, {
         userId: e.userId,
@@ -230,11 +267,50 @@ export function agruparPorUsuario(estados: PresenceState[], ahora = Date.now()):
       previo.ruta = e.ruta;
       previo.actividad = e.actividad ?? null;
       previo.ultimaInteraccion = e.ultimaInteraccion;
-      previo.inactivo = inactivo;
     }
+    previo.inactivo = previo.inactivo && inactivo;
     if (new Date(e.desde) < new Date(previo.desde)) previo.desde = e.desde;
   }
   return [...mapa.values()].sort(
     (a, b) => new Date(b.ultimaInteraccion).getTime() - new Date(a.ultimaInteraccion).getTime(),
   );
+}
+
+export const SENAL_ACTIVA_MS = 45_000;
+
+export interface SenalActividad {
+  userId: string;
+  nombre: string;
+  email: string;
+  role: string;
+  plan: string;
+  ruta: string;
+  pantalla: string;
+  desde: string;
+  haceMs: number;
+}
+
+export function combinarEnVivo(
+  canalActual: PresenciaUsuario[],
+  senales: SenalActividad[],
+  ahora = Date.now(),
+): PresenciaUsuario[] {
+  const enCanal = new Set(canalActual.map((p) => p.userId));
+  const extra = senales
+    .filter((s) => !enCanal.has(s.userId) && s.haceMs <= SENAL_ACTIVA_MS)
+    .map((s) => ({
+      userId: s.userId,
+      nombre: s.nombre || s.email || "Sin nombre",
+      email: s.email,
+      role: s.role,
+      plan: s.plan,
+      pantalla: s.pantalla,
+      ruta: s.ruta,
+      actividad: null,
+      desde: s.desde,
+      ultimaInteraccion: new Date(ahora - s.haceMs).toISOString(),
+      pestanas: 1,
+      inactivo: false,
+    }));
+  return [...canalActual, ...extra];
 }

@@ -2,8 +2,7 @@
  * Popup de conversión para alumnos en plan gratis (reglas en `@/lib/oferta-pro`).
  *
  * Una vez al día pregunta al servidor si toca el popup (inscripción a $1,000).
- * Si lo rechaza la primera vez, abre la última oportunidad (inscripción a $500
- * por 10 minutos); si lo rechaza la segunda, pregunta brevemente por qué no
+ * Si lo rechaza la segunda vez, pregunta brevemente por qué no
  * quiere Pro. No aparece mientras dura la promoción sin costo de inscripción. Espera a que
  * no haya otro diálogo abierto y no interrumpe pagos, COMPASS ni la RTARI.
  */
@@ -11,7 +10,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/fp-icon";
 import { trackMilestone } from "@/lib/activity-tracker";
-import { adoptFlashOffer } from "@/lib/flash-offer";
 import {
   MOTIVOS_RECHAZO,
   diaLocal,
@@ -23,7 +21,7 @@ import {
   responderOfertaPro,
   revisarOfertaPro,
 } from "@/lib/oferta-pro.functions";
-import { getPublicPricing, getPublicSetupPricing, startFlashOffer } from "@/lib/payments.functions";
+import { getPublicPricing, getPublicSetupPricing } from "@/lib/payments.functions";
 import {
   BENEFICIOS_PRO,
   PRO_MONTHLY_FALLBACK,
@@ -183,13 +181,6 @@ export function OfertaProWatcher() {
     }
     cerrar();
     setOcupado(false);
-    // Primer rechazo: la última oportunidad, inscripción a $500 por 10 minutos.
-    try {
-      const r = await startFlashOffer({ data: { origen: "rechazo_oferta" } });
-      if ("expiresAt" in r) adoptFlashOffer(r.expiresAt);
-    } catch {
-      /* sin relámpago: el precio del popup sigue vigente desde planes */
-    }
   }
 
   async function enviarMotivo() {

@@ -67,7 +67,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "¿Hay prueba gratis?",
-    a: "No manejamos prueba gratis con vencimiento: FlightPath Basic es gratuito para siempre, con funciones limitadas. Cuando quieras el acceso completo, pasas a Pro.",
+    a: "Sí. Al entrar con tu cuenta gratuita recibes 3 días de FlightPath Pro, sin tarjeta. Al terminar no se te cobra nada: sigues con FlightPath Basic, que es gratuito para siempre con funciones limitadas.",
   },
   {
     q: "¿Cómo funciona el simulador CIAAC?",

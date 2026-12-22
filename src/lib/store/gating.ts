@@ -65,6 +65,10 @@ export function isPaid(user: User | null): boolean {
   return hasPaidAccess(user);
 }
 
+export function isSubscriber(user: User | null): boolean {
+  return isPaid(user) && (user?.role === "admin" || user?.accessStatus !== "prueba");
+}
+
 /** Nombre del plan de la cuenta gratuita, tal como se muestra en la app. */
 export const BASICA_PLAN_LABEL = "Básica (gratis)";
 

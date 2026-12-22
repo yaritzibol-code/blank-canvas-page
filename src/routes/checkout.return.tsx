@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { syncMyPlan } from "@/lib/payments.functions";
 import { getStripeEnvironment, isPaymentsConfigured } from "@/lib/stripe";
 import { refreshCloudProfile } from "@/lib/store/auth";
+import { cerrarCheckoutAbierto } from "@/lib/flash-offer";
 import { invalidarPlanSync } from "@/lib/plan-sync";
 import { Icon } from "@/components/ui/fp-icon";
 
@@ -26,6 +27,9 @@ const INK = "#FFFFFF";
 function CheckoutReturn() {
   const { session_id, plan } = Route.useSearch();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (session_id) cerrarCheckoutAbierto();
+  }, [session_id]);
   const [status, setStatus] = useState<"pending" | "active" | "failed">(session_id ? "pending" : "failed");
 
   useEffect(() => {

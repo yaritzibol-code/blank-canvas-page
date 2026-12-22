@@ -6,6 +6,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import type Stripe from "stripe";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasPaidAccess } from "@/lib/access";
 import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
 import {
   PRO_ANNUAL_LOOKUP_KEY,
@@ -15,6 +16,7 @@ import {
   PRO_SETUP_LIST_PRICE,
   enrollmentCouponAmountOff,
   enrollmentTarget,
+  ENROLLMENT_FLASH_LAUNCH_MS,
   isEnrollmentWaived,
   type EnrollmentOffer,
   type PlanPrice,
@@ -190,43 +192,39 @@ interface FlashOfferRow {
 }
 
 /**
- * Arranca (una única vez por cuenta) la oferta relámpago: inscripción a $500
- * por 10 minutos, al abandonar el pago o al rechazar el popup de $1,000
- * (`origen: "rechazo_oferta"`). El servidor guarda la ventana para que el
+ * Arranca (una única vez por cuenta) la oferta relámpago: inscripción a mitad
+ * de precio por 3 horas al abandonar el pago. El servidor guarda la ventana para que el
  * descuento no pueda falsificarse desde el navegador.
  */
 export const startFlashOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data?: { origen?: "checkout" | "rechazo_oferta" }) => ({
-    origen: data?.origen === "rechazo_oferta" ? ("rechazo_oferta" as const) : ("checkout" as const),
-  }))
-  .handler(async ({ data, context }): Promise<{ expiresAt: number } | { none: true }> => {
+  .handler(async ({ context }): Promise<{ expiresAt: number } | { none: true }> => {
     // Sin inscripción que descontar (promoción vigente) no se arranca: así la
     // oferta no se gasta y vuelve a estar disponible cuando termine.
     if (isEnrollmentWaived()) return { none: true };
     const { supabase, userId } = context;
-    const { data: row } = await supabase
-      .from("profiles")
-      .select("data")
-      .eq("id", userId)
-      .maybeSingle();
-    const perfil = (row?.data ?? {}) as Record<string, unknown>;
+    const [{ data: row, error: errorPerfil }, { data: conSuscripcion }] = await Promise.all([
+      supabase.from("profiles").select("data").eq("id", userId).maybeSingle(),
+      supabase.rpc("has_active_subscription", { user_uuid: userId, check_env: "live" }),
+    ]);
+    if (errorPerfil || !row || conSuscripcion) return { none: true };
+    const perfil = (row.data ?? {}) as Record<string, unknown>;
+    if (perfil.inscripcionPagada === true) return { none: true };
     const previa = perfil['flashOffer'] as FlashOfferRow | undefined;
-    if (previa?.startedAt) {
+    if ((previa?.startedAt ?? 0) >= ENROLLMENT_FLASH_LAUNCH_MS && previa) {
       // Ya se ofreció antes: si sigue viva, se respeta; si no, no vuelve.
       if (!previa.done && (previa.expiresAt ?? 0) > Date.now()) {
         return { expiresAt: previa.expiresAt as number };
       }
       return { none: true };
     }
-    // Misma ventana venga de donde venga (`data.origen`): 10 minutos,
-    // `ENROLLMENT_FLASH_MINUTES` en `@/lib/pricing`.
     const startedAt = Date.now();
     const expiresAt = startedAt + FLASH_WINDOW_MS;
-    await supabase
+    const { error } = await supabase
       .from("profiles")
       .update({ data: { ...perfil, flashOffer: { startedAt, expiresAt } } as never })
       .eq("id", userId);
+    if (error) return { none: true };
     return { expiresAt };
   });
 
@@ -236,7 +234,7 @@ const mxnCupon = (n: number) => `$${n.toLocaleString("es-MX")}`;
 const NOMBRE_CUPON: Record<EnrollmentOffer, (target: number) => string> = {
   none: (t) => `Inscripción ${mxnCupon(t)} (precio regular ${mxnCupon(PRO_SETUP_LIST_PRICE)})`,
   popup: (t) => `Oferta Pro · inscripción ${mxnCupon(t)}`,
-  flash: (t) => `Última oportunidad · inscripción ${mxnCupon(t)}`,
+  flash: (t) => `50% de descuento · inscripción ${mxnCupon(t)}`,
 };
 
 /**
@@ -800,12 +798,12 @@ export const syncMyPlan = createServerFn({ method: "POST" })
 
     // Sin rastro de suscripción en Stripe ni en la base no degradamos el
     // perfil: el acceso pudo otorgarse a mano desde el panel admin.
-    if (!status) {
+    if (!status || (!subscribed && hasPaidAccess(prevData) && prevData.accessStatus === "prueba")) {
       await logBillingEvent({
         event: "plan_sync",
         environment: data.environment,
         userId,
-        detail: { outcome: "sin_suscripcion", profile_plan: prevData.plan ?? null },
+        detail: { outcome: status ? "prueba_vigente" : "sin_suscripcion", profile_plan: prevData.plan ?? null },
       });
       return { ...result, plan: (prevData.plan as PlanSyncResult["plan"]) ?? result.plan };
     }

@@ -25,6 +25,7 @@ import { getFlightPoints } from "@/lib/fp/fp.functions";
 import { ACCOUNT_SECTIONS, ASSETS, destinationForPath, SETTINGS_SECTIONS } from "./destinations";
 import "./flightdeck.css";
 import { ModuleBriefing, hasBriefing } from "./ModuleBriefing";
+import { TrialCountdown } from "@/components/shared/FreeTrial";
 
 export function isTyping(target: EventTarget | null) {
   return (
@@ -151,6 +152,7 @@ export function FlightDeck({
       <a className="fd-skip" href="#flightdeck-main">
         Saltar al contenido
       </a>
+      {hub && <TrialCountdown />}
       <header className="fd-topbar">
         {hub ? (
           <>

@@ -22,14 +22,8 @@ import { useAdminSubscriptions } from "@/components/admin/use-admin-subscription
 import { classifyStudent } from "@/lib/admin/student-status";
 import { tally } from "@/lib/admin/ops-presentation";
 import { cloudEnabled, getUserById, useStoreVersion } from "@/lib/store";
-import {
-  observarPresencia,
-  presenciaActual,
-  presenciaConectada,
-  IDLE_MS,
-  type PresenciaUsuario,
-} from "@/lib/presence";
-import { adminPresenciaReciente, type PresenciaRecienteRow } from "@/lib/admin.functions";
+import { useEnVivo } from "@/hooks/use-en-vivo";
+import type { PresenciaUsuario } from "@/lib/presence";
 
 export const Route = createFileRoute("/admin/estudiantes/en-vivo")({
   component: UsuariosActivosPage,
@@ -51,14 +45,10 @@ type Vista = "todos" | "activos" | "reposo" | "admin";
 
 function UsuariosActivosPage() {
   const navigate = useNavigate();
-  const [presencias, setPresencias] = useState<PresenciaUsuario[]>([]);
-  const [conectado, setConectado] = useState(false);
+  const { lista, conectado, error: errorEnVivo } = useEnVivo();
   const [vista, setVista] = useState<Vista>("todos");
   const [busqueda, setBusqueda] = useState("");
   const [ahora, setAhora] = useState(() => Date.now());
-  const [respaldo, setRespaldo] = useState<PresenciaRecienteRow[]>([]);
-  const [usandoRespaldo, setUsandoRespaldo] = useState(false);
-  const [respaldoError, setRespaldoError] = useState<string | null>(null);
   const demo = !cloudEnabled();
 
   // Reloj local: los "hace X min" se refrescan sin depender de eventos.
@@ -66,71 +56,6 @@ function UsuariosActivosPage() {
     const id = window.setInterval(() => setAhora(Date.now()), 15_000);
     return () => window.clearInterval(id);
   }, []);
-
-  // Canal compartido: la misma conexión que publica la presencia de esta
-  // pestaña. Abrir un segundo canal con el mismo tema deja la lista vacía.
-  useEffect(() => {
-    const refrescar = () => {
-      setPresencias(presenciaActual());
-      setConectado(presenciaConectada());
-    };
-    const off = observarPresencia(refrescar);
-    refrescar();
-    // Respaldo por si el canal se reconecta sin emitir eventos.
-    const id = window.setInterval(refrescar, 10_000);
-    return () => {
-      off();
-      window.clearInterval(id);
-    };
-  }, []);
-
-  // Respaldo: si el canal en vivo no reporta a nadie, se consultan las
-  // sesiones con actividad reciente (`last_seen_at`) para no mostrar 0 falso.
-  // En la demo no hay base que consultar.
-  useEffect(() => {
-    if (!cloudEnabled()) return;
-    let cancel = false;
-    const consultar = async () => {
-      try {
-        const r = await adminPresenciaReciente({ data: { minutes: 15 } });
-        if (cancel) return;
-        if ("error" in r) setRespaldoError(r.error);
-        else {
-          setRespaldo(r);
-          setRespaldoError(null);
-        }
-      } catch (e) {
-        if (!cancel) setRespaldoError(e instanceof Error ? e.message : "Sin conexión");
-      }
-    };
-    void consultar();
-    const id = window.setInterval(() => void consultar(), 60_000);
-    return () => {
-      cancel = true;
-      window.clearInterval(id);
-    };
-  }, []);
-
-  const lista: PresenciaUsuario[] = useMemo(() => {
-    if (presencias.length > 0) return presencias;
-    return respaldo.map((r) => ({
-      userId: r.user_id,
-      nombre: r.nombre || r.email || "Sin nombre",
-      email: r.email ?? "",
-      role: r.role,
-      plan: r.plan,
-      ruta: r.path ?? "/",
-      pantalla: r.label ?? r.path ?? "—",
-      actividad: `Última señal ${new Date(r.last_seen).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`,
-      desde: r.started_at,
-      pestanas: 1,
-      inactivo: ahora - new Date(r.last_seen).getTime() > IDLE_MS,
-    })) as PresenciaUsuario[];
-  }, [presencias, respaldo, ahora]);
-
-  useEffect(() => {
-    setUsandoRespaldo(presencias.length === 0 && respaldo.length > 0);
-  }, [presencias, respaldo]);
 
   // Las cuentas admin (el equipo revisando el panel) no son estudiantes: se
   // cuentan aparte para no inflar "en la plataforma ahora".
@@ -210,13 +135,11 @@ function UsuariosActivosPage() {
 
   const toggle = (v: Vista) => setVista((cur) => (cur === v ? "todos" : v));
 
-  const live: { tone: "success" | "warning" | "info" | "neutral"; text: string } = demo
+  const live: { tone: "success" | "warning" | "neutral"; text: string } = demo
     ? { tone: "neutral", text: "Demo · sin canal en vivo" }
-    : usandoRespaldo
-      ? { tone: "info", text: "Respaldo por actividad" }
-      : conectado
-        ? { tone: "success", text: "En vivo" }
-        : { tone: "warning", text: "Conectando…" };
+    : conectado
+      ? { tone: "success", text: "En vivo" }
+      : { tone: "warning", text: "Conectando…" };
 
   const columns: Column<PresenciaUsuario>[] = [
     {
@@ -302,15 +225,9 @@ function UsuariosActivosPage() {
       }
     >
       <div className="adm-stack">
-        {!demo && usandoRespaldo && (
-          <Notice tone="info" title="Mostrando el respaldo por actividad">
-            El canal en vivo no reportó a nadie; se listan las sesiones con señal en los últimos 15
-            minutos.
-          </Notice>
-        )}
-        {!demo && respaldoError && presencias.length === 0 && (
-          <Notice tone="warn" title="No se pudo consultar el respaldo">
-            {respaldoError}
+        {!demo && errorEnVivo && (
+          <Notice tone="warn" title="No se pudo confirmar la actividad">
+            {errorEnVivo}
           </Notice>
         )}
 
@@ -321,7 +238,7 @@ function UsuariosActivosPage() {
             tone="success"
             label="Estudiantes activos ahora"
             value={activos}
-            hint="Interactuaron en los últimos 5 min"
+            hint="Con la app a la vista y en uso"
             active={vista === "activos"}
             onClick={() => toggle("activos")}
           />
@@ -331,7 +248,7 @@ function UsuariosActivosPage() {
             tone="warning"
             label="En reposo"
             value={enReposo}
-            hint="Pestaña abierta, sin interactuar"
+            hint="Pestaña abierta, sin usarla"
             active={vista === "reposo"}
             onClick={() => toggle("reposo")}
           />

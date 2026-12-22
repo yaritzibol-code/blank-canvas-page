@@ -21,6 +21,7 @@ import { isMetaConfigured, metaPixelBootScript } from "@/lib/meta";
 import { isOaiqConfigured, oaiqBootScript } from "@/lib/oaiq";
 import { useMetaPixel } from "@/hooks/use-meta-pixel";
 import { FlashOfferWatch } from "@/components/shared/FlashOfferWatch";
+import { FreeTrialWatcher } from "@/components/shared/FreeTrial";
 import { installAppSfx } from "@/lib/app-sfx";
 
 import appCss from "../styles.css?url";
@@ -290,6 +291,7 @@ function AppRuntime() {
   return (
     <>
       <FlashOfferWatch />
+      <FreeTrialWatcher />
       <Outlet />
     </>
   );

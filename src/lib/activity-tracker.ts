@@ -8,7 +8,7 @@
  *
  * Todo es fire-and-forget: si la nube no responde, la app sigue igual.
  */
-import { nombrePantalla } from "@/lib/presence";
+import { estaActivo, nombrePantalla } from "@/lib/presence";
 import type { ActivityEventInput, ActivitySessionPatch } from "@/lib/activity.server";
 
 const SESSION_KEY_STORAGE = "fp_activity_session";
@@ -246,7 +246,7 @@ export function startActivityTracker(): () => void {
   window.addEventListener("pagehide", onHide);
   flushTimer = window.setInterval(() => {
     accumulate();
-    void flush();
+    if (estaActivo()) void flush();
   }, FLUSH_MS);
 
   return () => {
