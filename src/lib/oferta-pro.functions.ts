@@ -61,6 +61,8 @@ export const revisarOfertaPro = createServerFn({ method: "POST" })
     if (!intento) return { intento: null };
 
     const intentos = [...(estado.intentos ?? []), { dia: diaLocal(ahora), en: ahora }];
+    const { recordEnrollmentOffer } = await import("@/lib/enrollment-offers.server");
+    if (!(await recordEnrollmentOffer(userId, "popup"))) return { intento: null };
     const { error } = await supabase
       .from("profiles")
       .update({ data: { ...perfil.data, ofertaPro: { ...estado, intentos } } as never })
