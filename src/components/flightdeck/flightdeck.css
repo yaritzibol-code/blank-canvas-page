@@ -143,81 +143,6 @@
 .fd-content[data-screen="linea-aerea"] .fd-brief-photo {
   display: none;
 }
-.fd-rtari-setup {
-  grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr);
-  align-items: start;
-}
-.fd-rtari-setup > div:not(.fd-rtari-metrics),
-.fd-rtari-setup > details {
-  grid-column: 1/-1;
-}
-.fd-voice-stage {
-  text-align: center;
-  min-width: 0;
-}
-.fd-voice-orbit {
-  display: grid;
-  place-items: center;
-  min-height: 390px;
-  background: repeating-radial-gradient(
-    circle at center,
-    transparent 0 48px,
-    #c7a05214 49px 50px,
-    transparent 51px 76px
-  );
-  margin-bottom: 16px;
-}
-.fd-voice-orbit > div {
-  width: 215px;
-  height: 215px;
-  border: 1px solid #c7a052;
-  box-shadow:
-    0 0 0 12px #c7a05208,
-    0 0 65px #c7a05222;
-  background: radial-gradient(circle at 35% 20%, #163d70, #081a35);
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  color: #e3c98a;
-}
-.fd-voice-orbit small,
-.fd-voice-orbit span {
-  font:
-    8px "JetBrains Mono",
-    monospace;
-  letter-spacing: 0.12em;
-}
-.fd-rtari-metrics {
-  grid-column: 2;
-  grid-row: 1;
-  grid-template-columns: 1fr !important;
-  gap: 12px !important;
-}
-.fd-rtari-metrics > div {
-  border: 1px solid var(--fd-border);
-}
-.fd-rtari-options,
-.fd-rtari-balance {
-  border: 1px solid var(--fd-border);
-  background: var(--fd-panel);
-  border-radius: 5px;
-}
-.fd-rtari-options summary,
-.fd-rtari-balance summary {
-  padding: 16px 20px;
-  font-size: 12px;
-  cursor: pointer;
-  color: #e3c98a;
-}
-.fd-rtari-options {
-  grid-row: 2;
-}
-.fd-rtari-balance {
-  grid-row: 3;
-}
 .fd-content[data-screen="rtari"] .fd-brief-photo {
   display: none;
 }
@@ -293,9 +218,6 @@
   .fd-source-cards button {
     min-height: 220px;
   }
-  .fd-rtari-setup {
-    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.7fr);
-  }
 }
 @media (max-width: 600px) {
   .fd-shell .cm-hud {
@@ -309,19 +231,6 @@
   .fd-source-cards button {
     flex: 0 0 155px;
     min-height: 240px;
-  }
-  .fd-rtari-setup {
-    display: flex !important;
-    flex-direction: column;
-  }
-  .fd-rtari-setup > * {
-    width: 100%;
-  }
-  .fd-rtari-metrics {
-    grid-template-columns: 1fr 1fr !important;
-  }
-  .fd-voice-orbit {
-    min-height: 330px;
   }
   .fd-content[data-screen="compass"] .fp-compass-top {
     grid-template-columns: minmax(0, 1fr) !important;

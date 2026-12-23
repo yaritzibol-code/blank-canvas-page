@@ -51,7 +51,7 @@ export function MotionLayer<P>({
     let slow = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const real = (now - prev) / 1000;
+      const real = Math.max(0, now - prev) / 1000;
       prev = now;
       const dt = Math.min(0.05, real);
       t += Math.min(0.25, real);

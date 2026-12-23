@@ -7,7 +7,9 @@
  * Nada de esto corrige ni ayuda: la retroalimentación llega hasta el debrief,
  * como en el examen real.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Microphone, MicrophoneSlash } from "@phosphor-icons/react";
+import { MotionLayer } from "@/components/mp/motion/MotionLayer";
 import { Icon } from "@/components/ui/fp-icon";
 import {
   RtariRealtimeSession,
@@ -19,14 +21,10 @@ import {
 import { settleSession } from "@/lib/rtari-client";
 import { RTARI_MAX_MINUTOS, type RtariNivel, type RtariVoice } from "@/modules/rtari/config";
 import type { RtariQuestion } from "@/modules/rtari/questions";
-
-const NAVY = "#081A35";
-const CORAL = "#7A5C1E";
-const CREAM = "#F5F5F7";
-const HAZE = "#4A5872";
-const ROSE = "#C7A052";
-const SERIF = "'Instrument Serif', serif";
-const MONO = "'JetBrains Mono', monospace";
+import { Campo } from "./vox/Campo";
+import { contacto, type Turno } from "./vox/contacto";
+import { nuevoOjo } from "./vox/ojo";
+import "./vox/vox.css";
 
 /** Palabras vacías que no ayudan a reconocer de qué pregunta se trata. */
 const STOP = new Set([
@@ -156,6 +154,7 @@ export function InterviewStage({
   const finishingRef = useRef(false);
   const turnsRef = useRef<RtariTurn[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const ojo = useRef(nuevoOjo()).current;
   // Las props llegan del padre y no cambian durante la entrevista; se guardan
   // en refs para que el efecto de arranque corra UNA sola vez.
   const cfg = useRef({ questions, voice, nivel, onFinish, onError, onCancel });
@@ -277,9 +276,9 @@ export function InterviewStage({
   }, [estado, terminar]);
 
   const sinSubtitulos = nivel === "exigente";
-  const respuestas = Math.min(
-    questions.length,
-    actual + (turns.at(-1)?.role === "candidate" ? 1 : 0),
+  const respuestas = Math.max(
+    0,
+    Math.min(questions.length, actual + (turns.at(-1)?.role === "candidate" ? 1 : 0)),
   );
   const conectando = estado === "conectando";
   const colgada = cerrando || estado === "terminando" || estado === "terminada";
@@ -288,356 +287,144 @@ export function InterviewStage({
   const topeMin = sesionRef.current?.maxMinutos || RTARI_MAX_MINUTOS;
   const restanteMin = Math.max(0, topeMin - Math.floor(transcurrido / 60000));
 
+  const turno: Turno = conectando
+    ? "conectando"
+    : colgada
+      ? "cerrando"
+      : hablando
+        ? "sinodal"
+        : alumno === "escuchando"
+          ? "alumno"
+          : alumno === "procesando"
+            ? "procesando"
+            : "espera";
+  const campo = useMemo(
+    () => ({
+      vista: "torre" as const,
+      avance: null,
+      item: 0,
+      seccion: 0,
+      aviones: Math.max(0, questions.length - respuestas),
+      centro: 0.4,
+      lado: 0.42,
+    }),
+    [questions.length, respuestas],
+  );
+
   return (
-    <div
-      style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(260px, 1fr)", gap: 20 }}
-      className="fp-rtari-stage"
-    >
-      {/* Conversación */}
-      <div
-        style={{
-          background: NAVY,
-          borderRadius: "var(--fd-radius, 22px)",
-          padding: "22px 24px",
-          color: "white",
-          display: "flex",
-          flexDirection: "column",
-          minHeight: 460,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-          <span
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              background:
-                conectando || colgada || alumno === "procesando"
-                  ? "#E7C27D"
-                  : hablando
-                    ? ROSE
-                    : "#4ade80",
-              boxShadow: hablando
-                ? `0 0 0 6px ${ROSE}33`
-                : alumno === "escuchando"
-                  ? `0 0 0 ${4 + Math.round(nivelMic * 10)}px #4ade8033`
-                  : "none",
-              transition: "box-shadow .2s",
-              flexShrink: 0,
-            }}
-          />
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: "0.62rem",
-              letterSpacing: "0.18em",
-              textTransform: "uppercase",
-              fontWeight: 700,
-              color: "rgba(255,255,255,0.7)",
-            }}
-          >
-            {conectando
-              ? "Conectando con el sinodal…"
-              : colgada
-                ? "Cerrando la entrevista…"
-                : hablando
-                  ? "El sinodal está hablando · habla para interrumpirlo"
-                  : alumno === "escuchando"
-                    ? "Te escucho…"
-                    : alumno === "procesando"
-                      ? "Procesando tu respuesta…"
-                      : "Tu turno — habla en inglés, tómate tu tiempo"}
-          </span>
-          <span
-            style={{
-              marginLeft: "auto",
-              fontFamily: MONO,
-              fontSize: "0.9rem",
-              fontWeight: 700,
-              color: "white",
-            }}
-          >
-            {reloj(transcurrido)}
-          </span>
+    <div className="ri-escena">
+      <section className="ri-radio" data-turno={turno} aria-label="Entrevista en curso">
+        <div className="ri-cielo" aria-hidden="true">
+          <Campo estado={campo} ojo={ojo} ligero />
+          <i />
+          <MotionLayer scene={contacto} params={{ turno, nivel: muted ? 0 : nivelMic }} />
+        </div>
+        <div className="ri-estado">
+          <p role="status">
+            <strong>{ESTADO[turno].titulo}</strong>
+            <span>{ESTADO[turno].texto}</span>
+          </p>
+          <time>{reloj(transcurrido)}</time>
         </div>
 
-        <div
-          ref={scrollRef}
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            display: "grid",
-            gap: 14,
-            alignContent: "start",
-            paddingRight: 6,
-            maxHeight: 420,
-          }}
-        >
+        <div ref={scrollRef} className="ri-bitacora">
           {turns.length === 0 && !parcial && (
-            <div
-              style={{
-                fontFamily: SERIF,
-                fontStyle: "italic",
-                fontSize: "1.05rem",
-                color: "rgba(255,255,255,0.5)",
-                textAlign: "center",
-                padding: "60px 20px",
-                lineHeight: 1.6,
-              }}
-            >
+            <p className="ri-vacio">
               {conectando
                 ? "Dale permiso al micrófono y espera unos segundos."
                 : "El sinodal está por saludarte. Responde en voz alta, en inglés."}
-            </div>
+            </p>
           )}
-
           {turns.map((t, i) => (
-            <div key={i} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: "0.54rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.16em",
-                  textTransform: "uppercase",
-                  color: t.role === "examiner" ? ROSE : "rgba(255,255,255,0.45)",
-                }}
-              >
-                {t.role === "examiner" ? "Sinodal" : "Tú"}
-              </span>
-              <span
-                style={{
-                  fontSize: "0.95rem",
-                  lineHeight: 1.55,
-                  color: t.role === "examiner" ? "white" : "rgba(255,255,255,0.78)",
-                }}
-              >
+            <div key={i} className="ri-turno" data-rol={t.role}>
+              <b>{t.role === "examiner" ? "Sinodal" : "Tú"}</b>
+              <p>
                 {t.role === "examiner" && sinSubtitulos ? "Sólo audio, como en un examen." : t.text}
-              </span>
+              </p>
             </div>
           ))}
-
           {parcial && !sinSubtitulos && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 3, opacity: 0.75 }}>
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: "0.54rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.16em",
-                  textTransform: "uppercase",
-                  color: ROSE,
-                }}
-              >
-                Sinodal
-              </span>
-              <span style={{ fontSize: "0.95rem", lineHeight: 1.55, color: "white" }}>
-                {parcial}
-              </span>
+            <div className="ri-turno is-parcial" data-rol="examiner">
+              <b>Sinodal</b>
+              <p>{parcial}</p>
             </div>
           )}
         </div>
 
-        {/* Controles */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            marginTop: 18,
-            paddingTop: 16,
-            borderTop: "1px solid rgba(255,255,255,0.1)",
-            flexWrap: "wrap",
-          }}
-        >
-          {/* Nivel de micrófono */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 120 }}>
-            <span style={{ display: "flex", color: muted ? "rgba(255,255,255,0.35)" : ROSE }}>
-              <Icon n={muted ? "eyeOff" : "audio"} size={16} />
-            </span>
-            <span style={{ display: "flex", gap: 2 }}>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <span
-                  key={i}
-                  style={{
-                    width: 3,
-                    height: 14,
-                    borderRadius: 2,
-                    background: !muted && nivelMic * 6 > i ? "#4ade80" : "rgba(255,255,255,0.16)",
-                    transition: "background .1s",
-                  }}
-                />
-              ))}
-            </span>
-          </div>
-
+        <div className="ri-controles">
+          <span className="ri-mic" data-mudo={muted} aria-hidden="true">
+            {muted ? <MicrophoneSlash size={20} /> : <Microphone size={20} weight="fill" />}
+            {Array.from({ length: 12 }, (_, i) => (
+              <i key={i} className={!muted && nivelMic * 12 > i ? "is-on" : undefined} />
+            ))}
+          </span>
           <button
+            type="button"
+            className="ri-boton"
             onClick={() => sesionRef.current?.repetir()}
             disabled={estado !== "en_curso"}
-            style={ctrlBtn(estado !== "en_curso")}
           >
-            <Icon n="refresh" size={14} /> Repetir pregunta
+            <Icon n="refresh" size={16} /> Repetir pregunta
           </button>
           <button
+            type="button"
+            className="ri-boton"
             onClick={() => {
               const next = !muted;
               setMuted(next);
               sesionRef.current?.setMuted(next);
             }}
             disabled={estado !== "en_curso"}
-            style={ctrlBtn(estado !== "en_curso")}
           >
-            <Icon n={muted ? "audio" : "pause"} size={14} />{" "}
-            {muted ? "Reactivar micro" : "Silenciar"}
+            {muted ? "Reactivar micrófono" : "Silenciar"}
           </button>
-
           <button
+            type="button"
+            className="ri-boton is-oro"
             onClick={conectando ? onCancel : terminar}
             disabled={colgada}
-            style={{
-              marginLeft: "auto",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 18px",
-              borderRadius: "var(--fd-radius, 10px)",
-              border: "none",
-              background: CORAL,
-              color: "white",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-              cursor: colgada ? "progress" : "pointer",
-              opacity: colgada ? 0.6 : 1,
-              fontFamily: "inherit",
-            }}
           >
-            <Icon n={conectando ? "close" : "checkCircle"} size={15} />
             {conectando ? "Cancelar" : "Terminar y evaluar"}
           </button>
         </div>
-      </div>
+      </section>
 
-      {/* Guion */}
-      <div
-        style={{
-          background: "var(--fd-panel, white)",
-          border: `1px solid ${NAVY}14`,
-          borderRadius: "var(--fd-radius, 22px)",
-          padding: "20px 22px",
-          alignSelf: "start",
-        }}
-      >
-        <div
-          style={{
-            fontFamily: MONO,
-            fontSize: "0.58rem",
-            letterSpacing: "0.2em",
-            textTransform: "uppercase",
-            fontWeight: 700,
-            color: "var(--fd-muted, #081A3566)",
-            marginBottom: 4,
-          }}
-        >
-          Guion de hoy
-        </div>
-        <div
-          style={{
-            fontFamily: SERIF,
-            fontStyle: "italic",
-            fontSize: "1.3rem",
-            color: "var(--fd-text, #081A35)",
-            marginBottom: 14,
-          }}
-        >
+      <aside className="ri-guion">
+        <h2>
           {respuestas} de {questions.length} contestadas
-        </div>
-
-        <div style={{ display: "grid", gap: 8 }}>
-          {questions.map((q, i) => {
-            const esActual = i === actual;
-            const pasada = actual > i;
-            return (
-              <div
-                key={q.id}
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  alignItems: "flex-start",
-                  padding: "8px 10px",
-                  borderRadius: "var(--fd-radius, 10px)",
-                  background: esActual ? "var(--fd-panel, #F5F5F7)" : "transparent",
-                  border: `1px solid ${esActual ? `${NAVY}1A` : "transparent"}`,
-                  opacity: pasada ? 0.5 : 1,
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: "0.6rem",
-                    fontWeight: 800,
-                    color: esActual ? "var(--fd-gold, #7A5C1E)" : "var(--fd-muted, #081A3544)",
-                    paddingTop: 2,
-                    minWidth: 16,
-                  }}
-                >
-                  {pasada ? "✓" : i + 1}
-                </span>
-                <span
-                  style={{
-                    fontSize: "0.8rem",
-                    lineHeight: 1.4,
-                    color: esActual ? "var(--fd-text, #081A35)" : "var(--fd-muted, #4A5872)",
-                    fontWeight: esActual ? 600 : 400,
-                  }}
-                >
-                  {i > actual || (sinSubtitulos && esActual) ? "La oirás del sinodal" : q.en}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          style={{
-            marginTop: 16,
-            paddingTop: 14,
-            borderTop: `1px solid ${NAVY}12`,
-            fontSize: "0.74rem",
-            color: "var(--fd-muted, #4A5872)",
-            lineHeight: 1.5,
-          }}
-        >
+        </h2>
+        <ol>
+          {questions.map((q, i) => (
+            <li
+              key={q.id}
+              data-estado={i === actual ? "actual" : actual > i ? "pasada" : "falta"}
+              aria-current={i === actual ? "step" : undefined}
+            >
+              <b>{i + 1}</b>
+              <span>
+                {i > actual || (sinSubtitulos && i === actual) ? "La oirás del sinodal" : q.en}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p>
           La sesión se corta sola a los {topeMin} min
           {estado === "en_curso" && restanteMin < topeMin
             ? ` (te quedan ~${restanteMin}).`
             : "."}{" "}
           Sólo se te cobran los minutos que uses. El sinodal no te corrige durante la entrevista: la
           retroalimentación llega al final.
-        </div>
-      </div>
-
-      <style>{`
-        @media (max-width: 900px) {
-          .fp-rtari-stage { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
+        </p>
+      </aside>
     </div>
   );
 }
 
-function ctrlBtn(disabled: boolean): React.CSSProperties {
-  return {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    padding: "9px 14px",
-    borderRadius: "var(--fd-radius, 10px)",
-    border: "1px solid rgba(255,255,255,0.18)",
-    background: "transparent",
-    color: disabled ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.9)",
-    fontSize: "0.8rem",
-    fontWeight: 600,
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontFamily: "inherit",
-  };
-}
+const ESTADO: Record<Turno, { titulo: string; texto: string }> = {
+  conectando: { titulo: "Conectando", texto: "Llamando al sinodal." },
+  sinodal: { titulo: "Habla el sinodal", texto: "Si necesitas, habla para interrumpirlo." },
+  alumno: { titulo: "Te escucho", texto: "Sigue, en inglés." },
+  procesando: { titulo: "Un momento", texto: "Procesando tu respuesta." },
+  espera: { titulo: "Tu turno", texto: "Habla en inglés, tómate tu tiempo." },
+  cerrando: { titulo: "Cerrando la entrevista", texto: "Guardando lo que contestaste." },
+};

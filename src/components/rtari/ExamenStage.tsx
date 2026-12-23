@@ -18,6 +18,7 @@ import {
   type ExamenPublico,
   type ItemPublico,
 } from "@/modules/rtari/examen-formato";
+import { Aproximacion } from "./vox/Aproximacion";
 import "./examen.css";
 
 type Paso = "microfono" | "seccion" | "estimulo" | "preparar" | "grabar" | "guardar" | "cerrar";
@@ -37,6 +38,7 @@ const AVISO_FINAL_SEG = 10;
 const DECISION_SEG = 12;
 const ESPERA_VOZ_MS = 30_000;
 const ESPERA_RADIO_MS = 60_000;
+const ATERRIZAJE_MS = 2_600;
 
 const mmss = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -274,8 +276,10 @@ export function ExamenStage({
       terminando.current = false;
       if (i + 1 >= total) {
         setPaso("cerrar");
+        const aterrizaje = new Promise((r) => window.setTimeout(r, ATERRIZAJE_MS));
         await Promise.all(subidas.current);
         const audio = (await grabador.current?.cerrar()) ?? null;
+        await aterrizaje;
         cerrado.current = true;
         gameAudio.play("exam_end", { volume: 0.7 });
         onFinish({
@@ -455,9 +459,21 @@ export function ExamenStage({
     [examen.items],
   );
 
+  const abierta = paso === "microfono" || paso === "seccion" || paso === "cerrar";
+  const vista = (
+    <Aproximacion
+      item={paso === "microfono" ? 0 : paso === "cerrar" ? total : item.n - 1}
+      total={total}
+      seccion={abierta ? 0 : item.seccion}
+      abierta={abierta}
+      pausa={paso === "grabar"}
+    />
+  );
+
   if (paso === "microfono")
     return (
       <section className="rx-stage rx-check" aria-label="Prueba de micrófono">
+        {vista}
         <p className="rx-kicker">Antes de empezar</p>
         <h2>Prueba tu micrófono</h2>
         <div className={`rx-orb is-${prueba}`} aria-hidden="true">
@@ -506,6 +522,7 @@ export function ExamenStage({
   if (paso === "cerrar")
     return (
       <section className="rx-stage rx-check" aria-live="polite">
+        {vista}
         <p className="rx-kicker">Examen terminado</p>
         <h2>Guardando tus respuestas</h2>
         <div className="rx-loader" aria-hidden="true" />
@@ -519,6 +536,7 @@ export function ExamenStage({
 
   return (
     <section className="rx-stage" data-seccion={item.seccion} data-paso={paso}>
+      {vista}
       <header className="rx-top">
         <ol className="rx-secciones" aria-label="Avance del examen">
           {EXAMEN_SECCIONES.map((s, k) => (
