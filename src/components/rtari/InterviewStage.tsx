@@ -21,84 +21,10 @@ import {
 import { settleSession } from "@/lib/rtari-client";
 import { RTARI_MAX_MINUTOS, type RtariNivel, type RtariVoice } from "@/modules/rtari/config";
 import type { RtariQuestion } from "@/modules/rtari/questions";
+import { matchQuestion } from "./guion";
 import { Aproximacion } from "./vox/Aproximacion";
 import { contacto, type Turno } from "./vox/contacto";
 import "./vox/vox.css";
-
-/** Palabras vacías que no ayudan a reconocer de qué pregunta se trata. */
-const STOP = new Set([
-  "the",
-  "a",
-  "an",
-  "of",
-  "to",
-  "in",
-  "on",
-  "for",
-  "and",
-  "or",
-  "is",
-  "are",
-  "was",
-  "were",
-  "do",
-  "did",
-  "does",
-  "you",
-  "your",
-  "me",
-  "my",
-  "i",
-  "it",
-  "that",
-  "this",
-  "what",
-  "how",
-  "tell",
-  "about",
-  "have",
-  "has",
-  "would",
-  "can",
-  "be",
-  "as",
-  "at",
-  "with",
-  "when",
-  "where",
-]);
-
-function keywords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z\s']/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP.has(w));
-}
-
-/**
- * ¿A qué pregunta del guion corresponde lo que acaba de decir el sinodal?
- *
- * Se compara por palabras clave: el sinodal tiene instrucción de usar la
- * redacción del guion, así que con la mitad de coincidencia basta. Si no
- * alcanza, devuelve -1 y la pantalla simplemente no marca nada.
- */
-function matchQuestion(texto: string, questions: RtariQuestion[]): number {
-  const dichas = new Set(keywords(texto));
-  let mejor = -1;
-  let mejorScore = 0;
-  questions.forEach((q, i) => {
-    const claves = keywords(q.en);
-    if (claves.length === 0) return;
-    const hits = claves.filter((k) => dichas.has(k)).length;
-    const score = hits / claves.length;
-    if (score > mejorScore) {
-      mejorScore = score;
-      mejor = i;
-    }
-  });
-  return mejorScore >= 0.5 ? mejor : -1;
-}
 
 function reloj(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -189,8 +115,10 @@ export function InterviewStage({
         turnsRef.current = [...turnsRef.current, t];
         setTurns(turnsRef.current);
         if (t.role === "examiner") {
-          const idx = matchQuestion(t.text, cfg.current.questions);
-          if (idx !== -1) setActual(idx);
+          setActual((desde) => {
+            const idx = matchQuestion(t.text, cfg.current.questions, desde);
+            return idx === -1 ? desde : idx;
+          });
         }
       },
     });
