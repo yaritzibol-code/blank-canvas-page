@@ -1,4 +1,5 @@
 .rx-stage {
+  --rx-tira: clamp(116px, 22svh, 196px);
   --rx-gold: #c7a052;
   --rx-gold-2: #e3c98a;
   --rx-ink: #f4f6fb;
@@ -17,10 +18,14 @@
   color: var(--rx-ink);
   background:
     radial-gradient(120% 90% at 82% -10%, rgba(72, 121, 178, 0.24), transparent 58%),
-    linear-gradient(180deg, #081a35, #040c1c);
+    linear-gradient(180deg, #081a35, #070e1b);
   border: 1px solid var(--rx-line);
-  border-radius: 6px;
+  border-radius: 16px;
   overflow: hidden;
+}
+.rx-stage > :not(.vx-aproximacion) {
+  position: relative;
+  z-index: 1;
 }
 .rx-kicker {
   margin: 0;
@@ -29,6 +34,7 @@
   color: var(--rx-gold-2);
 }
 .rx-top {
+  padding-top: calc(var(--rx-tira) + 8px);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -49,7 +55,8 @@
   margin-bottom: 8px;
   font-size: 13px;
   color: var(--rx-ink-2);
-  opacity: 0.6;
+  opacity: 0.8;
+  text-shadow: 0 1px 8px rgba(4, 10, 22, 0.95);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -124,7 +131,7 @@
 .rx-portada h2,
 .rx-check h2 {
   margin: 0;
-  font: italic 400 clamp(38px, 6vw, 66px)/1.02 var(--rx-serif);
+  font: 400 clamp(38px, 5.4vw, 62px)/1.02 var(--rx-serif);
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
@@ -147,51 +154,24 @@
   width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   user-select: none;
 }
 .rx-radio {
+  position: relative;
   aspect-ratio: 3 / 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 26px;
+  overflow: hidden;
   border: 1px solid var(--rx-line);
-  border-radius: 5px;
-  background:
-    repeating-radial-gradient(
-      circle at 50% 46%,
-      transparent 0 46px,
-      rgba(199, 160, 82, 0.09) 47px 48px
-    ),
-    #050f22;
+  border-radius: 10px;
 }
-.rx-radio span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 92px;
-}
-.rx-radio i {
-  width: 5px;
+.rx-escena .rx-radio img {
+  width: 100%;
   height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--rx-gold-2), var(--rx-gold));
-  transform: scaleY(0.06);
-  opacity: 0.45;
-  transition:
-    transform 0.4s,
-    opacity 0.4s;
-}
-.rx-radio.is-on i {
-  opacity: 1;
-  animation: rx-onda 0.86s ease-in-out infinite alternate;
-}
-.rx-radio small {
-  font: 500 13px/1 var(--rx-mono);
-  color: var(--rx-ink-2);
+  aspect-ratio: auto;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
 }
 .rx-tarea {
   display: flex;
@@ -273,12 +253,14 @@
   gap: 8px;
   min-height: 48px;
   padding: 0 20px;
-  font: 600 16px/1.2 inherit;
   font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--rx-ink);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
   transition:
     background 0.2s,
@@ -304,6 +286,7 @@
   border-color: #e3c98a;
 }
 .rx-btn.is-gold:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ebd6a2, #c7a052 60%, #a9853c);
   filter: brightness(1.08);
 }
 .rx-btn.is-plain {
@@ -365,6 +348,7 @@
   background: #6fd6a0;
 }
 .rx-check {
+  padding-bottom: 96px;
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -420,14 +404,6 @@
     transform: translateY(14px);
   }
 }
-@keyframes rx-onda {
-  from {
-    transform: scaleY(0.1);
-  }
-  to {
-    transform: scaleY(0.95);
-  }
-}
 @keyframes rx-pulso {
   50% {
     opacity: 0.3;
@@ -451,7 +427,20 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
+  .rx-stage {
+    --rx-tira: 116px;
+  }
+  .rx-top {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .rx-top-fin {
+    flex: 1;
+    justify-content: space-between;
+  }
   .rx-secciones {
+    flex: 1 0 100%;
+    order: 2;
     gap: 10px;
   }
   .rx-secciones span {
@@ -461,14 +450,15 @@
     display: none;
   }
   .rx-radio {
-    aspect-ratio: 5 / 2;
-    gap: 14px;
-  }
-  .rx-radio span {
-    height: 56px;
+    aspect-ratio: 2 / 1;
   }
   .rx-check {
-    min-height: 520px;
+    min-height: 640px;
+    padding-top: 110px;
+    padding-bottom: 184px;
+  }
+  .rx-portada {
+    padding: 20px 0 172px;
   }
   .rx-aviso {
     flex-wrap: wrap;
@@ -485,8 +475,5 @@
   .rx-stage *::before {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-  }
-  .rx-radio.is-on i {
-    transform: scaleY(0.6);
   }
 }

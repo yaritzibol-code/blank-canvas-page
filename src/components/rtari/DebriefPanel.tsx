@@ -13,6 +13,8 @@ import { EXAMEN_SECCIONES } from "@/modules/rtari/examen-formato";
 import { getRtariQuestion } from "@/modules/rtari/questions";
 import { esExamenRtari, type RtariSessionRecord } from "@/lib/store/rtari";
 import { enlaceClip } from "@/lib/rtari-examen-cliente";
+import { Aproximacion } from "./vox/Aproximacion";
+import { CintaNivel } from "./vox/CintaNivel";
 import "./rtari.css";
 
 const NAVY = "#081A35";
@@ -24,21 +26,7 @@ const SERIF = "'Instrument Serif', serif";
 const MONO = "'JetBrains Mono', monospace";
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        fontFamily: MONO,
-        fontSize: "0.6rem",
-        letterSpacing: "0.22em",
-        textTransform: "uppercase",
-        fontWeight: 700,
-        color: "var(--fd-muted, #081A3566)",
-        marginBottom: 10,
-      }}
-    >
-      {children}
-    </div>
-  );
+  return <h2 className="rd-titulo">{children}</h2>;
 }
 
 function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
@@ -344,113 +332,41 @@ export function DebriefPanel({
           </span>
         </div>
       )}
-      <div
-        style={{
-          background: NAVY,
-          color: "white",
-          borderRadius: "var(--fd-radius, 22px)",
-          padding: "26px 28px",
-          display: "grid",
-          gridTemplateColumns: "auto minmax(0, 1fr)",
-          gap: 24,
-          alignItems: "center",
-        }}
-        className="fp-rtari-verdict"
-      >
-        <div style={{ textAlign: "center", minWidth: 130 }}>
-          <div
-            style={{
-              fontFamily: MONO,
-              fontSize: "0.56rem",
-              letterSpacing: "0.2em",
-              textTransform: "uppercase",
-              color: "rgba(255,255,255,0.55)",
-              fontWeight: 700,
-            }}
-          >
-            Nivel OACI
-          </div>
-          <div
-            style={{
-              fontFamily: SERIF,
-              fontStyle: "italic",
-              fontSize: "4.2rem",
-              lineHeight: 1,
-              color: aprueba ? "#8FE3B0" : "#C7A052",
-            }}
-          >
-            {global ?? "—"}
-          </div>
-          <div
-            style={{
-              fontFamily: MONO,
-              fontSize: "0.62rem",
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              fontWeight: 700,
-              color: "rgba(255,255,255,0.8)",
-            }}
-          >
-            {def?.nombre ?? "sin evaluar"}
-          </div>
-        </div>
-
-        <div>
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 12px",
-              borderRadius: 999,
-              background: aprueba ? "rgba(143,227,176,0.16)" : "rgba(199,160,82,0.16)",
-              color: aprueba ? "#8FE3B0" : "#C7A052",
-              fontFamily: MONO,
-              fontSize: "0.6rem",
-              fontWeight: 800,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              marginBottom: 12,
-            }}
-          >
-            <Icon n={aprueba ? "checkCircle" : "alert"} size={13} />
-            {aprueba
-              ? "Alcanza el nivel operacional"
-              : global === null
-                ? "Sin nivel global"
-                : "Aún no llega al nivel 4"}
-          </div>
-          <p
-            style={{
-              margin: 0,
-              fontSize: "1rem",
-              lineHeight: 1.6,
-              color: "rgba(255,255,255,0.92)",
-            }}
-          >
-            {debrief.veredicto}
+      <section className="fp-rtari-verdict rd-veredicto" data-aprueba={aprueba}>
+        <Aproximacion
+          item={Math.min(global ?? 0, ICAO_NIVEL_OPERACIONAL)}
+          total={ICAO_NIVEL_OPERACIONAL}
+          seccion={0}
+          abierta
+          texto="izquierda"
+          lado={0.83}
+        />
+        <div className="rd-cuerpo">
+          <p className="rd-nivel">
+            <span>Nivel OACI</span>
+            <b>{global ?? "–"}</b>
+            <strong>{def?.nombre ?? "Sin evaluar"}</strong>
           </p>
-          <div
-            style={{
-              marginTop: 14,
-              display: "flex",
-              gap: 16,
-              flexWrap: "wrap",
-              fontFamily: MONO,
-              fontSize: "0.62rem",
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              color: "rgba(255,255,255,0.5)",
-            }}
-          >
-            <span>Duración · {min}</span>
-            {!examen && (
-              <span>Turnos tuyos · {turns.filter((t) => t.role === "candidate").length}</span>
-            )}
-            <span>La calificación global es la más baja de las seis áreas</span>
+          <div>
+            <h1>
+              {aprueba
+                ? "Alcanzas el nivel operacional"
+                : global === null
+                  ? "Sin nivel global"
+                  : "Aún no llegas al nivel 4"}
+            </h1>
+            <p>{debrief.veredicto}</p>
+            <small>
+              Hablaste {min}
+              {examen ? "" : ` en ${turns.filter((t) => t.role === "candidate").length} respuestas`}
+              . La calificación global es la más baja de las seis áreas.
+            </small>
           </div>
         </div>
-      </div>
+        <div className="rd-cinta is-visto">
+          <CintaNivel nivel={global} />
+        </div>
+      </section>
 
       {debrief.detalle && (
         <Card>
@@ -794,12 +710,6 @@ export function DebriefPanel({
       )}
 
       {repetir}
-
-      <style>{`
-        @media (max-width: 640px) {
-          .fp-rtari-verdict { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
     </div>
   );
 }
