@@ -14,6 +14,7 @@ import { rubricaAnterior } from "@/modules/rtari/debrief";
 import { EXAMEN_SECCIONES } from "@/modules/rtari/examen-formato";
 import { ICAO_NIVEL_OPERACIONAL, ICAO_SKILLS, icaoLevel } from "@/modules/rtari/icao";
 import { RTARI_BLOQUES, RTARI_TOTAL, type RtariBloque } from "@/modules/rtari/questions";
+import { CintaNivel } from "./CintaNivel";
 import { barrido, enlace, mensajes, mirada } from "./tarjetas";
 
 function useVisto<T extends HTMLElement>() {
@@ -51,7 +52,7 @@ export function Secciones({ onMirar }: { onMirar: (n: number) => void }) {
           <li key={s.n} onPointerEnter={() => onMirar(s.n)} onPointerLeave={() => onMirar(0)}>
             <div className="vx-tarjeta-foto">
               <img src={PORTADAS[i]!.img} alt="" loading="lazy" decoding="async" />
-              <MotionLayer scene={PORTADAS[i]!.escena} params={null} />
+              <MotionLayer fija scene={PORTADAS[i]!.escena} params={null} />
             </div>
             <div className="vx-tarjeta-texto">
               <h3>{s.nombre}</h3>
@@ -208,18 +209,7 @@ export function TuNivel({ stats }: { stats: Resumen }) {
             : "Se calcula al terminar tu primera práctica. El 4 es el nivel operacional."}
         </p>
       </div>
-      <ol className="vx-cinta" aria-hidden="true">
-        {[1, 2, 3, 4, 5, 6].map((n) => (
-          <li
-            key={n}
-            className={`${n === ICAO_NIVEL_OPERACIONAL ? "is-meta " : ""}${ultimo && n <= ultimo ? "is-lleno " : ""}${n === ultimo ? "is-hoy" : ""}`}
-            style={{ transitionDelay: `${n * 90}ms` }}
-          >
-            <b>{n}</b>
-            {n === ICAO_NIVEL_OPERACIONAL && <span>Operacional</span>}
-          </li>
-        ))}
-      </ol>
+      <CintaNivel nivel={ultimo} />
       <dl>
         <div>
           <dt>Prácticas</dt>
@@ -394,7 +384,7 @@ export function Calificando({ titulo, children }: { titulo: string; children: Re
   return (
     <section className="vx-pagina vx-calificando" role="status">
       <div className="vx-radar">
-        <MotionLayer scene={barrido} params={{ areas: AREAS }} />
+        <MotionLayer fija scene={barrido} params={{ areas: AREAS }} />
       </div>
       <h2>{titulo}</h2>
       <p>{children}</p>

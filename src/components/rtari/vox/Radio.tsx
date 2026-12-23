@@ -67,10 +67,6 @@ export function Radio({
 
   return (
     <div className="vx-radio">
-      <u aria-hidden="true" />
-      <u aria-hidden="true" />
-      <u aria-hidden="true" />
-      <u aria-hidden="true" />
       <div className="vx-lcd is-activa" role="status">
         <span className="vx-lcd-top">
           Activa

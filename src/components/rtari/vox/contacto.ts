@@ -25,8 +25,8 @@ export const contacto: SceneMaker<ParamsContacto> = () => {
     draw({ c, w, h, t, dt }: Frame, { turno, nivel }) {
       const col = COLOR[turno];
       const m = Math.min(130, w * 0.17);
-      const A = { x: m, y: h * 0.53 };
-      const B = { x: w - m, y: h * 0.53 };
+      const A = { x: m, y: h * (w < 480 ? 0.31 : 0.36) };
+      const B = { x: w < 480 ? w - m : w * 0.84, y: h * (w < 480 ? 0.31 : 0.36) };
       voz = lerp(voz, 0.35 + 0.65 * Math.abs(Math.sin(t * 2.7) * Math.sin(t * 6.1 + 1)), dt * 10);
       suave = lerp(suave, clamp(nivel * 1.5), Math.min(1, dt * 14));
       const meta =
@@ -44,20 +44,21 @@ export const contacto: SceneMaker<ParamsContacto> = () => {
       const x0 = A.x + 44;
       const x1 = B.x - 44;
       const largo = x1 - x0;
+      const onda = largo < 300 ? 0.5 : 1;
       c.save();
       c.globalCompositeOperation = "lighter";
       for (let k = 0; k < 4; k++) {
         c.beginPath();
-        for (let x = 0; x <= largo; x += 5) {
+        for (let x = 0; x <= largo; x += 1.5) {
           const u = x / largo;
           const env = Math.pow(Math.sin(u * Math.PI), 0.7);
           const y =
-            Math.sin(u * (17 + k * 3) - fase * (1 + k * 0.13)) *
-            Math.sin(u * (6 + k) - fase * 0.45 + k) *
+            Math.sin(u * (17 + k * 3) * onda - fase * (1 + k * 0.13)) *
+            Math.sin(u * (6 + k) * onda - fase * 0.45 + k) *
             env *
             amp *
             h *
-            0.36;
+            (w < 480 ? 0.19 : 0.3);
           if (x) c.lineTo(x0 + x, A.y + y);
           else c.moveTo(x0 + x, A.y + y);
         }
@@ -77,7 +78,7 @@ export const contacto: SceneMaker<ParamsContacto> = () => {
       if (habla)
         for (let i = 0; i < 3; i++) {
           const u = (t * 0.7 + i / 3) % 1;
-          const r = 34 + u * (18 + amp * 40);
+          const r = 34 + u * (w < 480 ? 5 : 6 + amp * 9);
           c.strokeStyle = rgba(col, (1 - u) * (turno === "espera" ? 0.35 : 0.7));
           c.lineWidth = 1.5;
           c.beginPath();
@@ -147,8 +148,8 @@ export const contacto: SceneMaker<ParamsContacto> = () => {
       c.textBaseline = "middle";
       c.shadowColor = "rgba(0,0,0,.9)";
       c.shadowBlur = 6;
-      c.fillText("Sinodal", A.x, A.y + 52);
-      c.fillText("Tú", B.x, B.y + 52);
+      c.fillText("Sinodal", A.x, A.y + (w < 480 ? 50 : 62));
+      c.fillText("Tú", B.x, B.y + (w < 480 ? 50 : 62));
       c.shadowBlur = 0;
     },
   };

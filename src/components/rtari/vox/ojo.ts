@@ -23,3 +23,9 @@ export const nuevoOjo = (): Ojo => ({
   lado: 0.5,
   avance: 0,
 });
+
+export const PILOTO = [
+  [50.9, 140],
+  [60.59, "050"],
+  [70.35, 3000],
+] as const;

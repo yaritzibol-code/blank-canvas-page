@@ -72,7 +72,7 @@ export function mundo(densidad: number): { datos: Float32Array; total: number; m
     luz(pista, [x, 1, PISTA_LARGO + 6], ROJO, 7, Luz.Fija);
   }
   for (let i = 0; i < 4; i++)
-    luz(pista, [-62 - i * 11, 2, 330], i < 2 ? BLANCO : ROJO, 13, Luz.Fija, 0, 0, 1.2);
+    luz(pista, [-62 - i * 11, 2, 330], i < 2 ? ROJO : BLANCO, 13, Luz.Fija, 0, 0, 1.2);
   for (let n = 1; n <= LUCES_APROX; n++) {
     const z = zDeItem(n);
     const ancho = CORTES_APROX.includes(n) || n === 9 || n === 15 ? 22 : 9;
@@ -97,37 +97,30 @@ export function mundo(densidad: number): { datos: Float32Array; total: number; m
     calle(214, z + 13, 330, z + 13, AZUL, 36);
   }
 
-  for (let i = 0; i < 26; i++) {
-    const z = 760 + i * 62;
-    luz(pista, [470 + (i % 2) * 26, 24, z], ORO, 26, Luz.Fija, 0, 0, 0.8);
-    for (let k = 0; k < 9; k++)
+  for (let i = 0; i < 17; i++) luz(pista, [500, 21, 780 + i * 104], ORO, 24, Luz.Fija, 0, 0, 0.75);
+  for (let i = 0; i < 31; i++) {
+    const z = 806 + i * 52;
+    luz(resto, [430, 5, z - 18], ROJO, 3.4, Luz.Fija, 0, 0, 0.9);
+    luz(resto, [430, 5, z + 18], VERDE, 3.4, Luz.Fija, 0, 0, 0.9);
+    luz(resto, [419, 11, z], BLANCO, 3, Luz.Fija, 0, 0, 0.8);
+    if (i % 3 === 0) luz(resto, [440, 7, z], ROJO, 16, Luz.Destello, r());
+    for (let k = 0; k < 2; k++)
       luz(
-        pista,
-        [350 + r() * 100, 1 + r() * 5, z + r() * 56],
-        r() < 0.6 ? ORO : r() < 0.5 ? FRIO : CIAN,
-        3.4 + r() * 3,
+        resto,
+        [390 + r() * 30, 2, z - 24 + r() * 48],
+        r() < 0.5 ? ORO : FRIO,
+        3 + r() * 2,
         Luz.Fija,
         0,
         0,
-        0.8,
+        0.7,
       );
   }
-  for (let i = 0; i < 520 * densidad; i++) {
-    const z = 740 + r() * 1700;
-    luz(
-      resto,
-      [505 + r() * 46, 5 + Math.floor(r() * 5) * 4.2, z],
-      r() < 0.75 ? ORO : FRIO,
-      3 + r() * 2,
-      Luz.Fija,
-      0,
-      0,
-      0.55,
-    );
-  }
+  for (let x = 700; x <= 880; x += 45)
+    for (let z = 720; z <= 1340; z += 62) luz(resto, [x, 9, z], FRIO, 6, Luz.Fija, 0, 0, 0.42);
 
   const enCampo = (x: number, z: number) =>
-    x > -560 && x < 1100 && z > -LUCES_APROX * PASO_APROX - 420 && z < PISTA_LARGO + 500;
+    x > -560 && x < 960 && z > -LUCES_APROX * PASO_APROX - 420 && z < PISTA_LARGO + 500;
   const campana = () => (r() + r() + r()) / 1.5 - 1;
   const suelta = (x: number, z: number, tam: number, brillo: number) => {
     if (enCampo(x, z)) return;

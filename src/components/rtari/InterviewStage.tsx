@@ -7,7 +7,7 @@
  * Nada de esto corrige ni ayuda: la retroalimentación llega hasta el debrief,
  * como en el examen real.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Microphone, MicrophoneSlash } from "@phosphor-icons/react";
 import { MotionLayer } from "@/components/mp/motion/MotionLayer";
 import { Icon } from "@/components/ui/fp-icon";
@@ -21,9 +21,8 @@ import {
 import { settleSession } from "@/lib/rtari-client";
 import { RTARI_MAX_MINUTOS, type RtariNivel, type RtariVoice } from "@/modules/rtari/config";
 import type { RtariQuestion } from "@/modules/rtari/questions";
-import { Campo } from "./vox/Campo";
+import { Aproximacion } from "./vox/Aproximacion";
 import { contacto, type Turno } from "./vox/contacto";
-import { nuevoOjo } from "./vox/ojo";
 import "./vox/vox.css";
 
 /** Palabras vacías que no ayudan a reconocer de qué pregunta se trata. */
@@ -154,7 +153,6 @@ export function InterviewStage({
   const finishingRef = useRef(false);
   const turnsRef = useRef<RtariTurn[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const ojo = useRef(nuevoOjo()).current;
   // Las props llegan del padre y no cambian durante la entrevista; se guardan
   // en refs para que el efecto de arranque corra UNA sola vez.
   const cfg = useRef({ questions, voice, nivel, onFinish, onError, onCancel });
@@ -276,10 +274,12 @@ export function InterviewStage({
   }, [estado, terminar]);
 
   const sinSubtitulos = nivel === "exigente";
-  const respuestas = Math.max(
+  const ahora = Math.max(
     0,
     Math.min(questions.length, actual + (turns.at(-1)?.role === "candidate" ? 1 : 0)),
   );
+  const [respuestas, setRespuestas] = useState(0);
+  if (ahora > respuestas) setRespuestas(ahora);
   const conectando = estado === "conectando";
   const colgada = cerrando || estado === "terminando" || estado === "terminada";
   // El tope real es el que el servidor reservó con el saldo del alumno, que
@@ -298,26 +298,25 @@ export function InterviewStage({
           : alumno === "procesando"
             ? "procesando"
             : "espera";
-  const campo = useMemo(
-    () => ({
-      vista: "torre" as const,
-      avance: null,
-      item: 0,
-      seccion: 0,
-      aviones: Math.max(0, questions.length - respuestas),
-      centro: 0.4,
-      lado: 0.42,
-    }),
-    [questions.length, respuestas],
-  );
-
   return (
     <div className="ri-escena">
       <section className="ri-radio" data-turno={turno} aria-label="Entrevista en curso">
         <div className="ri-cielo" aria-hidden="true">
-          <Campo estado={campo} ojo={ojo} ligero />
-          <i />
-          <MotionLayer scene={contacto} params={{ turno, nivel: muted ? 0 : nivelMic }} />
+          <Aproximacion
+            item={0}
+            total={1}
+            seccion={0}
+            abierta={false}
+            vista="torre"
+            aviones={questions.length}
+            lado={0.6}
+          />
+          <MotionLayer
+            fija
+            nitida
+            scene={contacto}
+            params={{ turno, nivel: muted ? 0 : nivelMic }}
+          />
         </div>
         <div className="ri-estado">
           <p role="status">
@@ -394,19 +393,25 @@ export function InterviewStage({
           {respuestas} de {questions.length} contestadas
         </h2>
         <ol>
-          {questions.map((q, i) => (
+          {questions.slice(0, actual + 1).map((q, i) => (
             <li
               key={q.id}
-              data-estado={i === actual ? "actual" : actual > i ? "pasada" : "falta"}
+              data-estado={i === actual ? "actual" : "pasada"}
               aria-current={i === actual ? "step" : undefined}
             >
               <b>{i + 1}</b>
-              <span>
-                {i > actual || (sinSubtitulos && i === actual) ? "La oirás del sinodal" : q.en}
-              </span>
+              <span>{sinSubtitulos && i === actual ? "Sólo audio, como en un examen" : q.en}</span>
             </li>
           ))}
         </ol>
+        {actual + 1 < questions.length && (
+          <div className="ri-faltan">
+            <span>{actual < 0 ? "Las oirás del sinodal" : "Faltan"}</span>
+            {questions.slice(actual + 1).map((q, i) => (
+              <b key={q.id}>{actual + 2 + i}</b>
+            ))}
+          </div>
+        )}
         <p>
           La sesión se corta sola a los {topeMin} min
           {estado === "en_curso" && restanteMin < topeMin

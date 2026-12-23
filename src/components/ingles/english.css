@@ -44,6 +44,26 @@
   outline-offset: 2px;
 }
 
+@media (min-width: 900px) {
+  .en-switch button {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 14px;
+    min-height: 0;
+    padding: 11px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .en-switch button {
+    justify-content: center;
+    min-height: 44px;
+  }
+  .en-switch button small {
+    display: none;
+  }
+}
+
 .en-wrap {
   max-width: 900px;
   margin: 0 auto;

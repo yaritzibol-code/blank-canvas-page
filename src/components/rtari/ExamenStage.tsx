@@ -18,7 +18,9 @@ import {
   type ExamenPublico,
   type ItemPublico,
 } from "@/modules/rtari/examen-formato";
+import { MotionLayer } from "@/components/mp/motion/MotionLayer";
 import { Aproximacion } from "./vox/Aproximacion";
+import { receptor } from "./vox/tarjetas";
 import "./examen.css";
 
 type Paso = "microfono" | "seccion" | "estimulo" | "preparar" | "grabar" | "guardar" | "cerrar";
@@ -39,6 +41,7 @@ const DECISION_SEG = 12;
 const ESPERA_VOZ_MS = 30_000;
 const ESPERA_RADIO_MS = 60_000;
 const ATERRIZAJE_MS = 2_600;
+const nivelRadio = () => gameAudio.radioLevel();
 
 const mmss = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -466,6 +469,7 @@ export function ExamenStage({
       total={total}
       seccion={abierta ? 0 : item.seccion}
       abierta={abierta}
+      texto={paso === "seccion" ? "izquierda" : "centro"}
       pausa={paso === "grabar"}
     />
   );
@@ -474,7 +478,6 @@ export function ExamenStage({
     return (
       <section className="rx-stage rx-check" aria-label="Prueba de micrófono">
         {vista}
-        <p className="rx-kicker">Antes de empezar</p>
         <h2>Prueba tu micrófono</h2>
         <div className={`rx-orb is-${prueba}`} aria-hidden="true">
           <span style={{ transform: `scale(${1 + nivel * 0.35})` }} />
@@ -523,7 +526,6 @@ export function ExamenStage({
     return (
       <section className="rx-stage rx-check" aria-live="polite">
         {vista}
-        <p className="rx-kicker">Examen terminado</p>
         <h2>Guardando tus respuestas</h2>
         <div className="rx-loader" aria-hidden="true" />
         <p className="rx-check-msg">
@@ -602,15 +604,16 @@ export function ExamenStage({
             {item.imagen ? (
               <img src={item.imagen} alt="Imagen del examen" draggable={false} />
             ) : (
-              <div className={`rx-radio${sonando ? " is-on" : ""}`} aria-hidden="true">
-                <span>
-                  {Array.from({ length: 28 }, (_, k) => (
-                    <i key={k} style={{ animationDelay: `${(k * 73) % 900}ms` }} />
-                  ))}
-                </span>
-                <small>
-                  {sonando ? "Recibiendo" : oidas > 0 ? "Fin de la transmisión" : "En espera"}
-                </small>
+              <div className="rx-radio" aria-hidden="true">
+                <img src="/ingles/vhf.webp" alt="" />
+                <MotionLayer
+                  fija
+                  scene={receptor}
+                  params={{
+                    estado: oidas === 0 ? "espera" : sonando ? "recibe" : "fin",
+                    nivel: nivelRadio,
+                  }}
+                />
               </div>
             )}
           </div>

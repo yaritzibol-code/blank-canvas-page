@@ -261,3 +261,57 @@ export const barrido: SceneMaker<ParamsBarrido> = () => ({
     });
   },
 });
+
+export interface ParamsReceptor {
+  estado: "recibe" | "fin" | "espera";
+  nivel: () => number;
+}
+
+const LETRERO = { recibe: "RECIBIENDO", fin: "FIN DE MENSAJE", espera: "EN ESPERA" } as const;
+
+export const receptor: SceneMaker<ParamsReceptor> = () => {
+  const cola = new Array<number>(56).fill(0);
+  let reloj = 0;
+  return {
+    draw({ c, w, h, t, dt }: Frame, { estado, nivel }) {
+      const iw = h * (1600 / 679);
+      const x = (w - iw) / 2 + iw * 0.314;
+      const y = h * 0.31;
+      const an = iw * 0.379;
+      const al = h * 0.374;
+      reloj += dt;
+      while (reloj > 0.045) {
+        reloj -= 0.045;
+        cola.shift();
+        cola.push(estado === "recibe" ? nivel() : 0);
+      }
+      const col = estado === "recibe" ? AMBAR : CIAN;
+      c.fillStyle = "rgba(2,16,22,.86)";
+      c.beginPath();
+      c.roundRect(x, y, an, al, 6);
+      c.fill();
+      c.shadowColor = col;
+      c.shadowBlur = 9;
+      c.fillStyle = col;
+      c.globalAlpha = estado === "recibe" ? 0.75 + 0.25 * Math.sin(t * 7) : 0.9;
+      c.font = `600 ${Math.max(11, al * 0.115)}px ${MONO}`;
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.fillText(LETRERO[estado], x + an * 0.055, y + al * 0.17);
+      c.globalAlpha = 1;
+      const paso = (an * 0.89) / cola.length;
+      cola.forEach((v, i) => {
+        const bh = Math.max(2, (1 - Math.exp(-v * 1.35)) * al * 0.58);
+        c.globalAlpha = 0.35 + (0.65 * i) / cola.length;
+        c.fillRect(
+          x + an * 0.055 + i * paso,
+          y + al * 0.6 - bh / 2,
+          Math.max(1.6, paso * 0.55),
+          bh,
+        );
+      });
+      c.globalAlpha = 1;
+      c.shadowBlur = 0;
+    },
+  };
+};

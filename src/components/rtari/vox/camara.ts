@@ -40,10 +40,10 @@ export function cabina(avance: number, t: number): Camara {
   };
 }
 
-export function torre(t: number): Camara {
+export function torre(t: number, vaiven = 1): Camara {
   return {
     ojo: [TORRE[0], TORRE[1], TORRE[2]],
-    mira: [300 + Math.sin(t * 0.09) * 60, 14, -60 + Math.sin(t * 0.07) * 120],
+    mira: [300 + Math.sin(t * 0.09) * 40 * vaiven, 14, -60 + Math.sin(t * 0.07) * 90 * vaiven],
     fov: 1.02,
     ladeo: 0,
   };
@@ -66,7 +66,7 @@ export function entre(a: Camara, b: Camara, k: number): Camara {
   const caida = (c: Camara) =>
     Math.atan2(c.mira[1] - c.ojo[1], Math.hypot(c.mira[0] - c.ojo[0], c.mira[2] - c.ojo[2]));
   const g = mix(rumbo(a), rumbo(b), suave((k - 0.1) / 0.9));
-  const v = mix(caida(a), caida(b), e) - giro * 0.13;
+  const v = mix(caida(a), caida(b), e) - giro * 0.07;
   return {
     ojo,
     mira: [
