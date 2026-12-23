@@ -318,7 +318,7 @@ function ExamenRtariPage() {
                   Lo que hay que saber <span className="text-coral-600">del RTARI.</span>
                 </>
               }
-              sub="Tres datos que cambian cómo lo preparas: qué acredita, cómo se califica y por qué la entrevista es la parte que decide."
+              sub="Tres datos que cambian cómo lo preparas: qué acredita, cómo se califica y por qué se gana hablando."
             />
             <div className="mt-12 grid lg:grid-cols-3 gap-4">
               {DATOS_EXAMEN.map((d) => (

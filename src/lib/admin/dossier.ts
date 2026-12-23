@@ -972,7 +972,10 @@ export function buildTimeline(d: StudentDossier, names: DossierNames = {}): Doss
         scoreText: lvl === null ? null : `Nivel ${lvl}`,
         tone: icaoTone(lvl),
         detail: { kind: "rtari", rec: r, recording },
-        extra: (r.turns ?? []).map((t) => t.text).join(" "),
+        extra: [
+          ...(r.turns ?? []).map((t) => t.text),
+          ...(examen ? (r.debrief?.items ?? []).map((x) => x.transcripcion) : []),
+        ].join(" "),
       }),
     );
   }

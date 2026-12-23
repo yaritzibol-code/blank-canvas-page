@@ -528,7 +528,7 @@ export function DossierView({
                 tone={icaoTone(kpis.rtariLast)}
                 label="RTARI · nivel OACI"
                 value={kpis.rtariLast ?? "—"}
-                hint={`${kpis.rtariCount} entrevistas${kpis.rtariBest !== null ? ` · mejor ${kpis.rtariBest}` : ""}`}
+                hint={`${kpis.rtariCount} prácticas${kpis.rtariBest !== null ? ` · mejor ${kpis.rtariBest}` : ""}`}
                 onClick={() => jump("ejercicios")}
               />
             </KpiGrid>

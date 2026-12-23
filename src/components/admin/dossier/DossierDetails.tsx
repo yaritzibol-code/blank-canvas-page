@@ -23,6 +23,7 @@ import { esExamenRtari } from "@/lib/store/rtari";
 import { ENGLISH_EXERCISE_MAP } from "@/modules/english/config";
 import { Button, Meter, Pill } from "../ui";
 import { AttemptDetail, materiaName, YarisThread } from "../ui-extra-audit";
+import { RtariExamenRespuestas } from "./RtariExamenRespuestas";
 import type { AuditAttempt, YarisLogRow } from "@/lib/audit.functions";
 
 const hhmm = (iso: string) =>
@@ -120,17 +121,17 @@ function PorMateria({ data }: { data?: Record<string, { correct: number; total: 
   );
 }
 
-/** Atajo a la transcripción, que queda al final tras la evaluación. */
-function TranscriptLink({ count }: { count: number }) {
+/** Atajo a la transcripción o a las respuestas, que quedan al final tras la evaluación. */
+function AtajoFinal({ destino, children }: { destino: string; children: ReactNode }) {
   return (
     <Button
       size="sm"
       variant="ghost"
       icon="list"
       style={{ marginTop: 6 }}
-      onClick={() => document.getElementById("dx-transcript")?.scrollIntoView({ block: "start" })}
+      onClick={() => document.getElementById(destino)?.scrollIntoView({ block: "start" })}
     >
-      Ir a la transcripción ({count} turnos)
+      {children}
     </Button>
   );
 }
@@ -459,6 +460,14 @@ export function EntryDetail({
       const d = r.debrief;
       const turns = r.turns ?? [];
       const examen = esExamenRtari(r);
+      const sesionId = r.serverSessionId ?? detail.recording?.sessionId ?? null;
+      const atajo = examen ? (
+        sesionId && <AtajoFinal destino="dx-respuestas">Ir a cada respuesta</AtajoFinal>
+      ) : turns.length > 0 ? (
+        <AtajoFinal destino="dx-transcript">
+          Ir a la transcripción ({turns.length} turnos)
+        </AtajoFinal>
+      ) : null;
       return (
         <>
           <Facts
@@ -505,7 +514,7 @@ export function EntryDetail({
             ]}
           />
           {detail.recording?.audioUrl ? (
-            <Section title="Grabación">
+            <Section title={examen ? "Todas las respuestas seguidas" : "Grabación"}>
               <audio
                 className="adm-dx-audio"
                 controls
@@ -517,7 +526,7 @@ export function EntryDetail({
               <p className="adm-hint" style={{ marginTop: 4 }}>
                 Enlace temporal (1 h). Si caduca, recarga el expediente.
               </p>
-              {turns.length > 0 && <TranscriptLink count={turns.length} />}
+              {atajo}
             </Section>
           ) : (
             <>
@@ -526,7 +535,7 @@ export function EntryDetail({
                   La grabación existe pero no tiene archivo de audio disponible.
                 </p>
               )}
-              {turns.length > 0 && <TranscriptLink count={turns.length} />}
+              {atajo}
             </>
           )}
           {d?.noEvaluable ? (
@@ -590,21 +599,6 @@ export function EntryDetail({
                   </div>
                 </Section>
               )}
-              {examen && (d.items?.length ?? 0) > 0 && (
-                <Section title="Ítem por ítem">
-                  <div style={{ display: "grid", gap: 8 }}>
-                    {d.items!.map((it) => (
-                      <div key={it.n} className="adm-dx-fix">
-                        <strong style={{ color: "var(--adm-text)" }}>
-                          {it.n}. {it.consigna ?? "Ítem"} · {it.cumplio.replace("_", " ")}
-                        </strong>
-                        {it.transcripcion && <span>“{it.transcripcion}”</span>}
-                        {it.falto.length > 0 && <span>Faltó: {it.falto.join("; ")}</span>}
-                      </div>
-                    ))}
-                  </div>
-                </Section>
-              )}
               {d.fortalezas?.length > 0 && (
                 <Section title="Fortalezas">
                   <ul className="adm-dx-list">
@@ -642,30 +636,37 @@ export function EntryDetail({
               )}
             </>
           ) : (
-            turns.length > 0 && (
-              <p className="adm-hint">Esta entrevista no tiene evaluación guardada.</p>
-            )
-          )}
-          <Section id="dx-transcript" title={`Transcripción (${turns.length} turnos)`}>
-            {turns.length === 0 ? (
+            (examen || turns.length > 0) && (
               <p className="adm-hint">
                 {examen
-                  ? "En el examen no hay conversación: cada respuesta está en Ítem por ítem."
-                  : "Sin transcripción sincronizada."}
+                  ? "Este examen no tiene evaluación guardada."
+                  : "Esta entrevista no tiene evaluación guardada."}
               </p>
-            ) : (
-              <div className="adm-dx-chat">
-                {turns.map((t, i) => (
-                  <div key={i} className={`adm-dx-msg is-${t.role}`}>
-                    <span className="adm-dx-msg-who">
-                      {t.role === "examiner" ? "Examinador" : "Estudiante"} · {mmss(t.at)}
-                    </span>
-                    <span className="adm-dx-msg-text">{t.text || "…"}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Section>
+            )
+          )}
+          {examen && sesionId && (
+            <Section id="dx-respuestas" title="Respuesta por respuesta">
+              <RtariExamenRespuestas rec={r} sessionId={sesionId} />
+            </Section>
+          )}
+          {!examen && (
+            <Section id="dx-transcript" title={`Transcripción (${turns.length} turnos)`}>
+              {turns.length === 0 ? (
+                <p className="adm-hint">Sin transcripción sincronizada.</p>
+              ) : (
+                <div className="adm-dx-chat">
+                  {turns.map((t, i) => (
+                    <div key={i} className={`adm-dx-msg is-${t.role}`}>
+                      <span className="adm-dx-msg-who">
+                        {t.role === "examiner" ? "Examinador" : "Estudiante"} · {mmss(t.at)}
+                      </span>
+                      <span className="adm-dx-msg-text">{t.text || "…"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Section>
+          )}
         </>
       );
     }
