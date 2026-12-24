@@ -12,11 +12,12 @@ const BASE = "https://flightpath.mx";
 
 export const Route = createFileRoute("/lp/aon")({
   loader: async () => {
-    const [{ AD_AON }, { LP_AON, LP_PRECIOS }] = await Promise.all([
+    const [{ AD_AON }, { LP_AON, cargarPrecios }] = await Promise.all([
       import("@/lib/seo/convocatorias-ads"),
       import("@/lib/seo/convocatorias-lp"),
     ]);
-    return { ad: AD_AON, c: LP_AON, precios: LP_PRECIOS };
+    const precios = await cargarPrecios();
+    return { ad: AD_AON(precios), c: LP_AON(precios), precios };
   },
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: "FlightPath" }] };

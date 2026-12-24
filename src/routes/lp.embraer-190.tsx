@@ -12,11 +12,12 @@ const BASE = "https://flightpath.mx";
 
 export const Route = createFileRoute("/lp/embraer-190")({
   loader: async () => {
-    const [{ AD_EMBRAER190 }, { LP_EMBRAER190, LP_PRECIOS }] = await Promise.all([
+    const [{ AD_EMBRAER190 }, { LP_EMBRAER190, cargarPrecios }] = await Promise.all([
       import("@/lib/seo/convocatorias-ads"),
       import("@/lib/seo/convocatorias-lp"),
     ]);
-    return { ad: AD_EMBRAER190, c: LP_EMBRAER190, precios: LP_PRECIOS };
+    const precios = await cargarPrecios();
+    return { ad: AD_EMBRAER190(precios), c: LP_EMBRAER190(precios), precios };
   },
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: "FlightPath" }] };

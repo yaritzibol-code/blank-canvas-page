@@ -1,3 +1,4 @@
+import { EDICION_CONVOCATORIAS } from "@/lib/seo/convocatorias-fechas";
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
 import { MATERIAS_DEF } from "@/lib/store/materias";
@@ -12,7 +13,7 @@ const BASE_URL = "https://flightpath.mx";
 const V1 = "2026-08-06"; // primera ola SEO
 const V2 = "2026-08-09"; // ola AEO/GEO: verticales nuevas + formato snippet
 const V3 = "2026-08-13"; // home + landings de módulo con detalle, pasos y cifras
-const V4 = "2026-12-20"; // landings de convocatoria 737, E190 2027 y prueba AON
+const V4 = EDICION_CONVOCATORIAS.slice(0, 10); // landings de convocatoria 737, E190 2027 y prueba AON
 
 interface SitemapEntry {
   path: string;

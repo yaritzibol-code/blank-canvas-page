@@ -1,3 +1,4 @@
+import type { Precios } from "@/lib/seo/convocatorias-precios";
 import type { LpContent } from "@/lib/seo/convocatorias-lp";
 
 /**
@@ -9,10 +10,7 @@ const BASE = "https://flightpath.mx";
 const ORG = { "@type": "Organization", "@id": `${BASE}/#organization`, name: "FlightPath", url: BASE };
 const strip = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
-export function lpHead(
-  c: LpContent,
-  precios: { MENSUAL: string; ANUAL: string; INSCRIPCION: string },
-) {
+export function lpHead(c: LpContent, precios: Precios) {
   const sd = c.seo;
   const canonical = `${BASE}/${sd.slug}`;
   // Imagen propia por página (1200×630) en public/og/.
@@ -48,7 +46,6 @@ export function lpHead(
               name: `${t} (${d})`,
             })),
           };
-  const num = (s: string) => s.replace(/,/g, "");
   return {
     meta: [
       { title: sd.title },
@@ -64,7 +61,7 @@ export function lpHead(
       { property: "og:type", content: "article" },
       { property: "og:site_name", content: "FlightPath" },
       { property: "og:locale", content: "es_MX" },
-      { property: "article:published_time", content: sd.updated },
+      { property: "article:published_time", content: sd.published },
       { property: "article:modified_time", content: sd.updated },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: sd.og },
@@ -94,7 +91,7 @@ export function lpHead(
               image,
               about: { "@type": "Thing", name: sd.crumb },
               inLanguage: "es-MX",
-              datePublished: sd.updated,
+              datePublished: sd.published,
               dateModified: sd.updated,
               author: ORG,
               publisher: ORG,
@@ -116,18 +113,18 @@ export function lpHead(
                 {
                   "@type": "Offer",
                   name: "Pro mensual",
-                  price: num(precios.MENSUAL),
+                  price: precios.mensual,
                   priceCurrency: "MXN",
-                  description: `$${precios.MENSUAL} MXN al mes, más inscripción única de $${precios.INSCRIPCION} MXN con el primer pago.`,
+                  description: precios.ofertaMensual,
                   availability: "https://schema.org/InStock",
                   url: `${BASE}/precios`,
                 },
                 {
                   "@type": "Offer",
                   name: "Pro anual",
-                  price: num(precios.ANUAL),
+                  price: precios.anual,
                   priceCurrency: "MXN",
-                  description: `$${precios.ANUAL} MXN al año, más inscripción única de $${precios.INSCRIPCION} MXN con el primer pago.`,
+                  description: precios.ofertaAnual,
                   availability: "https://schema.org/InStock",
                   url: `${BASE}/precios`,
                 },

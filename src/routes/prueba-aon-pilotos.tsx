@@ -10,8 +10,9 @@ import type { LpContent } from "@/lib/seo/convocatorias-lp";
  */
 export const Route = createFileRoute("/prueba-aon-pilotos")({
   loader: async () => {
-    const { LP_AON, LP_PRECIOS } = await import("@/lib/seo/convocatorias-lp");
-    return { c: LP_AON, precios: LP_PRECIOS };
+    const { LP_AON, cargarPrecios } = await import("@/lib/seo/convocatorias-lp");
+    const precios = await cargarPrecios();
+    return { c: LP_AON(precios), precios };
   },
   head: ({ loaderData }) =>
     loaderData ? lpHead(loaderData.c, loaderData.precios) : { meta: [{ title: "FlightPath" }] },

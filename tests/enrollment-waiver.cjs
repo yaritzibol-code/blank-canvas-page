@@ -235,8 +235,8 @@ const esbuild = process.env.FP_TEST_ESBUILD
     "$500 MXN/mes + $2,000 MXN de inscripción única",
   );
   assert.equal(m.enrollmentFaq(setup3000, false).q, "¿Por qué hay un pago de inscripción?");
-  assert.match(m.enrollmentFaq(setup3000, true).a, /sin costo de inscripción/);
-  assert.equal(m.ENROLLMENT_PROMO.details.title, "¡Gracias, generación Aeroméxico!");
+  assert.match(m.enrollmentFaq(setup3000, true).a, /la inscripción a FlightPath cuesta \$0/);
+  assert.equal(m.ENROLLMENT_PROMO.details.title, "FlightPath Pro sin costo de inscripción");
 
   /* ───────── Cuenta regresiva ───────── */
   assert.deepEqual(m.countdownParts(END - hoy), {
