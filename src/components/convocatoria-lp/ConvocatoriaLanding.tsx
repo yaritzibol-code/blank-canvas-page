@@ -4,8 +4,9 @@ import { PlaneField } from "@/components/shared/PlaneField";
 import { Footer, Nav } from "@/components/landing/shared";
 import type { AdContent, AdDemo as AdDemoData } from "@/lib/seo/convocatorias-ads";
 import type { LpContent } from "@/lib/seo/convocatorias-lp";
+import type { Precios } from "@/lib/seo/convocatorias-precios";
 
-export type Precios = { MENSUAL: string; ANUAL: string; INSCRIPCION: string; INSCRIPCION_LISTA: string };
+export type { Precios };
 
 /**
  * Landing de conversión + AEO/GEO para Meta Ads y búsqueda orgánica:
@@ -597,8 +598,7 @@ export function PriceSection({
   c: Pick<LpContent, "stackH2" | "stack" | "ctaHref" | "cta">;
   precios: Precios;
 }) {
-  // Precios desde las constantes de lib/pricing (vía el módulo de contenido).
-  const { MENSUAL: mensual, ANUAL: anual, INSCRIPCION: inscripcion } = precios;
+  const { mensual, anual, inscripcion } = precios;
   return (
     <section style={{ background: `radial-gradient(120% 90% at 80% 0%, #0F2A52 0%, ${NAVY} 60%)`, color: "#FFFFFF", padding: "110px 24px" }}>
       <div style={{ ...WRAP, display: "flex", flexWrap: "wrap", gap: 48, alignItems: "flex-start" }}>
@@ -623,12 +623,19 @@ export function PriceSection({
             <span style={{ fontFamily: MONO, fontSize: 11, background: GOLD, color: NAVY, borderRadius: 999, padding: "5px 10px", fontWeight: 600 }}>ACCESO COMPLETO</span>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 14 }}>
-            <span style={{ fontFamily: SERIF, fontSize: 68, lineHeight: 1 }}>${mensual}</span>
+            <span style={{ fontFamily: SERIF, fontSize: 68, lineHeight: 1 }}>${mensual.toLocaleString("es-MX")}</span>
             <span style={{ color: MUTED }}>MXN / mes</span>
           </div>
-          <div style={{ fontSize: 14.5, color: MUTED, marginTop: 6 }}>O ${anual} MXN al año: 12 meses por el precio de 10.</div>
+          <div style={{ fontSize: 14.5, color: MUTED, marginTop: 6 }}>
+            O ${anual.toLocaleString("es-MX")} MXN al año.
+            {anual === mensual * 10 && " 12 meses por el precio de 10."}
+          </div>
           <div style={{ background: GRAY, borderRadius: 12, padding: "12px 14px", fontSize: 14, color: "#23395E", marginTop: 16, lineHeight: 1.5 }}>
-            Más inscripción única de <strong>${inscripcion} MXN</strong>, con el primer pago mensual o anual.
+            {inscripcion ? (
+              <>Más inscripción única de <strong>{inscripcion}</strong>, con el primer pago mensual o anual.</>
+            ) : (
+              <strong>Sin costo de inscripción.</strong>
+            )}
           </div>
           <div style={{ marginTop: 22, display: "flex", flexDirection: "column" }}>
             <Cta href={c.ctaHref} big={false}>{c.cta}</Cta>

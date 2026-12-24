@@ -10,8 +10,9 @@ import type { LpContent } from "@/lib/seo/convocatorias-lp";
  */
 export const Route = createFileRoute("/convocatoria-embraer-190-2027")({
   loader: async () => {
-    const { LP_EMBRAER190, LP_PRECIOS } = await import("@/lib/seo/convocatorias-lp");
-    return { c: LP_EMBRAER190, precios: LP_PRECIOS };
+    const { LP_EMBRAER190, cargarPrecios } = await import("@/lib/seo/convocatorias-lp");
+    const precios = await cargarPrecios();
+    return { c: LP_EMBRAER190(precios), precios };
   },
   head: ({ loaderData }) =>
     loaderData ? lpHead(loaderData.c, loaderData.precios) : { meta: [{ title: "FlightPath" }] },
