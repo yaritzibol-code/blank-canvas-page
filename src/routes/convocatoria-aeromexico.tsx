@@ -10,8 +10,7 @@ import {
 } from "@/lib/pricing";
 import { PromoBanner } from "@/components/shared/PromoBanner";
 import {
-  ASPA_B737_FECHA_CIERRE,
-  ASPA_B737_URL,
+  ASPA_E190_T1_2027_URL,
   ASPA_CONVOCATORIAS_URL,
   LA_CONVOCATORIA_ABIERTA,
   LA_CONVOCATORIA_COPY as COPY,
@@ -282,10 +281,11 @@ function EstadoConvocatoria() {
           </p>
         </div>
         <div className="mt-3 rounded-2xl border border-ink/10 bg-white/80 px-5 py-4 text-[13.5px] leading-relaxed text-ink/65">
-          <strong className="text-ink">Otro proceso: Primer Oficial Boeing 737 NG/MAX.</strong>{" "}
-          Plazo publicado por ASPA: {ASPA_B737_FECHA_CIERRE}.{" "}
-          <a className="font-semibold text-ink underline" href={ASPA_B737_URL}>
-            Consulta la convocatoria y su guía oficial
+          <strong className="text-ink">Próximo E190: enero a marzo de 2027.</strong>{" "}
+          ASPA aún no abre el registro ni ha anunciado la fecha exacta. El temario es distinto
+          al de noviembre de 2026.{" "}
+          <a className="font-semibold text-ink underline" href={ASPA_E190_T1_2027_URL}>
+            Consulta el temario oficial de 2027
           </a>
           {" o revisa las "}
           <a className="font-semibold text-ink underline" href={ASPA_CONVOCATORIAS_URL}>

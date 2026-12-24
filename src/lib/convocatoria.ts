@@ -41,6 +41,8 @@ export function ciaacYaPaso(ahora: number = Date.now()): boolean {
 export const LA_CONVOCATORIA_ABIERTA = false;
 
 export const ASPA_CONVOCATORIAS_URL = "https://aspatrabajo.org.mx/convocatorias";
+export const ASPA_E190_T1_2027_URL =
+  "https://aspatrabajo.org.mx/convocatorias/primer-oficial-embraer-190-t1-2027";
 export const ASPA_B737_URL =
   "https://aspatrabajo.org.mx/convocatorias/primer-oficial-b737-ng-max-dic-2026";
 export const ASPA_B737_FECHA_CIERRE = "14 de diciembre a las 23:59 (hora de CDMX)";
@@ -145,7 +147,7 @@ const ABIERTA: ConvocatoriaCopy = {
 const CERRADA: ConvocatoriaCopy = {
   estado: "Registro E190 cerrado",
   aviso: "El registro de Primer Oficial Embraer 190 de Aeroméxico Connect cerró el 30 de noviembre de 2026.",
-  cintilloCierre: "El Boeing 737 NG/MAX es otro proceso. Para las convocatorias vigentes, consulta a ASPA de México.",
+  cintilloCierre: "Este material corresponde al proceso de noviembre. FlightPath es práctica independiente.",
   heroAccent: "Primer Oficial Embraer 190.",
   heroParrafo:
     "Esta página conserva el temario publicado para el E190 en noviembre de 2026. En FlightPath puedes practicar esos contenidos de forma independiente; no son la guía oficial del Boeing 737 ni anticipan requisitos de futuras convocatorias.",
@@ -183,7 +185,7 @@ const CERRADA: ConvocatoriaCopy = {
   faqs: [
     {
       q: "¿La convocatoria de Aeroméxico Connect sigue abierta?",
-      a: "No. El registro de Primer Oficial Embraer 190 cerró el 30 de noviembre de 2026. El Boeing 737 NG/MAX es una convocatoria distinta; sus fechas, requisitos y guía oficial se consultan en ASPA de México.",
+      a: "No. El registro de Primer Oficial Embraer 190 cerró el 30 de noviembre de 2026. ASPA prevé otro proceso Embraer 190 para el primer trimestre de 2027. Aún no abre el registro ni hay fecha exacta; ese proceso tiene un temario distinto.",
     },
     {
       q: "¿Puedo seguir practicando aunque cerró el registro?",
